@@ -4728,7 +4728,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       shaft.rotation.x = Math.PI / 2;
       shaft.position.z = 0.45;
       group.add(core, shaft);
-      group.position.set(0.02, 0.16, -0.52);
+      group.scale.setScalar(0.62);
+      group.position.set(0.02, 0.1, -0.42);
       return group;
     }
 
@@ -7243,8 +7244,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     function spawnFirePillar(position) {
       const pillar = new THREE.Group();
       const column = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.8, 2.9, 22, 16),
-        new THREE.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff2a00, emissiveIntensity: 2.1, transparent: true, opacity: 0.62 })
+        new THREE.CylinderGeometry(1.5, 2.5, 22, 16),
+        new THREE.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff2a00, emissiveIntensity: 2.1, transparent: true, opacity: 0.5 })
       );
       column.position.y = 11;
       const core = new THREE.Mesh(
