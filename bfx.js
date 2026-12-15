@@ -1338,8 +1338,8 @@ class FX {
         r: color.r * bright * 1.15,
         g: color.g * bright,
         b: color.b * bright * 0.8,
-        size0: rand(0.5, 1.0) * power,
-        size1: rand(1.0, 1.9) * power,
+        size0: rand(0.30, 0.62) * power,
+        size1: rand(0.68, 1.25) * power,
         life: rand(0.5, 1.1) * (opts.life == null ? 1 : opts.life),
         maxLife: 1.1,
         gravity: -1.2,
@@ -1979,14 +1979,14 @@ function itadori4({ fx, feet, forward, eye, accent, aim }) {
     fx.debrisBurst(p.clone().setY(0.35), { power: 1.5, count: 16, color: 0x7c6550 });
     fx.smokePlume(p.clone().setY(1.0), { power: 1.5, count: 16 });
     fx.burst({ position: p.clone().setY(0.2), color: 0xffb347, count: 60, speed: 14, size: 0.34, life: 1.2, flat: true, lift: 12, gravity: 4, floor: 0.05 });
-    fx.pillar({ position: p.clone().setY(0), color: 0xff6a10, radius: 2.2, height: 16, life: 1.1, opacity: 0.9, expand: 1.6 });
-    fx.pillar({ position: p.clone().setY(0), color: 0xfff2c0, radius: 0.7, height: 18, life: 0.7, opacity: 1 });
+    fx.pillar({ position: p.clone().setY(0), color: 0xff6a10, radius: 1.9, height: 14, life: 1.1, opacity: 0.55, expand: 1.6 });
+    fx.pillar({ position: p.clone().setY(0), color: 0xfff2c0, radius: 0.6, height: 16, life: 0.7, opacity: 0.8 });
     fx.ring({ position: p.clone().setY(0.05), color: 0xff7a18, radius0: 0.6, radius1: 12, life: 0.9, ground: true });
     fx.ring({ position: p.clone().setY(0.05), color: 0xffe0a0, radius0: 0.3, radius1: 7, life: 0.6, ground: true, opacity: 0.8 });
-    fx.light({ position: p.clone().setY(3), color: 0xff7a18, intensity: 20, life: 0.6, distance: 34 });
+    fx.light({ position: p.clone().setY(3), color: 0xff7a18, intensity: 11, life: 0.6, distance: 34 });
     fx.crack({ position: p.clone().setY(0.03), color: 0xff8a30, radius: 5, life: 1.6 });
     fx.shake(0.34, 0.4);
-    fx.screenFlash(0xffa040, 0.4, 3);
+    fx.screenFlash(0xffa040, 0.22, 3);
     fx.aberration(0.006);
   });
 }
@@ -2444,14 +2444,14 @@ function sukuna4({ fx, feet, forward, eye, accent, aim }) {
     fx.fireBurst(p.clone().setY(0.6), { power: 1.9, count: 80, spread: 3.2 });
     fx.debrisBurst(p.clone().setY(0.4), { power: 1.7, count: 18, color: 0x6e5544 });
     fx.smokePlume(p.clone().setY(1.1), { power: 1.6, count: 18 });
-    fx.pillar({ position: p.clone().setY(0), color: 0xff4a08, radius: 2.6, height: 18, life: 1.2, opacity: 0.9, expand: 1.5 });
-    fx.pillar({ position: p.clone().setY(0), color: 0xfff0c0, radius: 0.8, height: 20, life: 0.7, opacity: 1 });
+    fx.pillar({ position: p.clone().setY(0), color: 0xff4a08, radius: 2.1, height: 15, life: 1.2, opacity: 0.58, expand: 1.5 });
+    fx.pillar({ position: p.clone().setY(0), color: 0xfff0c0, radius: 0.7, height: 17, life: 0.7, opacity: 0.85 });
     fx.ring({ position: p.clone().setY(0.04), color: 0xff5a10, radius0: 0.6, radius1: 14, life: 1.0, ground: true });
     fx.ring({ position: p.clone().setY(0.04), color: 0xffd0a0, radius0: 0.3, radius1: 8, life: 0.7, ground: true, opacity: 0.8 });
     fx.crack({ position: p.clone().setY(0.02), color: 0xff6a20, radius: 6, life: 1.8 });
-    fx.light({ position: p.clone().setY(4), color: 0xff5a10, intensity: 24, life: 0.7, distance: 40 });
+    fx.light({ position: p.clone().setY(4), color: 0xff5a10, intensity: 13, life: 0.7, distance: 40 });
     fx.shake(0.4, 0.44);
-    fx.screenFlash(0xff8a30, 0.42, 2.8);
+    fx.screenFlash(0xff8a30, 0.24, 2.8);
     fx.aberration(0.007);
   });
 }
