@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>module probe</title></head>
+<body><pre id="out">running…</pre>
+<script>
+(async () => {
+  const out = document.getElementById('out');
+  try {
+    const html = await (await fetch('./index.html?' + Date.now(), { cache: 'no-store' })).text();
+    const m = html.match(/<script type="module">([\s\S]*?)<\/script>/);
+    const body = m[1];
+    const base = html.slice(0, m.start + m[0].indexOf(m[1])).split('\n').length;
+    const lines = body.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if (/^\s*import\s/.test(lines[i])) lines[i] = '';
+    }
+    // import 대신 최소 스텁
+    const prelude = 'const THREE = new Proxy({}, { get: () => function () { return new Proxy({}, new Proxy({}, { get: () => () => ({}) })); } });\nconst BFX = { ready: false }; const BFX_ACCENTS = {};\nconst createHand = () => ({}); const decorateSkinMaterial = () => {};\nconst createTokyoCity = () => ({}); const CITY_LAYOUT = {};\nconst createCursedSpirit = () => ({}); const createSpecialGradeBoss = () => ({}); const CURSE_GRADES = {};\nconst createSukunaCutscene = () => ({});\n';
+    const code = prelude + lines.join('\n');
+    const offset = prelude.split('\n').length - 1;
+    const blob = new Blob([code], { type: 'text/javascript' });
+    const url = URL.createObjectURL(blob);
+    let result = 'parsed+linked ok (runtime may have thrown later)';
+    try {
+      await import(url);
+    } catch (e) {
+      result = e.name + ': ' + e.message + '\n' + (e.stack || '');
+      const mm = /<anonymous>:(\d+):(\d+)/.exec(e.stack || '') || /blob:[^:]+:(\d+):(\d+)/.exec(e.stack || '');
+      if (mm) {
+        const ln = Number(mm[1]) - offset;
+        result += '\n>>> line ' + (base + ln - 1) + ': ' + (lines[ln - 1] || '').slice(0, 260);
+        result += '\n>>> prev: ' + (lines[ln - 2] || '').slice(0, 260);
+      }
+    }
+    out.textContent = result;
+    window.__PROBE = result;
+  } catch (err) {
+    out.textContent = 'probe failed: ' + err;
+    window.__PROBE = 'probe failed: ' + err;
+  }
+})();
+</script>
+</body></html>
