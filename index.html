@@ -2746,8 +2746,14 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       if (force === "0") return false;
       return Boolean((window.matchMedia && window.matchMedia("(pointer: coarse)").matches));
     })();
-    const QUALITY_TIER =
-      IS_TOUCH_DEVICE || HW_CONCURRENCY <= 4 ? "medium" : HW_CONCURRENCY <= 8 ? "high" : "ultra";
+    const QUALITY_OVERRIDE = new URLSearchParams(window.location.search).get("quality");
+    const QUALITY_TIER = ["low", "medium", "high", "ultra"].includes(QUALITY_OVERRIDE || "")
+      ? QUALITY_OVERRIDE
+      : IS_TOUCH_DEVICE || HW_CONCURRENCY <= 4
+        ? "medium"
+        : HW_CONCURRENCY <= 8
+          ? "high"
+          : "ultra";
 
     window.__BFA_ERRORS = [];
     window.addEventListener("error", (event) => window.__BFA_ERRORS.push(String((event && event.message) || event)));
@@ -3122,7 +3128,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     scene.add(playerFillLight);
 
     /* ---------------- 도쿄 실사 도시 생성 ---------------- */
-    const city = createTokyoCity(THREE, { quality: QUALITY_TIER, mobile: IS_TOUCH_DEVICE, renderer });
+    const city = createTokyoCity(THREE, { quality: QUALITY_TIER === "low" ? "medium" : QUALITY_TIER, mobile: IS_TOUCH_DEVICE, renderer });
     scene.add(city.group);
     if (city.environment) scene.environment = city.environment;
 
@@ -11848,6 +11854,12 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       hud: document.getElementById("hud"),
       groundY: 0
     });
+    if (QUALITY_TIER === "low") {
+      // 저사양 기기: 후처리를 끄고 해상도/그림자를 낮춰 프레임을 지킨다
+      BFX.postEnabled = false;
+      renderer.shadowMap.enabled = false;
+      renderer.setPixelRatio(1);
+    }
     BFX.setHooks({
       screenShake: (strength, duration) => screenShake(strength, duration),
       getForward: () => getForwardVector(),
