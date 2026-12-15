@@ -2227,6 +2227,198 @@
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
 
+    /* ===================== 시네마틱 / 피해 숫자 / 퀘스트 트래커 ===================== */
+    #cutsceneLayer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+      opacity: 1;
+      transition: opacity 0.45s ease;
+    }
+    #cutsceneLayer.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #cutsceneLayer .csBarTop,
+    #cutsceneLayer .csBarBottom {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 0;
+      background: #000;
+      transition: height 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 2;
+    }
+    #cutsceneLayer .csBarTop { top: 0; }
+    #cutsceneLayer .csBarBottom { bottom: 0; }
+    #cutsceneLayer.letterbox .csBarTop,
+    #cutsceneLayer.letterbox .csBarBottom { height: 11vh; }
+    #cutsceneLayer .csVignette {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(255, 40, 30, 0) 34%, rgba(80, 0, 4, 0.35) 68%, rgba(12, 0, 2, 0.92) 100%),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, rgba(0, 0, 0, 0) 1px 4px);
+      mix-blend-mode: screen;
+      opacity: 0.55;
+      z-index: 1;
+    }
+    #cutsceneLayer .csSubtitle {
+      position: absolute;
+      left: 50%;
+      bottom: 16vh;
+      transform: translateX(-50%);
+      font-size: clamp(13px, 1.6vw, 19px);
+      letter-spacing: 0.42em;
+      color: rgba(255, 226, 218, 0.9);
+      text-shadow: 0 0 22px rgba(255, 60, 40, 0.9);
+      opacity: 0;
+      transition: opacity 0.7s ease;
+      white-space: nowrap;
+      z-index: 3;
+    }
+    #cutsceneLayer .csSubtitle.show { opacity: 1; }
+    #cutsceneLayer .csTitle {
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      transform: translate(-50%, -50%) scale(1.35);
+      text-align: center;
+      opacity: 0;
+      z-index: 3;
+      filter: blur(14px);
+      transition: opacity 0.7s ease, transform 1.5s cubic-bezier(0.16, 1, 0.3, 1), filter 1s ease;
+    }
+    #cutsceneLayer .csTitle.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+      filter: blur(0);
+    }
+    #cutsceneLayer .csTitleMain {
+      display: block;
+      font-size: clamp(30px, 6.4vw, 86px);
+      font-weight: 900;
+      letter-spacing: 0.16em;
+      color: #fff6f2;
+      text-shadow:
+        0 0 16px rgba(255, 60, 40, 0.9),
+        0 0 48px rgba(255, 20, 10, 0.75),
+        0 6px 0 rgba(90, 0, 0, 0.85);
+    }
+    #cutsceneLayer .csTitleSub {
+      display: block;
+      margin-top: 10px;
+      font-size: clamp(13px, 1.9vw, 26px);
+      letter-spacing: 0.62em;
+      color: #ffb9a8;
+      text-shadow: 0 0 24px rgba(255, 40, 20, 0.9);
+    }
+    #cutsceneSkip {
+      position: absolute;
+      right: 18px;
+      bottom: 13vh;
+      z-index: 4;
+      pointer-events: auto;
+      padding: 6px 12px;
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      color: rgba(255, 255, 255, 0.55);
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    #cutsceneSkip:hover { color: #fff; border-color: rgba(255, 255, 255, 0.6); }
+
+    #damageLayer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 6;
+    }
+    .dmgNum {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      font-weight: 900;
+      font-size: 20px;
+      color: #fff2c4;
+      text-shadow: 0 0 12px rgba(255, 170, 40, 0.9), 0 2px 4px rgba(0, 0, 0, 0.85);
+      animation: dmgRise 0.75s ease-out forwards;
+      white-space: nowrap;
+    }
+    .dmgNum.crit {
+      font-size: 30px;
+      color: #fff;
+      text-shadow: 0 0 18px rgba(255, 40, 40, 1), 0 0 42px rgba(160, 0, 0, 0.9);
+    }
+    .dmgNum.hurt {
+      color: #ff8d8d;
+      font-size: 22px;
+      text-shadow: 0 0 12px rgba(255, 0, 0, 0.9);
+    }
+    @keyframes dmgRise {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+      18% { opacity: 1; transform: translate(-50%, -62%) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -150%) scale(0.95); }
+    }
+
+    #sukunaTracker {
+      position: absolute;
+      right: 20px;
+      top: 96px;
+      width: 232px;
+      padding: 12px 14px;
+      border: 1px solid rgba(255, 90, 70, 0.42);
+      border-left: 3px solid #ff3a2a;
+      background: linear-gradient(160deg, rgba(30, 4, 6, 0.92), rgba(10, 2, 4, 0.82));
+      box-shadow: 0 0 26px rgba(255, 30, 20, 0.18);
+      color: #ffe6e0;
+      font-size: 12px;
+      line-height: 1.5;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 5;
+    }
+    #sukunaTracker.hidden { opacity: 0; transform: translateX(16px); pointer-events: none; }
+    #sukunaTracker .stHead {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #ffb3a4;
+      margin-bottom: 8px;
+    }
+    #sukunaTracker .stHead span.dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ff3a2a;
+      box-shadow: 0 0 10px #ff3a2a;
+      animation: stPulse 1.4s infinite;
+    }
+    @keyframes stPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    #sukunaTracker .stStep { display: flex; gap: 7px; opacity: 0.5; margin-top: 3px; }
+    #sukunaTracker .stStep.active { opacity: 1; color: #fff; }
+    #sukunaTracker .stStep.done { opacity: 0.85; color: #8dffb0; text-decoration: line-through; }
+    #sukunaTracker .stStep i { font-style: normal; width: 12px; }
+    #sukunaTracker .stProgress {
+      margin-top: 9px;
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    #sukunaTracker .stProgress > div {
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, #ff2a1a, #ffb03a);
+      box-shadow: 0 0 12px rgba(255, 60, 30, 0.9);
+      transition: width 0.35s ease;
+    }
+    body.touch-mode #sukunaTracker { top: 150px; width: 180px; font-size: 11px; }
   </style>
 </head>
 <body class="menu-open">
@@ -2356,6 +2548,22 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
     <button id="statFab" type="button">스탯 강화 <span>+0</span></button>
     <div id="chargeStatus">충전 대기</div>
     <div id="domainOverlay"></div>
+    <div id="damageLayer"></div>
+    <div id="sukunaTracker" class="hidden">
+      <div class="stHead"><span class="dot"></span>스쿠나 퀘스트</div>
+      <div class="stStep" data-step="hunt"><i>①</i><span id="stHuntText">주령 6체 토벌 (0/6)</span></div>
+      <div class="stStep" data-step="boss"><i>②</i><span>특급 주령 토벌</span></div>
+      <div class="stStep" data-step="report"><i>③</i><span>사당 관리인에게 보고</span></div>
+      <div class="stProgress"><div id="stProgressFill"></div></div>
+    </div>
+    <div id="cutsceneLayer" class="hidden">
+      <div class="csBarTop"></div>
+      <div class="csBarBottom"></div>
+      <div class="csVignette"></div>
+      <div class="csTitle"><span class="csTitleMain"></span><span class="csTitleSub"></span></div>
+      <div class="csSubtitle"></div>
+      <button id="cutsceneSkip" type="button">SKIP ▸</button>
+    </div>
     <div id="tojiEdgeOverlay"></div>
     <div id="centerText">BLACK FLASH!</div>
     <div id="crosshair"></div>
@@ -2520,23 +2728,41 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     </div>
   </div>
   <div id="ytPlayer" style="position:absolute; width:0; height:0; overflow:hidden;"></div>
+  <audio id="sukunaTheme" src="audio/bfa-sukuna-theme.mp3" preload="auto" playsinline></audio>
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js";
     import { BFX, BFX_ACCENTS } from "./bfx.js";
     import { createHand, decorateSkinMaterial } from "./hand.js";
+    import { createTokyoCity, CITY_LAYOUT } from "./city.js?v=12";
+    import { createCursedSpirit, createSpecialGradeBoss, CURSE_GRADES } from "./curses.js?v=12";
+    import { createSukunaCutscene } from "./sukuna.js?v=12";
+
+    // 기기 성능 추정 → 렌더 품질 단계
+    const HW_CONCURRENCY = navigator.hardwareConcurrency || 4;
+    const IS_TOUCH_DEVICE = (() => {
+      const force = new URLSearchParams(window.location.search).get("touch");
+      if (force === "1") return true;
+      if (force === "0") return false;
+      return Boolean((window.matchMedia && window.matchMedia("(pointer: coarse)").matches));
+    })();
+    const QUALITY_TIER =
+      IS_TOUCH_DEVICE || HW_CONCURRENCY <= 4 ? "medium" : HW_CONCURRENCY <= 8 ? "high" : "ultra";
 
     window.__BFA_ERRORS = [];
     window.addEventListener("error", (event) => window.__BFA_ERRORS.push(String((event && event.message) || event)));
     window.addEventListener("unhandledrejection", (event) => window.__BFA_ERRORS.push("rejection: " + String(event && event.reason)));
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0xa9bfda, 90, 280);
+    scene.fog = new THREE.Fog(0x1a2340, 60, 340);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: QUALITY_TIER !== "medium", powerPreference: "high-performance" });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY_TIER === "medium" ? 1.25 : 1.8));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
     const TEMPORARY_2D_MODE = false;
@@ -2559,7 +2785,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
     // ----------------------------------------------------------------------
 
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 260);
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1400);
     camera.position.set(0, 2.35, 8);
     const renderCamera = TEMPORARY_2D_MODE
       ? new THREE.OrthographicCamera(
@@ -2662,6 +2888,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       sprinting: false,
       yaw: 0,
       pitch: 0,
+      yawTarget: 0,
+      pitchTarget: 0,
+      velocity: new THREE.Vector3(),
       direction: new THREE.Vector3(),
       playerHealth: 400,
       playerMaxHealth: 400,
@@ -2672,9 +2901,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       enemyHealth: 300,
       enemyMaxHealth: 300,
       enemyAlive: true,
-      baseDamage: 10,
-      critChance: 0.2,
-      critDamage: 25,
+      baseDamage: 24,
+      critChance: 0.28,
+      critDamage: 82,
       critBoostTimer: 0,
       buffTimer: 0,
       dashTimer: 0,
@@ -2694,7 +2923,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       enemyDamage: 20,
       enemyAttackRange: 2.3,
       enemyFrozenTimer: 0,
-      attackRange: 3.4,
+      attackRange: 4.4,
       blackFlashBuffTimer: 0,
       darkDashBuffTimer: 0,
       freeSkillTimer: 0,
@@ -2740,6 +2969,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       isDead: false,
       respawnTimer: 0,
       sukunaUnlockCutsceneActive: false,
+      enemyRespawnTimer: 0,
       sukunaUnlockCutsceneTimer: 0,
       pendingSukunaUnlockCutscene: false,
       sukunaStrideTimer: 0,
@@ -2776,6 +3006,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     const firePillars = [];
     const sukunaProjectiles = [];
     const questMonsters = [];
+    let sukunaCutscene = null;
+    const sukunaTheme = document.getElementById("sukunaTheme");
+    const sukunaQuest = {
+      stage: "idle", // idle | hunt | boss | report | done
+      kills: 0,
+      targetKills: 6
+    };
     const questState = {
       started: false,
       completed: false,
@@ -2829,7 +3066,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         color: 0x63d1ff,
         center: new THREE.Vector3(-38, 0, -8),
         radius: 50,
-        spawnPoints: [[-30, 32], [-42, -18], [-56, 16], [-24, -54], [-60, -36]]
+        spawnPoints: [[-28, 4], [-40, -18], [-52, 6], [-18, -34], [-6, -24]]
       },
       {
         id: "east",
@@ -2837,13 +3074,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         color: 0xff8f68,
         center: new THREE.Vector3(44, 0, 12),
         radius: 54,
-        spawnPoints: [[28, -20], [34, 26], [48, 12], [58, -26], [22, 52], [66, 36]]
+        spawnPoints: [[26, 4], [52, 8], [40, -6], [52, -34], [8, 30], [70, 2]]
       }
     ];
     const questZoneMarkers = [];
     const hiddenQuestLocation = new THREE.Vector3(118, 0, -126);
     const fingerBossArenaCenter = new THREE.Vector3(188, 0, 188);
-    const sukunaSealTowerTop = new THREE.Vector3(34, 30, 44);
+    const sukunaSealTowerTop = new THREE.Vector3(28, 36, 28);
     let hiddenQuestRelic = null;
     const shadowParticles = [];
     const megumiSummons = [];
@@ -2856,19 +3093,38 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     const supportSummons = [];
     const tojiEffects = [];
 
-    scene.add(new THREE.HemisphereLight(0xe8f2ff, 0x8e9d86, 1.45));
-    const sun = new THREE.DirectionalLight(0xfff3d8, 1.85);
-    sun.position.set(18, 28, 12);
+    scene.add(new THREE.HemisphereLight(0x5468a0, 0x0c0a12, 0.75));
+    const sun = new THREE.DirectionalLight(0x9fb8ff, 0.85);
+    sun.position.set(-38, 66, -28);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(QUALITY_TIER === "medium" ? 1024 : 2048, QUALITY_TIER === "medium" ? 1024 : 2048);
+    sun.shadow.camera.left = -34;
+    sun.shadow.camera.right = 34;
+    sun.shadow.camera.top = 34;
+    sun.shadow.camera.bottom = -34;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 160;
+    sun.shadow.bias = -0.0008;
     scene.add(sun);
+    const moonTarget = new THREE.Object3D();
+    scene.add(moonTarget);
+    sun.target = moonTarget;
+    // 플레이어 주변을 따라다니는 따뜻한 보조광(어두운 밤거리에서 캐릭터가 묻히지 않게)
+    const playerFillLight = new THREE.PointLight(0xffc48a, 26, 24, 2);
+    playerFillLight.position.set(0, 3, 0);
+    scene.add(playerFillLight);
+
+    /* ---------------- 도쿄 실사 도시 생성 ---------------- */
+    const city = createTokyoCity(THREE, { quality: QUALITY_TIER, mobile: IS_TOUCH_DEVICE, renderer });
+    scene.add(city.group);
+    if (city.environment) scene.environment = city.environment;
 
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(220, 220),
-      new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.94, metalness: 0.06 })
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
+    floor.position.y = -0.5;
     scene.add(floor);
 
     const enemy = buildMonster();
@@ -3019,6 +3275,14 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     const questNpc = buildQuestNpc();
     questNpc.position.set(4.2, 0, 9.4);
     scene.add(questNpc);
+    const sukunaNpc = buildSukunaNpc();
+    sukunaNpc.position.set(-22.5, 0, -26.5);
+    sukunaNpc.rotation.y = Math.PI * 0.15;
+    scene.add(sukunaNpc);
+    const sukunaNpcMarker = makeTextSprite("!");
+    sukunaNpcMarker.scale.set(1.6, 0.6, 1);
+    sukunaNpcMarker.position.set(-22.5, 4.6, -26.5);
+    scene.add(sukunaNpcMarker);
     const safeZone = buildSafeZone();
     scene.add(safeZone);
     const battleStage = buildBattleStage();
@@ -3041,8 +3305,6 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     rightFoot.visible = false;
     fistGroup.add(rightFoot);
 
-    buildRuinedCity();
-    buildMegaCity();
     const fingerBossDungeon = buildFingerBossDungeon();
     scene.add(fingerBossDungeon);
     const sukunaFingerBundle = buildSukunaFingerBundle();
@@ -3210,7 +3472,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
 
     function worldMonsterHpBase() {
-      return questState.worldTier === 3 ? 900 : questState.worldTier === 2 ? 550 : 300;
+      return questState.worldTier === 3 ? 210 : questState.worldTier === 2 ? 140 : 90;
     }
 
     function applyWorldTierProgression() {
@@ -3318,6 +3580,208 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         : "해금 조건:\n저주의 손가락 10개 수집";
     }
 
+    /* ============================================================
+       스쿠나 퀘스트 (사당 관리인 NPC)
+       ============================================================ */
+    function setSukunaStage(stage) {
+      sukunaQuest.stage = stage;
+      updateSukunaTracker();
+      updateQuestUi();
+    }
+
+    function updateSukunaTracker() {
+      const el = document.getElementById("sukunaTracker");
+      if (!el) return;
+      const stage = sukunaQuest.stage;
+      if (stage === "idle" || stage === "done") {
+        el.classList.add("hidden");
+        if (sukunaNpcMarker) sukunaNpcMarker.visible = stage === "idle";
+        return;
+      }
+      el.classList.remove("hidden");
+      const hunt = el.querySelector('[data-step="hunt"]');
+      const boss = el.querySelector('[data-step="boss"]');
+      const report = el.querySelector('[data-step="report"]');
+      const huntText = document.getElementById("stHuntText");
+      if (huntText) {
+        huntText.textContent = stage === "hunt"
+          ? `주령 ${sukunaQuest.targetKills}체 토벌 (${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)}/${sukunaQuest.targetKills})`
+          : `주령 ${sukunaQuest.targetKills}체 토벌 (완료)`;
+      }
+      if (hunt) {
+        hunt.classList.toggle("done", stage !== "hunt");
+        hunt.classList.toggle("active", stage === "hunt");
+      }
+      if (boss) {
+        boss.classList.toggle("active", stage === "boss");
+        boss.classList.toggle("done", stage === "report");
+      }
+      if (report) report.classList.toggle("active", stage === "report");
+      const total = sukunaQuest.targetKills + 2;
+      const progress = stage === "hunt"
+        ? Math.min(sukunaQuest.kills, sukunaQuest.targetKills)
+        : stage === "boss" ? sukunaQuest.targetKills + 1 : total;
+      const fill = document.getElementById("stProgressFill");
+      if (fill) fill.style.width = `${Math.round((progress / total) * 100)}%`;
+      if (sukunaNpcMarker) {
+        sukunaNpcMarker.visible = stage === "report";
+      }
+    }
+
+    function onCurseDefeated() {
+      if (sukunaQuest.stage === "hunt") {
+        sukunaQuest.kills += 1;
+        if (sukunaQuest.kills >= sukunaQuest.targetKills) {
+          setSukunaStage("boss");
+          showCenterText("특급 주령의 기척", 1800);
+          setTutorialMessage(
+            "스쿠나 퀘스트 2단계",
+            "주령 6체를 토벌했습니다.\n사당 관리인에게 돌아가 특급 주령 강림 의식을 시작하세요."
+          );
+        } else {
+          updateSukunaTracker();
+          if (BFX && BFX.ready) BFX.screenFlash(0xff3a2a, 0.08, 5);
+        }
+      }
+    }
+
+    function interactSukunaNpc() {
+      const npcDistance = camera.position.distanceTo(sukunaNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0)));
+      if (npcDistance > 5.5) return false;
+
+      if (sukunaQuest.stage === "idle") {
+        setSukunaStage("hunt");
+        showCenterText("스쿠나 퀘스트 수락", 1600);
+        setTutorialMessage(
+          "봉인의 관리인",
+          "\"이 도시에 료멘 스쿠나의 손가락 열 개가 흩어졌다.\n주령 6체를 토벌해 재액을 끌어모아라. 그대가 준비되면 특급 주령을 깨우마.\""
+        );
+        if (BFX && BFX.ready) BFX.castAura(0xff3020, { radius: 4.4, rings: 2 });
+      } else if (sukunaQuest.stage === "hunt") {
+        showCenterText(`주령 ${sukunaQuest.kills} / ${sukunaQuest.targetKills} 토벌`, 1300);
+        setTutorialMessage(
+          "봉인의 관리인",
+          `\"아직 재액이 모자라다.\n남은 주령을 ${sukunaQuest.targetKills - sukunaQuest.kills}체 더 토벌해 오라.\"`
+        );
+      } else if (sukunaQuest.stage === "boss") {
+        showCenterText("특급 주령 강림", 1500);
+        setTutorialMessage(
+          "특급 주령 강림",
+          "관리인이 봉인을 풀자 거대한 특급 주령이 모습을 드러냈다.\n쓰러지기 전에 토벌하라."
+        );
+        startFingerBossQuest();
+      } else if (sukunaQuest.stage === "report") {
+        setSukunaStage("done");
+        questState.cursedFingers = 10;
+        updateInventoryUi();
+        startSukunaUnlockCutscene();
+      } else {
+        showCenterText("이미 봉인이 풀렸다", 1200);
+      }
+      updateSukunaTracker();
+      return true;
+    }
+
+    function interactNearestNpc() {
+      const sukunaDistance = camera.position.distanceTo(sukunaNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0)));
+      const questDistance = camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0)));
+      if (sukunaDistance <= 5.5 && sukunaDistance <= questDistance) {
+        interactSukunaNpc();
+        return true;
+      }
+      return false;
+    }
+
+    /* ============================================================
+       스쿠나 해금 컷신 — sukuna.js 연출 모듈
+       ============================================================ */
+    const cutsceneLayer = document.getElementById("cutsceneLayer");
+    const cutsceneSkipButton = document.getElementById("cutsceneSkip");
+    const csTitleEl = cutsceneLayer.querySelector(".csTitle");
+    const csTitleMainEl = cutsceneLayer.querySelector(".csTitleMain");
+    const csTitleSubEl = cutsceneLayer.querySelector(".csTitleSub");
+    const csSubtitleEl = cutsceneLayer.querySelector(".csSubtitle");
+    let csSubtitleTimer = 0;
+    const cutsceneReturnState = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, fov: 75 };
+
+    function fadeSukunaTheme(from, to, durationMs, onDone) {
+      if (!sukunaTheme) return;
+      const start = performance.now();
+      const step = () => {
+        const p = Math.min(1, (performance.now() - start) / Math.max(1, durationMs));
+        sukunaTheme.volume = from + (to - from) * p;
+        if (p < 1) window.requestAnimationFrame(step);
+        else if (onDone) onDone();
+      };
+      step();
+    }
+
+    function startSukunaTheme() {
+      if (!sukunaTheme) return;
+      try {
+        sukunaTheme.pause();
+        sukunaTheme.currentTime = 29.5; // 정적 → 드롭(46s)이 타이틀 시점(t≈16.5s)에 오도록
+        sukunaTheme.volume = 0;
+        const playPromise = sukunaTheme.play();
+        if (playPromise && playPromise.then) playPromise.catch(() => {});
+        fadeSukunaTheme(0, 0.9, 1500);
+      } catch (err) {
+        // 자동재생 차단 시 무음으로 진행
+      }
+    }
+
+    function stopSukunaTheme() {
+      if (!sukunaTheme) return;
+      fadeSukunaTheme(sukunaTheme.volume, 0, 2400, () => {
+        try { sukunaTheme.pause(); } catch (err) {}
+      });
+    }
+
+    function showCsSubtitle(text) {
+      if (!csSubtitleEl) return;
+      csSubtitleEl.textContent = text;
+      csSubtitleEl.classList.add("show");
+      window.clearTimeout(csSubtitleTimer);
+      csSubtitleTimer = window.setTimeout(() => csSubtitleEl.classList.remove("show"), 2400);
+    }
+
+    function endSukunaCutsceneUi() {
+      if (!cutsceneLayer) return;
+      cutsceneLayer.classList.remove("letterbox");
+      window.setTimeout(() => {
+        cutsceneLayer.classList.add("hidden");
+        csTitleEl.classList.remove("show");
+      }, 620);
+      cutsceneSkipButton.blur();
+    }
+
+    function finishSukunaCutscene() {
+      state.sukunaUnlockCutsceneActive = false;
+      if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+      camera.fov = cutsceneReturnState.fov;
+      camera.updateProjectionMatrix();
+      camera.position.copy(cutsceneReturnState.pos);
+      state.yaw = cutsceneReturnState.yaw;
+      state.pitch = cutsceneReturnState.pitch;
+      state.yawTarget = cutsceneReturnState.yaw;
+      state.pitchTarget = cutsceneReturnState.pitch;
+      fistGroup.visible = true;
+      domainOverlay.style.opacity = "0";
+      endSukunaCutsceneUi();
+      stopSukunaTheme();
+      questState.sukunaUnlocked = true;
+      configureSukunaUnlockState();
+      updateInventoryUi();
+      updateCharacterPanel();
+      updateSukunaTracker();
+      showCenterText("료멘 스쿠나 해금 — 캐릭터 선택 가능", 2200);
+      setTutorialMessage(
+        "저주의 왕",
+        "스쿠나가 해금되었습니다. T 키(모바일은 캐릭터 버튼)로 캐릭터 창을 열어 료멘 스쿠나를 선택하세요."
+      );
+      saveProgress("스쿠나 해금 완료");
+    }
+
     function startSukunaUnlockCutscene() {
       if (state.sukunaUnlockCutsceneActive) return;
       questState.sukunaUnlocked = true;
@@ -3332,110 +3796,43 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       state.moveLeft = false;
       state.moveRight = false;
       state.sprinting = false;
-      sukunaFingerBundle.visible = true;
+      state.velocity.set(0, 0, 0);
+      cutsceneReturnState.pos.copy(camera.position);
+      cutsceneReturnState.yaw = state.yawTarget;
+      cutsceneReturnState.pitch = state.pitchTarget;
+      cutsceneReturnState.fov = camera.fov;
+      fistGroup.visible = false;
       if (document.pointerLockElement === renderer.domElement) {
         document.exitPointerLock();
       }
-      domainOverlay.style.opacity = "0.85";
-      showCenterText("저주의 손가락이 하나로 모인다", 2200);
-      setTutorialMessage(
-        "봉인 해제",
-        "맵 어딘가의 건물 위에서 손가락 열 개가 공명합니다.\n잠시 동안 카메라가 봉인의 중심으로 이동합니다."
-      );
+      csTitleEl.classList.remove("show");
+      csTitleMainEl.textContent = "";
+      csTitleSubEl.textContent = "";
+      csSubtitleEl.classList.remove("show");
+      cutsceneLayer.classList.remove("hidden");
+      window.requestAnimationFrame(() => cutsceneLayer.classList.add("letterbox"));
+      if (sukunaCutscene) sukunaCutscene.start();
+      startSukunaTheme();
       saveProgress("스쿠나 해금 컷신 시작");
     }
 
     function updateSukunaUnlockCutscene(delta) {
       if (!state.sukunaUnlockCutsceneActive) return;
       state.sukunaUnlockCutsceneTimer += delta;
-      const t = state.sukunaUnlockCutsceneTimer;
-      const focus = sukunaSealTowerTop.clone();
-      const farSweep = new THREE.Vector3(-124, 72, 168);
-      const overview = new THREE.Vector3(0, 88, 132);
-      const spiral = new THREE.Vector3(92, 62, 114);
-      const mid = new THREE.Vector3(46, 54, 86);
-      const close = focus.clone().add(new THREE.Vector3(0, 8.5, 15));
-      const extremeClose = focus.clone().add(new THREE.Vector3(0, 4.2, 7.2));
-      camera.rotation.order = "YXZ";
-
-      let cameraPos = farSweep;
-      if (t < 1.9) {
-        cameraPos = farSweep.clone().lerp(overview, t / 1.9);
-      } else if (t < 3.9) {
-        cameraPos = overview.clone().lerp(spiral, (t - 1.9) / 2);
-      } else if (t < 6.2) {
-        cameraPos = spiral.clone().lerp(close, (t - 3.9) / 2.3);
-      } else if (t < 7.6) {
-        cameraPos = close.clone().lerp(extremeClose, (t - 6.2) / 1.4);
+      if (sukunaCutscene) {
+        const running = sukunaCutscene.update(delta);
+        if (!running) finishSukunaCutscene();
       } else {
-        cameraPos = extremeClose.clone().add(new THREE.Vector3(Math.sin(t * 3.2) * 0.48, Math.sin(t * 4.6) * 0.22, Math.cos(t * 2.4) * 0.2));
+        finishSukunaCutscene();
       }
-      camera.position.copy(cameraPos);
-      camera.lookAt(focus.x, focus.y + (t > 6.2 ? 1.4 : 2.8), focus.z);
+    }
 
-      const bundleData = sukunaFingerBundle.userData;
-      sukunaFingerBundle.rotation.y += delta * (0.65 + Math.min(t, 6.2) * 0.34);
-      bundleData.sealRing.rotation.z += delta * (1.8 + Math.min(t, 6.4) * 0.85);
-      bundleData.sealGlyph.rotation.y += delta * (0.8 + Math.min(t, 6.4) * 0.3);
-      bundleData.smokeCore.scale.setScalar(1 + Math.sin(t * 4.2) * 0.12 + Math.max(0, t - 5.2) * 0.16);
-      domainOverlay.style.opacity = `${Math.min(0.92, 0.36 + t * 0.065 + Math.sin(t * 4.8) * 0.08)}`;
-      let index = 0;
-      for (const child of sukunaFingerBundle.children) {
-        if (!child.isGroup) continue;
-        const angle = (index / 10) * Math.PI * 2 + t * (0.6 + Math.min(t, 6.4) * 0.12);
-        const radius = Math.max(0.08, 3.6 - Math.min(t, 6.8) * 0.52 + (index % 2) * 0.12);
-        child.position.x = Math.cos(angle) * radius;
-        child.position.z = Math.sin(angle) * radius;
-        child.position.y = 0.45 + Math.sin(t * 3.8 + index) * 0.08 + Math.max(0, t - 5.5) * 0.18;
-        child.rotation.z = Math.sin(t * 6 + index) * 0.2;
-        child.rotation.x = Math.cos(t * 5 + index) * 0.12;
-        index += 1;
-      }
-
-      if (t > 2.2 && t - delta <= 2.2) {
-        showCenterText("봉인이 흔들린다", 1100);
-      }
-
-      if (t > 5.6 && t - delta <= 5.6) {
-        showCenterText("열 개의 손가락이 공명한다", 1400);
-        playTyphoonSound();
-      }
-
-      if (t > 7.2 && t - delta <= 7.2) {
-        screenShake(0.36, 0.42);
-        spawnGojoBurst(focus.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x1d0202, 0.52, 22, 0.9);
-      }
-
-      if (t > 8.1 && t - delta <= 8.1) {
-        showCenterText("료멘 스쿠나 봉인 해제", 2600);
-        playCollapseSound();
-        playTyphoonSound();
-        spawnGojoBurst(focus.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xff9ca8, 0.72, 54, 1.4);
-        spawnGojoBurst(focus.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xffffff, 0.38, 28, 0.9);
-        for (let i = 0; i < 32; i++) {
-          spawnDomainSlash();
-        }
-        screenShake(0.45, 0.6);
-        sukunaFingerBundle.visible = false;
-      }
-
-      if (t > 8.45 && t < 9.8) {
-        camera.position.add(new THREE.Vector3((Math.random() - 0.5) * 0.18, (Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.18));
-      }
-
-      if (t > 10.4) {
-        state.sukunaUnlockCutsceneActive = false;
-        sukunaFingerBundle.visible = false;
-        domainOverlay.style.opacity = "0";
-        updateInventoryUi();
-        updateCharacterPanel();
-        showCenterText("료멘 스쿠나 캐릭터 해금", 1800);
-        setTutorialMessage(
-          "해금 완료",
-          "저주의 손가락 열 개가 터지며 료멘 스쿠나의 봉인이 해제되었습니다.\n캐릭터 패널에서 스쿠나를 선택할 수 있습니다."
-        );
-        saveProgress("스쿠나 해금 완료");
-      }
+    if (cutsceneSkipButton) {
+      cutsceneSkipButton.addEventListener("click", () => {
+        if (!state.sukunaUnlockCutsceneActive) return;
+        if (sukunaCutscene) sukunaCutscene.skip();
+        finishSukunaCutscene();
+      });
     }
 
     function syncSettingsControls() {
@@ -4329,9 +4726,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       if (TOUCH_MODE) return;
       if (TEMPORARY_2D_MODE) return;
       if (!state.pointerLocked) return;
-      state.yaw -= event.movementX * state.lookSensitivity;
-      state.pitch -= event.movementY * state.lookSensitivity;
-      state.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, state.pitch));
+      state.yawTarget -= event.movementX * state.lookSensitivity;
+      state.pitchTarget -= event.movementY * state.lookSensitivity;
+      state.pitchTarget = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, state.pitchTarget));
     });
 
     document.addEventListener("keydown", (event) => {
@@ -4372,7 +4769,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           updateQuestUi();
           break;
         case "KeyE":
-          interactQuestNpc();
+          if (!interactNearestNpc()) interactQuestNpc();
           break;
         case "Space":
           event.preventDefault();
@@ -4794,6 +5191,51 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       return group;
     }
 
+    function buildSukunaNpc() {
+      const group = new THREE.Group();
+      const robe = new THREE.MeshStandardMaterial({ color: 0x1a1420, roughness: 0.88, metalness: 0.06, emissive: 0x140010, emissiveIntensity: 0.6 });
+      const trim = new THREE.MeshStandardMaterial({ color: 0x8f1f1f, roughness: 0.5, emissive: 0x3a0505, emissiveIntensity: 1.0 });
+      const mask = new THREE.MeshStandardMaterial({ color: 0xe6ddcc, roughness: 0.36, emissive: 0x3a1010, emissiveIntensity: 0.7 });
+      const glow = new THREE.MeshBasicMaterial({ color: 0xff3a2a, toneMapped: false, transparent: true, opacity: 0.9 });
+
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, 1.9, 10), robe);
+      body.position.y = 1.15;
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.44, 12, 10), robe);
+      hood.position.y = 2.3;
+      hood.scale.set(1, 1.05, 1);
+      const face = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), mask);
+      face.position.set(0, 2.26, 0.16);
+      face.scale.set(1, 1.1, 0.7);
+      const sash = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.07, 8, 20), trim);
+      sash.rotation.x = Math.PI / 2;
+      sash.position.y = 1.5;
+      for (const ox of [-0.5, 0.5]) {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 1.2, 8), robe);
+        arm.position.set(ox, 1.5, 0.05);
+        arm.rotation.z = ox > 0 ? -0.16 : 0.16;
+        group.add(arm);
+      }
+      for (let i = 0; i < 2; i++) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), glow);
+        eye.position.set(i === 0 ? -0.11 : 0.11, 2.3, 0.42);
+        group.add(eye);
+      }
+      // 붉은 봉인 링
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.08, 10, 40), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.16;
+      // 지팡이
+      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), trim);
+      staff.position.set(0.72, 1.5, 0.1);
+      staff.rotation.z = 0.08;
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), glow);
+      orb.position.set(0.78, 2.9, 0.1);
+
+      group.add(body, hood, face, sash, ring, staff, orb);
+      group.userData = { ring, orb, face };
+      return group;
+    }
+
     function buildSafeZone() {
       const safeRingMat = new THREE.MeshStandardMaterial({ color: 0x3f7762, emissive: 0x113328, emissiveIntensity: 1.0, transparent: true, opacity: 0.92 });
       const padMat = new THREE.MeshStandardMaterial({ color: 0x9ec8b8, roughness: 0.8 });
@@ -4900,60 +5342,20 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
 
     function buildFingerBoss() {
-      const group = new THREE.Group();
-      const hide = new THREE.MeshStandardMaterial({ color: 0x171016, roughness: 0.8, emissive: 0x0c070a, emissiveIntensity: 0.65 });
-      const bone = new THREE.MeshStandardMaterial({ color: 0xd2d6db, roughness: 0.44, emissive: 0x241419, emissiveIntensity: 0.32 });
-      const eye = new THREE.MeshStandardMaterial({ color: 0xff5c6c, emissive: 0x8a1022, emissiveIntensity: 2.8 });
-
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(4.2, 5.6, 3.2), hide);
-      torso.position.y = 5.2;
-      const hump = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 2.6), hide);
-      hump.position.set(0, 7.2, -1.2);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3, 3), hide);
-      head.position.set(0, 9.1, 0.4);
-      const jaw = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.3, 2.6), bone);
-      jaw.position.set(0, 7.5, 1.1);
-      const fangLeft = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.1, 5), bone);
-      fangLeft.position.set(-0.9, 7.05, 1.7);
-      fangLeft.rotation.x = Math.PI;
-      const fangRight = fangLeft.clone();
-      fangRight.position.x = 0.9;
-      const hornLeft = new THREE.Mesh(new THREE.ConeGeometry(0.58, 3.2, 6), bone);
-      hornLeft.position.set(-1.5, 10.8, -0.25);
-      hornLeft.rotation.z = 0.62;
-      const hornRight = hornLeft.clone();
-      hornRight.position.x = 1.5;
-      hornRight.rotation.z = -0.62;
-      const eyeLeft = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), eye);
-      eyeLeft.position.set(-0.74, 9.1, 1.72);
-      const eyeRight = eyeLeft.clone();
-      eyeRight.position.x = 0.74;
-      const armGeo = new THREE.BoxGeometry(1.1, 5.4, 1.2);
-      const leftArm = new THREE.Mesh(armGeo, hide);
-      leftArm.position.set(-3.5, 5.7, 0.2);
-      leftArm.rotation.z = 0.3;
-      const rightArm = leftArm.clone();
-      rightArm.position.x = 3.5;
-      rightArm.rotation.z = -0.3;
-      const clawLeft = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.9, 4), bone);
-      clawLeft.position.set(-4.25, 2.8, 1.1);
-      clawLeft.rotation.x = Math.PI * 0.52;
-      const clawRight = clawLeft.clone();
-      clawRight.position.x = 4.25;
-      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.7, 1.6), hide);
-      leftLeg.position.set(-1.2, 2.2, 0.2);
-      const rightLeg = leftLeg.clone();
-      rightLeg.position.x = 1.2;
-      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.8, 5.8, 0.8), bone);
-      spine.position.set(0, 5.1, -1.9);
-      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.7, 6.8, 8), bone);
-      tail.position.set(0, 4.2, -4.15);
-      tail.rotation.x = -1.18;
-
-      group.add(torso, hump, head, jaw, fangLeft, fangRight, hornLeft, hornRight, eyeLeft, eyeRight, leftArm, rightArm, clawLeft, clawRight, leftLeg, rightLeg, spine, tail);
-      group.userData = { eyeLeft, eyeRight };
-      group.visible = false;
-      return group;
+      const boss = createSpecialGradeBoss(THREE, { seed: 7, scale: 1.18 });
+      const hitbox = new THREE.Mesh(
+        new THREE.BoxGeometry(9.5, 14.5, 9.5),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      hitbox.position.set(0, 7.2, 0);
+      boss.add(hitbox);
+      boss.userData.hitbox = hitbox;
+      const bar = makeWorldHpBar(8.5);
+      bar.position.y = boss.userData.curse.height + 2.2;
+      boss.add(bar);
+      boss.userData.hpBar = bar;
+      boss.visible = false;
+      return boss;
     }
 
     function buildFingerBossDungeon() {
@@ -5334,121 +5736,83 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       let index = 0;
       for (const zone of questZones) {
         for (const [x, z] of zone.spawnPoints) {
-          const group = buildMonster();
+          const grade = index % 5 === 3 ? 2 : 1;
+          const group = buildMonster(grade, 31 + index * 7);
           group.position.set(x, 0, z);
           scene.add(group);
-
-          const hitbox = new THREE.Mesh(
-            new THREE.BoxGeometry(1.8, 3.2, 1.8),
-            new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
-          );
-          hitbox.position.set(0, 2.1, 0);
-          group.add(hitbox);
+          const hitbox = group.userData.hitbox;
+          const stats = CURSE_GRADES[grade];
+          const maxHp = Math.round(stats.hp * (1 + (questState.worldTier - 1) * 0.6));
 
           questMonsters.push({
             group,
             hitbox,
-            hp: 300,
-            maxHp: 300,
+            grade,
+            name: stats.name,
+            hp: maxHp,
+            maxHp,
             alive: true,
-            speed: 1.8 + (index % 3) * 0.3,
-            attackCooldown: 0,
+            speed: stats.speed,
+            attackCooldown: 1.5 + Math.random(),
             zoneId: zone.id,
             spawnX: x,
             spawnZ: z,
             respawnTimer: 0,
-            frozenTimer: 0
+            frozenTimer: 0,
+            hitStun: 0,
+            dying: 0,
+            bar: group.userData.hpBar
           });
           index += 1;
         }
       }
     }
 
-    function buildMonster() {
-      const monster = new THREE.Group();
+    /* ---------------------------------------------------------------
+       주령(呪霊) 몬스터 — curses.js 모듈로 생성
+       --------------------------------------------------------------- */
+    function makeWorldHpBar(width = 2.6) {
+      const group = new THREE.Group();
+      const bg = new THREE.Mesh(
+        new THREE.PlaneGeometry(width + 0.08, 0.2),
+        new THREE.MeshBasicMaterial({ color: 0x0a0206, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false })
+      );
+      const fill = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0xff3b4a, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false })
+      );
+      fill.position.z = 0.012;
+      group.add(bg, fill);
+      group.userData = { width, fill };
+      group.renderOrder = 6;
+      return group;
+    }
 
-      const skin = new THREE.MeshStandardMaterial({
-        color: 0x2a0d0d,
-        roughness: 0.65,
-        metalness: 0.08,
-        emissive: 0x210000
-      });
-      const darkSkin = new THREE.MeshStandardMaterial({
-        color: 0x110909,
-        roughness: 0.82,
-        emissive: 0x120000
-      });
-      const eyeMat = new THREE.MeshStandardMaterial({
-        color: 0xff3030,
-        emissive: 0xaa0000,
-        emissiveIntensity: 1.5
-      });
-      enemyFlashMaterials.push(skin, darkSkin, eyeMat);
+    function createCurseUnit({ grade = 1, seed = 1, scale = 1 } = {}) {
+      const group = createCursedSpirit(THREE, { grade, seed, scale });
+      const curse = group.userData.curse;
+      const height = curse.height;
+      const radius = Math.max(1.0, curse.radius);
+      const hitbox = new THREE.Mesh(
+        new THREE.BoxGeometry(radius * 1.8, height * 0.88, radius * 1.8),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      hitbox.position.y = height * 0.5;
+      group.add(hitbox);
 
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.2, 1.2), skin);
-      torso.position.y = 1.9;
-      torso.castShadow = true;
-      torso.receiveShadow = true;
-      monster.add(torso);
+      const bar = makeWorldHpBar(Math.max(1.7, radius * 1.9));
+      bar.position.y = height + 0.9;
+      group.add(bar);
 
-      const head = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.15, 1.15), darkSkin);
-      head.position.set(0, 3.45, 0.08);
-      head.castShadow = true;
-      monster.add(head);
+      group.userData.grade = grade;
+      group.userData.hitbox = hitbox;
+      group.userData.hpBar = bar;
+      group.userData.baseHeight = height;
+      return group;
+    }
 
-      const jaw = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.35, 0.9), skin);
-      jaw.position.set(0, 2.95, 0.36);
-      jaw.castShadow = true;
-      monster.add(jaw);
-
-      const hornLeft = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.7, 5), darkSkin);
-      hornLeft.position.set(-0.38, 4.1, -0.15);
-      hornLeft.rotation.z = 0.45;
-      hornLeft.castShadow = true;
-      monster.add(hornLeft);
-
-      const hornRight = hornLeft.clone();
-      hornRight.position.x = 0.38;
-      hornRight.rotation.z = -0.45;
-      monster.add(hornRight);
-
-      const eyeLeft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.12), eyeMat);
-      eyeLeft.position.set(-0.25, 3.45, 0.62);
-      const eyeRight = eyeLeft.clone();
-      eyeRight.position.x = 0.25;
-      monster.add(eyeLeft, eyeRight);
-
-      const armGeo = new THREE.BoxGeometry(0.45, 1.8, 0.45);
-      const leftArm = new THREE.Mesh(armGeo, darkSkin);
-      leftArm.position.set(-1.15, 1.9, 0);
-      leftArm.castShadow = true;
-      monster.add(leftArm);
-
-      const rightArm = leftArm.clone();
-      rightArm.position.x = 1.15;
-      monster.add(rightArm);
-
-      const clawGeo = new THREE.BoxGeometry(0.55, 0.35, 0.75);
-      const leftClaw = new THREE.Mesh(clawGeo, skin);
-      leftClaw.position.set(-1.2, 0.95, 0.24);
-      leftClaw.castShadow = true;
-      monster.add(leftClaw);
-
-      const rightClaw = leftClaw.clone();
-      rightClaw.position.x = 1.2;
-      monster.add(rightClaw);
-
-      const legGeo = new THREE.BoxGeometry(0.55, 1.6, 0.55);
-      const leftLeg = new THREE.Mesh(legGeo, darkSkin);
-      leftLeg.position.set(-0.42, 0.8, 0);
-      leftLeg.castShadow = true;
-      monster.add(leftLeg);
-
-      const rightLeg = leftLeg.clone();
-      rightLeg.position.x = 0.42;
-      monster.add(rightLeg);
-
-      return monster;
+    function buildMonster(grade = 1, seed = 1) {
+      return createCurseUnit({ grade, seed });
     }
 
     function makeTextSprite(label) {
@@ -5872,16 +6236,88 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
 
     function flashEnemyHit() {
-      for (const material of enemyFlashMaterials) {
-        material.emissive.setHex(0x7a1111);
+      const curse = enemy && enemy.userData ? enemy.userData.curse : null;
+      if (curse && curse.flash) {
+        curse.flash();
+        return;
       }
+      for (const material of enemyFlashMaterials) {
+        if (material.emissive) material.emissive.setHex(0x7a1111);
+      }
+    }
+
+    /* ---------------------------------------------------------------
+       피해 숫자 · HP 바 · 사망 처리 (양방향 공통)
+       --------------------------------------------------------------- */
+    const damageLayer = document.getElementById("damageLayer");
+    let damageNodeCount = 0;
+    function showDamageNumber(worldPos, amount, { crit = false, hurt = false } = {}) {
+      if (!damageLayer || !worldPos) return;
+      if (damageNodeCount > 26) return;
+      const projected = worldPos.clone().project(camera);
+      if (projected.z > 1 || projected.z < -1) return;
+      const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+      if (x < -60 || y < -60 || x > window.innerWidth + 60 || y > window.innerHeight + 60) return;
+      const el = document.createElement("div");
+      el.className = "dmgNum" + (crit ? " crit" : "") + (hurt ? " hurt" : "");
+      el.textContent = hurt ? `-${Math.round(amount)}` : crit ? `${Math.round(amount)}!` : `${Math.round(amount)}`;
+      el.style.left = `${x + (Math.random() - 0.5) * 24}px`;
+      el.style.top = `${y + (Math.random() - 0.5) * 16}px`;
+      damageLayer.appendChild(el);
+      damageNodeCount += 1;
       window.setTimeout(() => {
-        if (!state.enemyAlive) return;
-        for (const material of enemyFlashMaterials) {
-          material.emissive.setHex(material === enemyFlashMaterials[2] ? 0xaa0000 : 0x210000);
-        }
-        enemyFlashMaterials[1].emissive.setHex(0x120000);
-      }, 90);
+        el.remove();
+        damageNodeCount -= 1;
+      }, 790);
+    }
+
+    function updateMonsterHpBar(monster) {
+      const bar = monster.bar;
+      if (!bar || !bar.userData || !bar.userData.fill) return;
+      const ratio = Math.max(0, Math.min(1, monster.hp / Math.max(1, monster.maxHp)));
+      const width = bar.userData.width;
+      bar.userData.fill.scale.x = Math.max(0.001, ratio);
+      bar.userData.fill.position.x = -(width * (1 - ratio)) / 2;
+      bar.userData.fill.material.color.setHex(ratio > 0.55 ? 0xff3b4a : ratio > 0.25 ? 0xff9a3a : 0xff2a2a);
+      bar.visible = monster.alive && ratio > 0;
+    }
+
+    function updateEnemyHpUi() {
+      if (state.enemyAlive) {
+        enemyText.textContent = `${Math.round(state.enemyHealth)} / ${state.enemyMaxHealth}`;
+        enemyHpSprite.position.copy(enemy.position).add(new THREE.Vector3(0, (enemy.userData.baseHeight || 4) + 1.2, 0));
+      } else {
+        enemyText.textContent = "처치 완료";
+      }
+    }
+
+    function killCursedSpirit(monster) {
+      if (!monster.alive) return;
+      monster.alive = false;
+      monster.dying = 0.55;
+      if (monster.bar) monster.bar.visible = false;
+      const center = monster.group.position.clone().add(new THREE.Vector3(0, Math.min(2.4, (monster.group.userData.baseHeight || 3) * 0.5), 0));
+      spawnShadowBurst(center, 16, 0x2a0a1a);
+      if (BFX && BFX.ready) {
+        BFX.impact(center, { color: 0xa020ff, power: 1.1 });
+        BFX.smokePlume(center, { power: 1.0, count: 10, color: 0x1a0612 });
+        BFX.debrisBurst(center, { power: 0.8, count: 8, color: 0x3a2030 });
+      }
+      awardQuestKill(monster);
+      onCurseDefeated(monster);
+    }
+
+    function killArenaEnemy() {
+      if (!state.enemyAlive) return;
+      state.enemyAlive = false;
+      state.enemyRespawnTimer = 8;
+      const center = enemy.position.clone().add(new THREE.Vector3(0, 2, 0));
+      if (BFX && BFX.ready) BFX.impact(center, { color: 0xff2a2a, power: 1.6 });
+      enemy.visible = false;
+      enemyHpSprite.visible = false;
+      enemyText.textContent = "처치 완료";
+      enemy.position.set(0, 0, -5);
     }
 
     function spawnCritLightning(side, style = "default", targetPosition = null) {
@@ -6122,7 +6558,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
       for (const step of sequence) {
         window.setTimeout(() => {
-          if (!state.enemyAlive) return;
+          if (state.isDead || !state.gameStarted) return;
           playKick(step.side);
           playSkillSound("kick");
           hitEnemy({
@@ -6170,7 +6606,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
 
     function currentDamage(base) {
-      let total = state.buffTimer > 0 ? 30 : base;
+      let total = (state.buffTimer > 0 ? 30 : base) * 1.8;
       if (state.currentCharacter === "toji" && state.tojiPowerTimer > 0) {
         total += 18;
       }
@@ -6549,6 +6985,14 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         updateHud();
         return;
       }
+      if (state.sukunaUnlockCutsceneActive) {
+        state.velocity.multiplyScalar(0.85);
+        return;
+      }
+      // 시점 보간(부드러운 회전)
+      const lookDamp = 1 - Math.exp(-19 * delta);
+      state.yaw += (state.yawTarget - state.yaw) * lookDamp;
+      state.pitch += (state.pitchTarget - state.pitch) * lookDamp;
       camera.rotation.order = "YXZ";
       camera.rotation.y = state.yaw;
       camera.rotation.x = state.pitch;
@@ -6589,8 +7033,18 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         baseSpeed = state.sukunaStrideTimer > 0 ? 13.2 : isSprintActive ? 10.2 : 7.1;
       }
       const dashBoost = state.dashTimer > 0 ? 20 : 0;
-      const moveAmount = (baseSpeed + dashBoost) * delta;
-      camera.position.addScaledVector(state.direction, moveAmount);
+      // 속도 보간(가속/감속) — 순간이동 같은 끊김 제거
+      const targetSpeed = baseSpeed + dashBoost;
+      const moveDamp = 1 - Math.exp(-13 * delta);
+      state.velocity.x += (state.direction.x * targetSpeed - state.velocity.x) * moveDamp;
+      state.velocity.z += (state.direction.z * targetSpeed - state.velocity.z) * moveDamp;
+      if (state.direction.lengthSq() < 0.0001) {
+        state.velocity.x *= 1 - Math.min(1, delta * 9);
+        state.velocity.z *= 1 - Math.min(1, delta * 9);
+      }
+      camera.position.addScaledVector(state.velocity, delta);
+      // 건물/차량 충돌
+      city.resolveCollision(camera.position, 0.55);
 
       if (isSprintActive && state.buffTimer <= 0) {
         state.energy = Math.max(0, state.energy - delta * 22);
@@ -6613,15 +7067,16 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         state.screenShakeStrength *= 0.9;
       }
 
-      camera.position.x = THREE.MathUtils.clamp(camera.position.x, -240, 240);
-      camera.position.z = THREE.MathUtils.clamp(camera.position.z, -240, 240);
+      camera.position.x = THREE.MathUtils.clamp(camera.position.x, -230, 230);
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z, -230, 230);
       updateHud();
     }
 
     function damagePlayer(amount) {
       if (state.isDead) return;
       state.playerHealth = Math.max(0, state.playerHealth - amount);
-      showCenterText(`-${amount} HP`);
+      showDamageNumber(camera.position.clone().addScaledVector(getForwardVector(), 1.6).setY(camera.position.y - 0.4), amount, { hurt: true });
+      if (BFX && BFX.ready) BFX.tintScreen(0xff2020, 0.22, 5);
       playHitConfirmSound("enemy");
       screenShake(0.14, 0.18);
       triggerRumble([40, 30, 55]);
@@ -6941,17 +7396,42 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       playSlashSound();
     };
 
+    function getQuestArrowTarget() {
+      if (sukunaQuest.stage === "hunt") {
+        let nearest = null;
+        let best = Infinity;
+        for (const monster of questMonsters) {
+          if (!monster.alive) continue;
+          const d = camera.position.distanceTo(monster.group.position);
+          if (d < best) {
+            best = d;
+            nearest = monster.group.position;
+          }
+        }
+        return nearest || sukunaNpc.position;
+      }
+      if (sukunaQuest.stage === "boss") return fingerBossArenaCenter;
+      if (sukunaQuest.stage === "report") return sukunaNpc.position;
+      return questNpc.position;
+    }
+
     updateQuestUi = function() {
-      if (!questState.started) {
-        questText.textContent = "안전구역 NPC에게 가서 퀘스트를 받으세요.";
+      if (sukunaQuest.stage === "hunt") {
+        questText.textContent = `스쿠나 퀘스트: 주령 ${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)} / ${sukunaQuest.targetKills} 토벌`;
+      } else if (sukunaQuest.stage === "boss") {
+        questText.textContent = "사당 관리인에게 돌아가 특급 주령 강림 의식을 시작하세요.";
+      } else if (sukunaQuest.stage === "report") {
+        questText.textContent = "특급 주령 토벌 완료 — 사당 관리인에게 보고하세요.";
+      } else if (!questState.started) {
+        questText.textContent = "안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요.";
       } else if (!questState.completed) {
-        questText.textContent = `괴물 토벌 퀘스트: ${questState.kills} / ${questState.targetKills}`;
+        questText.textContent = `주령 토벌 퀘스트: ${questState.kills} / ${questState.targetKills}`;
       } else if (!questState.rewardClaimed) {
         questText.textContent = "퀘스트 완료. NPC에게 돌아가 코인 10개를 받으세요.";
       } else {
         questText.textContent = "보상을 받았습니다. 상점에서 주먹 스킨을 구매하세요.";
       }
-      questPrompt.style.opacity = camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5 ? "1" : "0";
+      questPrompt.style.opacity = (camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5 || camera.position.distanceTo(sukunaNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5.5) ? "1" : "0";
       questArrow.style.opacity = state.questArrowActive ? "1" : "0";
       updateShopUi();
     };
@@ -6980,9 +7460,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           if (!monster.alive) continue;
           if (questState.started && questState.activeZoneId && monster.zoneId !== questState.activeZoneId) continue;
           monster.hp = Math.max(0, monster.hp - amount);
-          if (monster.hp <= 0) {
-            awardQuestKill(monster);
-          }
+          updateMonsterHpBar(monster);
+          if (monster.hp <= 0) killCursedSpirit(monster);
         }
         updateQuestUi();
       }
@@ -6990,26 +7469,12 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     })(applyDamageToEnemy);
 
     hitEnemy = function({ damage, critChance, knockback, source = "punch" }) {
-      raycaster.setFromCamera(centerRay, camera);
-      const targets = [];
-      if (state.enemyAlive) targets.push({ type: "boss", hitbox: enemyHitbox, body: enemy });
-      for (const monster of questMonsters) {
-        if (monster.alive) targets.push({ type: "quest", hitbox: monster.hitbox, body: monster.group, monster });
+      const target = findAimTarget(state.attackRange, 0.3);
+      if (!target) {
+        // 허공 스윙 — 그래도 손맛용 이펙트만 남긴다
+        if (BFX && BFX.ready) BFX.burst && BFX.impact(camera.position.clone().addScaledVector(getForwardVector(), 2.2), { color: 0x99b0d0, power: 0.28 });
+        return;
       }
-
-      let selected = null;
-      for (const target of targets) {
-        const center = new THREE.Vector3();
-        target.hitbox.getWorldPosition(center);
-        if (camera.position.distanceTo(center) > state.attackRange) continue;
-        const hit = raycaster.intersectObject(target.hitbox, false)[0];
-        if (!hit) continue;
-        if (!selected || hit.distance < selected.hit.distance) {
-          selected = { target, hit };
-        }
-      }
-      if (!selected) return;
-
       let finalDamage = damage;
       let didCrit = false;
       if (Math.random() < critChance) {
@@ -7017,57 +7482,55 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         state.flashTimer = 0.55;
         showCenterText("BLACK FLASH!");
         didCrit = true;
+        if (BFX && BFX.ready) BFX.blackFlash(target.getCenter());
       }
-
-      if (selected.target.type === "boss") {
-        state.enemyHealth = Math.max(0, state.enemyHealth - finalDamage);
-        flashEnemyHit();
-      } else {
-        selected.target.monster.hp = Math.max(0, selected.target.monster.hp - finalDamage);
-      }
-
       if (state.darkDashBuffTimer > 0 || didCrit) playLightningHitSound();
       if (state.buffTimer > 0 || source === "punch") spawnCritLightning(source === "kick" ? "left" : state.activeHand);
       if (didCrit) activateBlackFlashBuff();
-
-      if (knockback > 0) {
-        const pushDir = getForwardVector();
-        selected.target.body.position.add(pushDir.multiplyScalar(knockback));
-      }
-
-      if (selected.target.type === "boss") {
-        if (state.enemyHealth <= 0) {
-          state.enemyAlive = false;
-          scene.remove(enemy);
-          scene.remove(enemyHpSprite);
-          enemyText.textContent = "처치 완료";
-        } else {
-          enemyText.textContent = `${state.enemyHealth} / ${state.enemyMaxHealth}`;
-          enemyHpSprite.position.copy(enemy.position).add(new THREE.Vector3(0, 4.2, 0));
-        }
-      } else {
-        const monster = selected.target.monster;
-        if (monster.hp <= 0 && monster.alive) {
-          monster.alive = false;
-          scene.remove(monster.group);
-          if (questState.started && !questState.completed) {
-            questState.kills += 1;
-            if (questState.kills >= questState.targetKills) {
-              questState.completed = true;
-              showCenterText("퀘스트 완료", 1300);
-            }
-            updateQuestUi();
-          }
-        }
-      }
-
-      updateHud();
+      damageTargetEntity(target, finalDamage, { knockback, crit: didCrit, feedback: source });
     };
 
     updateEnemy = ((baseUpdateEnemy) => function(delta) {
       baseUpdateEnemy(delta);
+      const now = performance.now() * 0.001;
       for (const monster of questMonsters) {
-        if (!monster.alive) continue;
+        // 사망 모션
+        if (!monster.alive) {
+          if (monster.dying > 0) {
+            monster.dying -= delta;
+            const p = Math.max(0, monster.dying / 0.55);
+            monster.group.scale.setScalar(Math.max(0.02, p));
+            monster.group.rotation.y += delta * 6;
+            monster.group.position.y = -0.6 * (1 - p);
+            if (monster.dying <= 0) {
+              monster.group.visible = false;
+              if (monster.group.parent) scene.remove(monster.group);
+              monster.respawnTimer = 20;
+            }
+          } else if (monster.respawnTimer > 0) {
+            monster.respawnTimer -= delta;
+            if (monster.respawnTimer <= 0) respawnQuestMonster(monster);
+          }
+          continue;
+        }
+        // 피격 경직
+        if (monster.hitStun > 0) {
+          monster.hitStun -= delta;
+          monster.group.position.y = Math.sin(monster.hitStun * 40) * 0.06;
+        } else {
+          monster.group.position.y = 0;
+        }
+        const curse = monster.group.userData.curse;
+        if (curse) {
+          curse.update(now + monster.spawnX * 0.3);
+          if (curse.tickFlash) curse.tickFlash(delta);
+        }
+        const bar = monster.bar;
+        if (bar) {
+          bar.quaternion.copy(camera.quaternion);
+          bar.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+        }
+        if (monster.hitStun > 0) continue;
         const target = new THREE.Vector3(camera.position.x, 0, camera.position.z);
         const pos = new THREE.Vector3(monster.group.position.x, 0, monster.group.position.z);
         const toPlayer = target.sub(pos);
@@ -7076,14 +7539,28 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           toPlayer.normalize();
           monster.group.lookAt(monster.group.position.x + toPlayer.x, monster.group.position.y + 1.6, monster.group.position.z + toPlayer.z);
         }
-        if (distance > 3.2 && distance < 28) {
+        const reach = monster.grade >= 2 ? 4.2 : 3.4;
+        if (distance > reach && distance < 34) {
           monster.group.position.addScaledVector(toPlayer, monster.speed * delta);
+        } else if (distance <= reach + 0.6) {
+          monster.attackCooldown -= delta;
+          if (monster.attackCooldown <= 0 && state.combatActive && !state.isDead) {
+            monster.attackCooldown = monster.grade >= 2 ? 1.6 : 2.1;
+            const dmg = monster.grade >= 2 ? 26 : 14;
+            monster.group.scale.setScalar(1.12);
+            window.setTimeout(() => { if (monster.alive) monster.group.scale.setScalar(1); }, 140);
+            if (BFX && BFX.ready) {
+              BFX.impact(camera.position.clone().addScaledVector(getForwardVector(), 1.2), { color: 0xa020ff, power: 0.7 });
+            }
+            damagePlayer(dmg);
+          }
         }
-        monster.group.position.y = 0;
+        city.resolveCollision(monster.group.position, 1.1);
       }
       if (state.questArrowActive) {
-        const dx = questNpc.position.x - camera.position.x;
-        const dz = questNpc.position.z - camera.position.z;
+        const arrowTarget = getQuestArrowTarget();
+        const dx = arrowTarget.x - camera.position.x;
+        const dz = arrowTarget.z - camera.position.z;
         const angle = Math.atan2(dx, dz) - state.yaw;
         questArrow.style.transform = `translateX(-50%) rotate(${angle}rad)`;
       }
@@ -7442,9 +7919,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     const shopSkinButtons = Array.from(document.querySelectorAll("#shopPanel button[data-skin]"));
 
     function awardQuestKill(monster) {
-      if (!monster.alive) return;
-      monster.alive = false;
-      scene.remove(monster.group);
+      if (monster.counted) return;
+      monster.counted = true;
+      gainExperience(questState.worldTier * 14);
       if (questState.started && !questState.completed) {
         questState.kills += 1;
         if (questState.kills >= questState.targetKills) {
@@ -7639,29 +8116,27 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     function damageTargetEntity(target, amount, options = {}) {
       if (!target) return false;
+      const dmg = Math.max(1, Math.round(amount));
       const knockback = options.knockback || 0;
+      const crit = Boolean(options.crit);
+      const center = target.getCenter ? target.getCenter() : target.body.position.clone();
+      const color = options.color || (crit ? 0xff2a2a : 0xff6a3a);
+
       if (target.type === "boss") {
-        state.enemyHealth = Math.max(0, state.enemyHealth - amount);
+        if (!state.enemyAlive) return false;
+        state.enemyHealth = Math.max(0, state.enemyHealth - dmg);
+        showDamageNumber(center, dmg, { crit });
         flashEnemyHit();
-        if (knockback > 0) {
-          const pushDir = getForwardVector();
-          enemy.position.add(pushDir.multiplyScalar(knockback));
-        }
-        if (state.enemyHealth <= 0) {
-          state.enemyAlive = false;
-          scene.remove(enemy);
-          scene.remove(enemyHpSprite);
-          enemyText.textContent = "처치 완료";
-        } else {
-          enemyText.textContent = `${Math.round(state.enemyHealth)} / ${state.enemyMaxHealth}`;
-          enemyHpSprite.position.copy(enemy.position).add(new THREE.Vector3(0, 4.2, 0));
-        }
+        if (knockback > 0) enemy.position.addScaledVector(getForwardVector(), knockback);
+        if (state.enemyHealth <= 0) killArenaEnemy();
+        else updateEnemyHpUi();
       } else if (target.type === "fingerBoss") {
-        questState.fingerQuest.hp = Math.max(0, questState.fingerQuest.hp - amount);
-        if (knockback > 0) {
-          const pushDir = getForwardVector();
-          fingerBoss.position.add(pushDir.multiplyScalar(knockback));
-        }
+        if (!questState.fingerQuest.active || !questState.fingerQuest.bossAlive) return false;
+        questState.fingerQuest.hp = Math.max(0, questState.fingerQuest.hp - dmg);
+        showDamageNumber(center, dmg, { crit });
+        const bossCurse = fingerBoss.userData.curse;
+        if (bossCurse && bossCurse.flash) bossCurse.flash();
+        if (knockback > 0) fingerBoss.position.addScaledVector(getForwardVector(), knockback * 0.2);
         if (questState.fingerQuest.hp <= 0) {
           questState.fingerQuest.bossAlive = false;
           endFingerBossQuest("clear");
@@ -7669,19 +8144,67 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           updateFingerBossUi();
         }
       } else {
-        target.monster.hp = Math.max(0, target.monster.hp - amount);
+        const monster = target.monster;
+        if (!monster || !monster.alive) return false;
+        monster.hp = Math.max(0, monster.hp - dmg);
+        monster.hitStun = 0.2;
+        showDamageNumber(center, dmg, { crit });
+        const curse = monster.group.userData.curse;
+        if (curse && curse.flash) curse.flash();
+        updateMonsterHpBar(monster);
         if (knockback > 0) {
           const pushDir = getForwardVector();
-          target.body.position.add(pushDir.multiplyScalar(knockback));
+          const push = monster.grade >= 2 ? knockback * 0.35 : knockback;
+          monster.group.position.add(pushDir.multiplyScalar(push));
         }
-        if (target.monster.hp <= 0) {
-          awardQuestKill(target.monster);
+        if (monster.hp <= 0) killCursedSpirit(monster);
+      }
+
+      if (BFX && BFX.ready) {
+        BFX.impact(center, { color, power: crit ? 1.5 : 0.75 });
+        if (crit) {
+          BFX.blackFlash(center);
+          BFX.streaksBurst(center, 0xff3a2a, 22, 30, 0.4, 0.5);
         }
       }
-      spawnShadowBurst(target.getCenter(), options.count || 8, options.color || 0x111218);
       playHitConfirmSound(options.feedback || "light");
+      triggerRumble([12]);
       updateHud();
       return true;
+    }
+
+    /* 근접/스킬 공통 타깃 탐색 — 레이캐스트가 빗나가도 정면 콘 안의 적을 잡아준다 */
+    function findAimTarget(range = state.attackRange, coneCos = 0.35) {
+      raycaster.setFromCamera(centerRay, camera);
+      let rayTarget = null;
+      let rayDist = Infinity;
+      let fallback = null;
+      let fallbackScore = Infinity;
+      const forward = getForwardVector();
+      for (const target of getCombatTargets()) {
+        const center = target.getCenter();
+        const to = center.clone().sub(camera.position);
+        const dist = to.length();
+        if (dist > range + 1.6) continue;
+        if (target.hitbox) {
+          const hit = raycaster.intersectObject(target.hitbox, false)[0];
+          if (hit && hit.distance < rayDist) {
+            rayTarget = target;
+            rayDist = hit.distance;
+          }
+        }
+        const flat = to.clone().setY(0);
+        const flatLen = flat.length() || 0.001;
+        const dot = flat.clone().normalize().dot(forward);
+        const vertical = Math.abs(to.y) > 3.2 && dist < 3.4;
+        if (dot < coneCos && dist > 2.4) continue;
+        const score = dist * (1.35 - Math.max(0, dot)) + (vertical ? 0.6 : 0);
+        if (score < fallbackScore) {
+          fallbackScore = score;
+          fallback = target;
+        }
+      }
+      return rayTarget || fallback;
     }
 
     function spawnSummon(type, position, life, damage, tint) {
@@ -9306,17 +9829,42 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       });
     }
 
+    function getQuestArrowTarget() {
+      if (sukunaQuest.stage === "hunt") {
+        let nearest = null;
+        let best = Infinity;
+        for (const monster of questMonsters) {
+          if (!monster.alive) continue;
+          const d = camera.position.distanceTo(monster.group.position);
+          if (d < best) {
+            best = d;
+            nearest = monster.group.position;
+          }
+        }
+        return nearest || sukunaNpc.position;
+      }
+      if (sukunaQuest.stage === "boss") return fingerBossArenaCenter;
+      if (sukunaQuest.stage === "report") return sukunaNpc.position;
+      return questNpc.position;
+    }
+
     updateQuestUi = function() {
-      if (!questState.started) {
-        questText.textContent = "안전구역 NPC에게 가서 퀘스트를 받으세요.";
+      if (sukunaQuest.stage === "hunt") {
+        questText.textContent = `스쿠나 퀘스트: 주령 ${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)} / ${sukunaQuest.targetKills} 토벌`;
+      } else if (sukunaQuest.stage === "boss") {
+        questText.textContent = "사당 관리인에게 돌아가 특급 주령 강림 의식을 시작하세요.";
+      } else if (sukunaQuest.stage === "report") {
+        questText.textContent = "특급 주령 토벌 완료 — 사당 관리인에게 보고하세요.";
+      } else if (!questState.started) {
+        questText.textContent = "안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요.";
       } else if (!questState.completed) {
-        questText.textContent = `괴물 토벌 퀘스트: ${questState.kills} / ${questState.targetKills}`;
+        questText.textContent = `주령 토벌 퀘스트: ${questState.kills} / ${questState.targetKills}`;
       } else if (!questState.rewardClaimed) {
         questText.textContent = "퀘스트 완료. NPC에게 돌아가 코인 10개를 받으세요.";
       } else {
         questText.textContent = "보상을 받았습니다. 상점에서 주먹 스킨을 구매하세요.";
       }
-      questPrompt.style.opacity = camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5 ? "1" : "0";
+      questPrompt.style.opacity = (camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5 || camera.position.distanceTo(sukunaNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5.5) ? "1" : "0";
       questArrow.style.opacity = state.questArrowActive ? "1" : "0";
       updateShopUi();
     };
@@ -9507,9 +10055,12 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       closeQuestChoicePanel();
       closeStatUpgradePanel();
       shopPanel.classList.remove("open");
-      camera.position.set(0, groundHeight, 8);
+      camera.position.set(-18, groundHeight, -8);
       state.yaw = 0;
       state.pitch = 0;
+      state.yawTarget = 0;
+      state.pitchTarget = 0;
+      state.velocity.set(0, 0, 0);
       if (document.pointerLockElement === renderer.domElement) {
         document.exitPointerLock();
       }
@@ -9577,7 +10128,10 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         applyCharacterLoadout(state.currentCharacter);
         showCenterText("재액 토벌 완료", 1300);
         setTutorialMessage("손가락 퀘스트 성공", "손가락의 재액을 쓰러뜨렸습니다.\n보상으로 저주의 손가락 1개를 획득했습니다.");
-        if (questState.sukunaRevealQueued) {
+        if (sukunaQuest.stage === "boss") {
+          setSukunaStage("report");
+          showCenterText("사당 관리인에게 보고하세요", 1800);
+        } else if (questState.sukunaRevealQueued && questState.cursedFingers >= 10) {
           startSukunaUnlockCutscene();
         }
       }
@@ -9597,8 +10151,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       questState.fingerQuest.active = true;
       questState.fingerQuest.rewardGranted = false;
       questState.fingerQuest.bossAlive = true;
-      questState.fingerQuest.hp = 12000;
-      questState.fingerQuest.maxHp = 12000;
+      questState.fingerQuest.hp = 1500;
+      questState.fingerQuest.maxHp = 1500;
       state.playerHealth = state.playerMaxHealth;
       state.energy = state.maxEnergy;
       fingerBoss.visible = true;
@@ -9622,10 +10176,17 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     function updateFingerBoss(delta) {
       if (!questState.fingerQuest.active || !questState.fingerQuest.bossAlive) return;
       const pulse = performance.now() * 0.001;
-      const eyes = fingerBoss.userData;
-      if (eyes.eyeLeft) {
-        eyes.eyeLeft.scale.setScalar(1 + Math.sin(pulse * 5.2) * 0.18);
-        eyes.eyeRight.scale.setScalar(1 + Math.cos(pulse * 5.2) * 0.18);
+      const bossCurse = fingerBoss.userData.curse;
+      if (bossCurse) {
+        bossCurse.update(pulse);
+        if (bossCurse.tickFlash) bossCurse.tickFlash(delta);
+      }
+      const bossBar = fingerBoss.userData.hpBar;
+      if (bossBar) {
+        const ratio = Math.max(0, questState.fingerQuest.hp / Math.max(1, questState.fingerQuest.maxHp));
+        bossBar.userData.fill.scale.x = Math.max(0.001, ratio);
+        bossBar.userData.fill.position.x = -(bossBar.userData.width * (1 - ratio)) / 2;
+        bossBar.quaternion.copy(camera.quaternion);
       }
       if (!state.combatActive) {
         updateFingerBossUi();
@@ -9674,6 +10235,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       monster.frozenTimer = 0;
       monster.group.position.set(monster.spawnX, 0, monster.spawnZ);
       monster.group.rotation.set(0, 0, 0);
+      monster.group.scale.setScalar(1);
+      monster.group.visible = true;
+      monster.dying = 0;
+      monster.hitStun = 0;
+      monster.counted = false;
+      if (monster.bar) monster.bar.visible = true;
+      updateMonsterHpBar(monster);
       if (!monster.group.parent) {
         scene.add(monster.group);
       }
@@ -9745,7 +10313,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           selected = { target, hit };
         }
       }
-      return selected ? selected.target : null;
+      return (selected ? selected.target : null) || findAimTarget(maxRange, 0.2);
     }
 
     function getSupportCharacterTheme(characterId) {
@@ -10720,15 +11288,44 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       }
     })(updateTimers);
 
+    for (const monster of questMonsters) updateMonsterHpBar(monster);
     updateSkillCooldownUi();
     updateShopUi();
     updateQuestUi();
     configureSukunaUnlockState();
     updateInventoryUi();
+    updateSukunaTracker();
 
     function animate() {
       requestAnimationFrame(animate);
       const delta = Math.min(clock.getDelta(), 0.033) * BFX.timeScale();
+      const nowSec = performance.now() * 0.001;
+
+      city.update(delta, nowSec, camera);
+
+      // 가로등/달빛이 플레이어를 따라가 그림자 품질 유지
+      sun.position.set(camera.position.x - 38, 66, camera.position.z - 28);
+      moonTarget.position.set(camera.position.x, 0, camera.position.z);
+      playerFillLight.position.set(camera.position.x, camera.position.y + 1.6, camera.position.z);
+
+      // 처치된 중앙 주령 리스폰
+      if (!state.enemyAlive && state.enemyRespawnTimer > 0) {
+        state.enemyRespawnTimer -= delta;
+        if (state.enemyRespawnTimer <= 0) {
+          state.enemyHealth = state.enemyMaxHealth;
+          state.enemyAlive = true;
+          enemy.visible = true;
+          enemyHpSprite.visible = true;
+          enemy.position.set(0, 0, -5);
+          const enemyCurse = enemy.userData.curse;
+          if (enemyCurse && enemyCurse.tickFlash) enemyCurse.tickFlash(99);
+          updateEnemyHpUi();
+        }
+      }
+      if (enemy.visible && enemy.userData.curse) {
+        enemy.userData.curse.update(nowSec);
+        if (enemy.userData.curse.tickFlash) enemy.userData.curse.tickFlash(delta);
+      }
 
       updateMovement(delta);
       updatePlayerAvatar(delta);
@@ -10754,6 +11351,16 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       updateTojiEffects(delta);
       updateSukunaProjectiles(delta);
       updateFingerBoss(delta);
+
+      // 주령 NPC 연출
+      if (sukunaNpc && sukunaNpc.userData) {
+        sukunaNpc.userData.ring.rotation.z += delta * 0.6;
+        sukunaNpc.userData.orb.scale.setScalar(1 + Math.sin(nowSec * 3.2) * 0.18);
+        sukunaNpc.userData.face.rotation.y = Math.sin(nowSec * 0.9) * 0.2;
+        if (sukunaNpcMarker.visible) {
+          sukunaNpcMarker.position.y = 4.6 + Math.sin(nowSec * 2.2) * 0.18;
+        }
+      }
 
       BFX.update(delta);
       BFX.render(TEMPORARY_2D_MODE ? renderCamera : camera);
@@ -10966,7 +11573,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       canvasEl.addEventListener("pointermove", (event) => {
         if (event.pointerId !== lookPointerId) return;
         const sensitivity = Math.max(0.0012, state.lookSensitivity) * TOUCH_LOOK_SCALE;
-        state.yaw -= (event.clientX - lookLastX) * sensitivity;
+        state.yawTarget -= (event.clientX - lookLastX) * sensitivity;
         state.pitch -= (event.clientY - lookLastY) * sensitivity;
         state.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, state.pitch));
         lookLastX = event.clientX;
@@ -11021,7 +11628,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       interactButton.addEventListener("pointerdown", (event) => {
         event.preventDefault();
         if (!state.gameStarted || state.isDead) return;
-        interactQuestNpc();
+        if (!interactNearestNpc()) interactQuestNpc();
       });
 
       sprintButton.addEventListener("pointerdown", (event) => {
@@ -11247,17 +11854,109 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         return point;
       }
     });
+    /* ---------------- 컷신 디렉터 ---------------- */
+    sukunaCutscene = createSukunaCutscene(THREE, {
+      scene,
+      camera,
+      BFX,
+      focus: sukunaSealTowerTop.clone(),
+      duration: 22.4,
+      hooks: {
+        onFog: (color, near, far) => {
+          scene.fog.color.setHex(color);
+          scene.fog.near = near;
+          scene.fog.far = far;
+        },
+        onCityTint: (on) => {
+          domainOverlay.style.opacity = on ? "0.34" : "0";
+        },
+        onTitle: (main, sub) => {
+          csTitleMainEl.textContent = main;
+          csTitleSubEl.textContent = sub;
+          csTitleEl.classList.add("show");
+        },
+        onPhase: (name, text) => {
+          if (text) showCsSubtitle(text);
+        },
+        onSound: (name) => {
+          switch (name) {
+            case "rumble": playCollapseSound(); break;
+            case "whisper": playDomainSound(160); break;
+            case "shrine": playCollapseSound(); playTyphoonSound(); break;
+            case "impact": playHitConfirmSound("heavy"); break;
+            case "slash": playSlashSound(); break;
+            case "blackflash": playLightningHitSound(); break;
+            case "explosion": playTyphoonSound(); playCollapseSound(); break;
+            case "title": playCollapseSound(); playTyphoonSound(); break;
+            default: break;
+          }
+        },
+        onSkip: () => {},
+        onFinish: () => {}
+      }
+    });
+
+    // 자동재생 제한 회피: 첫 터치/클릭에서 오디오를 깨워둔다
+    function unlockSukunaTheme() {
+      if (!sukunaTheme || sukunaTheme.dataset.unlocked === "1") return;
+      try {
+        sukunaTheme.volume = 0;
+        const p = sukunaTheme.play();
+        if (p && p.then) {
+          p.then(() => {
+            sukunaTheme.pause();
+            sukunaTheme.currentTime = 0;
+            sukunaTheme.dataset.unlocked = "1";
+          }).catch(() => {});
+        }
+      } catch (err) {
+        // 무시
+      }
+    }
+    window.addEventListener("pointerdown", unlockSukunaTheme, { once: true });
+    window.addEventListener("keydown", unlockSukunaTheme, { once: true });
+
     installSkillVfx();
     renderSkillBar(true);
 
     window.__BFA = {
       BFX,
       state,
+      city,
+      questState,
+      sukunaQuest,
+      questMonsters,
       skillOne: () => skillOne(),
       skillTwo: () => skillTwo(),
       skillThree: () => skillThree(),
       skillFour: () => skillFour(),
-      skillFive: () => skillFive()
+      skillFive: () => skillFive(),
+      // --- 테스트/검증용 ---
+      stats: () => ({
+        character: state.currentCharacter,
+        playerHp: state.playerHealth,
+        monsters: questMonsters.filter((m) => m.alive).map((m) => ({ grade: m.grade, hp: m.hp, maxHp: m.maxHp, x: +m.group.position.x.toFixed(1), z: +m.group.position.z.toFixed(1) })),
+        sukunaStage: sukunaQuest.stage,
+        sukunaKills: sukunaQuest.kills,
+        unlocked: questState.sukunaUnlocked
+      }),
+      aimInfo: () => {
+        const target = findAimTarget(80, -1);
+        return target ? { type: target.type, dist: +camera.position.distanceTo(target.getCenter()).toFixed(2) } : null;
+      },
+      castSkill: (index) => {
+        [skillOne, skillTwo, skillThree, skillFour, skillFive][index - 1]();
+      },
+      triggerCutscene: () => startSukunaUnlockCutscene(),
+      startQuest: () => { sukunaQuest.stage = "idle"; interactSukunaNpc(); },
+      grantKills: (n) => { for (let i = 0; i < n; i++) onCurseDefeated(); },
+      finishQuest: () => {
+        sukunaQuest.kills = sukunaQuest.targetKills;
+        setSukunaStage("boss");
+      },
+      reportQuest: () => { setSukunaStage("report"); interactSukunaNpc(); },
+      skipCutscene: () => { if (sukunaCutscene) sukunaCutscene.skip(); finishSukunaCutscene(); },
+      lockState: () => document.pointerLockElement === renderer.domElement
     };
     window.__BFA_READY = true;
 

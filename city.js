@@ -1047,8 +1047,7 @@ export function createTokyoCity(THREE, options = {}) {
   const wallAcTransforms = [];
   const bollardTransforms = [];
   const reflectionTransforms = [];
-  const reflectionColors = [];
-  const signHalos = []; // {x,y,z,color}
+    const signHalos = []; // {x,y,z,color}
 
   const acGeo = new THREE.BoxGeometry(1.5, 0.95, 0.85);
   const tankGeo = new THREE.CylinderGeometry(1.1, 1.1, 1.9, 12);
@@ -1180,8 +1179,7 @@ export function createTokyoCity(THREE, options = {}) {
 
         // 젖은 노면 반사광
         const color = new THREE.Color(sign.color);
-        reflectionTransforms.push({ x: plate.position.x, z: plate.position.z + dir.z * 3.4 + (facing === "north" || facing === "south" ? 0 : 0), rot: rotY, sx: 2.6, sz: 9 });
-        reflectionColors.push(color);
+        reflectionTransforms.push({ x: plate.position.x, z: plate.position.z + dir.z * 3.4, rot: rotY, sx: 2.6, sz: 9, color });
         signHalos.push({ x: plate.position.x, y: signY, z: plate.position.z, color, size: 5.5 });
       }
 
@@ -1845,8 +1843,7 @@ export function createTokyoCity(THREE, options = {}) {
       group.add(front);
       staticTargets.push(front);
       signHalos.push({ x, y: 1.4, z, color: new THREE.Color(0xbfe0ff), size: 3.2 });
-      reflectionTransforms.push({ x: x + Math.sin(rot) * 1.6, z: z + Math.cos(rot) * 1.6, rot, sx: 1.8, sz: 4.5 });
-      reflectionColors.push(new THREE.Color(0x9fd0ff));
+      reflectionTransforms.push({ x: x + Math.sin(rot) * 1.6, z: z + Math.cos(rot) * 1.6, rot, sx: 1.8, sz: 4.5, color: new THREE.Color(0x9fd0ff) });
     });
   })();
 
