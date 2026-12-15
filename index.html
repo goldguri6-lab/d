@@ -2791,9 +2791,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     document.body.appendChild(renderer.domElement);
 
     // 적응형 해상도: 프레임이 무너지면 픽셀비율을 자동으로 낮춘다
-    const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio, QUALITY_TIER === "medium" ? 1.25 : 1.8);
-    const MIN_PIXEL_RATIO = QUALITY_TIER === "medium" ? 0.7 : 0.9;
+    const SCALE_OVERRIDE = Number(new URLSearchParams(window.location.search).get("scale"));
+    const MAX_PIXEL_RATIO = SCALE_OVERRIDE > 0.1
+      ? Math.min(SCALE_OVERRIDE, 2)
+      : Math.min(window.devicePixelRatio, QUALITY_TIER === "medium" ? 1.25 : 1.8);
+    const MIN_PIXEL_RATIO = Math.min(MAX_PIXEL_RATIO, QUALITY_TIER === "medium" ? 0.7 : 0.9);
     let currentPixelRatio = MAX_PIXEL_RATIO;
+    if (SCALE_OVERRIDE > 0.1) renderer.setPixelRatio(MAX_PIXEL_RATIO);
     let frameAccum = 0;
     let frameSamples = 0;
 
