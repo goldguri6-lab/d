@@ -1509,6 +1509,14 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    /* 영어 설명은 길어서 두 줄까지 보여준다 */
+    html[lang="en"] .skill .skDesc {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      white-space: normal;
+      text-overflow: clip;
+    }
 
     .skill .skKey {
       position: absolute;
@@ -2386,6 +2394,88 @@
     #bgmToggle.off { color: rgba(255, 140, 140, 0.9); border-color: rgba(255, 90, 90, 0.45); }
     body.touch-mode #bgmToggle { bottom: 210px; right: 14px; padding: 6px 10px; font-size: 10px; }
 
+    /* KR / EN 언어 전환 (게임 중 HUD 우측) */
+    #langToggle {
+      position: absolute;
+      right: 20px;
+      bottom: 190px;
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      padding: 2px;
+      background: rgba(8, 12, 20, 0.72);
+      border: 1px solid rgba(120, 180, 255, 0.35);
+      border-radius: 3px;
+      z-index: 6;
+    }
+    #langToggle button {
+      min-width: 30px;
+      padding: 5px 7px;
+      font: inherit;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      color: rgba(230, 240, 255, 0.62);
+      background: transparent;
+      border: 0;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: color 0.14s ease, background 0.14s ease;
+    }
+    #langToggle button:hover { color: #ffffff; }
+    #langToggle button.active {
+      color: #0a1018;
+      background: linear-gradient(180deg, rgba(180, 220, 255, 0.95), rgba(120, 180, 255, 0.85));
+      font-weight: 700;
+    }
+    body.touch-mode #langToggle { bottom: 250px; right: 14px; }
+    body.touch-mode #langToggle button { min-width: 26px; font-size: 10px; padding: 5px; }
+
+    /* KR / EN 언어 전환 (시작 메뉴) */
+    .startLangRow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 4px;
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .startLangRow > span {
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255, 213, 152, 0.85);
+    }
+    .startLangSwitch {
+      display: flex;
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid rgba(120, 180, 255, 0.32);
+      border-radius: 3px;
+      background: rgba(8, 12, 20, 0.6);
+    }
+    .startLangSwitch button {
+      min-width: 46px;
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: rgba(230, 240, 255, 0.66);
+      background: transparent;
+      border: 0;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: color 0.14s ease, background 0.14s ease;
+    }
+    .startLangSwitch button:hover { color: #ffffff; }
+    .startLangSwitch button.active {
+      color: #0a1018;
+      background: linear-gradient(180deg, rgba(180, 220, 255, 0.95), rgba(120, 180, 255, 0.85));
+      font-weight: 700;
+    }
+
     #sukunaTracker {
       position: absolute;
       right: 20px;
@@ -2451,6 +2541,13 @@
           <div class="startEyebrow">Black Flash Arena</div>
           <div class="startTitle">BLACK<br>FLASH</div>
           <div class="startSubtitle">바로 전투가 시작되지 않는 메인 화면입니다. 아래 메뉴에서 정보를 확인한 뒤 게임을 시작하세요.</div>
+          <div class="startLangRow">
+            <span>Language</span>
+            <div class="startLangSwitch" id="startLangSwitch">
+              <button type="button" data-lang="ko" aria-label="한국어로 보기">한국어</button>
+              <button type="button" data-lang="en" aria-label="View in English">English</button>
+            </div>
+          </div>
           <button id="startGameButton" class="menuButton active" type="button">
             <strong>게임 시작</strong>
             <span>시작 화면을 닫고 전투 준비 상태로 들어갑니다.</span>
@@ -2598,6 +2695,10 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
     <button id="shopButton" type="button">상점</button>
     <button id="inventoryButton" type="button">인벤토리</button>
     <button id="bgmToggle" type="button" aria-label="배경음악 켜기/끄기">BGM ON</button>
+    <div id="langToggle" role="group" aria-label="언어 전환">
+      <button type="button" data-lang="ko" aria-label="한국어로 보기">KR</button>
+      <button type="button" data-lang="en" aria-label="View in English">EN</button>
+    </div>
     <div id="characterPanel">
       <div class="characterShell">
         <div class="characterList">
@@ -2761,6 +2862,26 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     import { createTokyoCity, CITY_LAYOUT } from "./city.js?v=12";
     import { createCursedSpirit, createSpecialGradeBoss, CURSE_GRADES } from "./curses.js?v=12";
     import { createSukunaCutscene } from "./sukuna.js?v=12";
+    import { T, L, getLang, setLang, initLang, applyDomTranslations } from "./i18n.js?v=12";
+
+    // ---- 언어(KR/EN) -------------------------------------------------------
+    initLang(document.body);
+
+    function syncLangSwitches() {
+      const current = getLang();
+      for (const button of document.querySelectorAll("#langToggle button, #startLangSwitch button")) {
+        button.classList.toggle("active", button.dataset.lang === current);
+      }
+    }
+
+    for (const button of document.querySelectorAll("#langToggle button, #startLangSwitch button")) {
+      button.addEventListener("click", () => {
+        if (button.dataset.lang === getLang()) return;
+        setLang(button.dataset.lang);
+      });
+    }
+
+    syncLangSwitches();
 
     // 기기 성능 추정 → 렌더 품질 단계
     const HW_CONCURRENCY = navigator.hardwareConcurrency || 4;
@@ -3400,18 +3521,21 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       }
     };
 
+    let currentStartMenuPage = "start";
+
     function setStartMenuPage(pageKey) {
       const page = startMenuPages[pageKey];
       if (!page) return;
+      currentStartMenuPage = pageKey;
       menuPanelTag.textContent = page.tag;
-      menuPanelTitle.textContent = page.title;
-      menuPanelBody.textContent = page.body;
+      menuPanelTitle.textContent = T(page.title);
+      menuPanelBody.textContent = T(page.body);
       const showSettings = pageKey === "settings";
       menuPanelExtras.hidden = !showSettings;
       startStats.hidden = showSettings;
-      menuFootnote.textContent = showSettings
+      menuFootnote.textContent = T(showSettings
         ? "설정은 현재 브라우저에 자동 저장됩니다."
-        : "제작자 정보와 튜토리얼은 언제든 시작 전에 확인할 수 있습니다.";
+        : "제작자 정보와 튜토리얼은 언제든 시작 전에 확인할 수 있습니다.");
       for (const item of Object.values(startMenuPages)) {
         item.button.classList.toggle("active", item === page);
       }
@@ -3510,7 +3634,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
 
     function getWorldLabel() {
-      return `${questState.worldTier}세계`;
+      return L(`${questState.worldTier}세계`, `World ${questState.worldTier}`);
     }
 
     function worldQuestRewardBase() {
@@ -3525,7 +3649,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       const nextWorld = getWorldTierForLevel(questState.level);
       if (nextWorld !== questState.worldTier) {
         questState.worldTier = nextWorld;
-        showCenterText(`${nextWorld}세계 도달`, 1500);
+        showCenterText(L(`${nextWorld}세계 도달`, `World ${nextWorld} reached`), 1500);
       }
       questState.rewardCoins = worldQuestRewardBase();
       for (const monster of questMonsters) {
@@ -3581,38 +3705,63 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       saveProgress("스탯 분배 저장");
     }
 
+    let lastSaveMessage = null;
+
+    function setSaveStatusText(text) {
+      lastSaveMessage = text;
+      saveStatus.textContent = T(text);
+    }
+
     function updateSaveStatus(message) {
-      const timeText = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
-      saveStatus.textContent = `${message} (${timeText})`;
+      lastSaveMessage = message;
+      const locale = getLang() === "en" ? "en-US" : "ko-KR";
+      const timeText = new Date().toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+      saveStatus.textContent = `${T(message)} (${timeText})`;
     }
 
     function renderProgressSummary() {
       const ownedCount = Object.values(questState.ownedSkins).filter(Boolean).length;
       const currentCharacter = characterRoster[state.currentCharacter] ? characterRoster[state.currentCharacter].name : state.currentCharacter;
-      progressSummary.textContent =
+      progressSummary.textContent = L(
         `현재 캐릭터: ${currentCharacter}\n` +
-        `레벨: ${questState.level} (${getWorldLabel()})\n` +
-        `경험치: ${questState.xp} / ${xpNeededForLevel(questState.level)}\n` +
-        `스탯 포인트: ${questState.statPoints}\n` +
-        `코인: ${questState.coins}\n` +
-        `저주의 손가락: ${questState.cursedFingers} / 10\n` +
-        `장착 스킨: ${formatSkinName(questState.equippedSkin)}\n` +
-        `해금 스킨: ${ownedCount} / ${Object.keys(questState.ownedSkins).length}\n` +
-        `히든 퀘스트: ${questState.hiddenQuestCompleted ? "완료" : "미완료"}`;
+          `레벨: ${questState.level} (${getWorldLabel()})\n` +
+          `경험치: ${questState.xp} / ${xpNeededForLevel(questState.level)}\n` +
+          `스탯 포인트: ${questState.statPoints}\n` +
+          `코인: ${questState.coins}\n` +
+          `저주의 손가락: ${questState.cursedFingers} / 10\n` +
+          `장착 스킨: ${formatSkinName(questState.equippedSkin)}\n` +
+          `해금 스킨: ${ownedCount} / ${Object.keys(questState.ownedSkins).length}\n` +
+          `히든 퀘스트: ${questState.hiddenQuestCompleted ? "완료" : "미완료"}`,
+        `Character: ${T(currentCharacter)}\n` +
+          `Level: ${questState.level} (${getWorldLabel()})\n` +
+          `EXP: ${questState.xp} / ${xpNeededForLevel(questState.level)}\n` +
+          `Stat points: ${questState.statPoints}\n` +
+          `Coins: ${questState.coins}\n` +
+          `Cursed Fingers: ${questState.cursedFingers} / 10\n` +
+          `Equipped skin: ${formatSkinName(questState.equippedSkin)}\n` +
+          `Skins unlocked: ${ownedCount} / ${Object.keys(questState.ownedSkins).length}\n` +
+          `Hidden quest: ${questState.hiddenQuestCompleted ? "done" : "not yet"}`
+      );
     }
 
     function updateInventoryUi() {
       fingerCountText.textContent = `${questState.cursedFingers} / 10`;
       const unlocked = Boolean(questState.sukunaUnlocked);
-      sukunaUnlockText.textContent = unlocked ? "사용 가능" : "잠금됨";
+      sukunaUnlockText.textContent = T(unlocked ? "사용 가능" : "잠금됨");
       inventoryMetaText.textContent = unlocked
-        ? `료멘 스쿠나는 현재 플레이 가능한 상태입니다.\n현재 진행: ${questState.cursedFingers} / 10\n캐릭터 선택창에서 언제든 료멘 스쿠나를 선택할 수 있습니다.`
-        : `료멘 스쿠나는 아직 봉인된 상태입니다.\n현재 진행: ${questState.cursedFingers} / 10\n저주의 손가락 10개를 모아야 캐릭터 선택창에서 해금됩니다.`;
+        ? L(
+            `료멘 스쿠나는 현재 플레이 가능한 상태입니다.\n현재 진행: ${questState.cursedFingers} / 10\n캐릭터 선택창에서 언제든 료멘 스쿠나를 선택할 수 있습니다.`,
+            `Ryomen Sukuna is playable now.\nProgress: ${questState.cursedFingers} / 10\nYou can pick Ryomen Sukuna in the character panel anytime.`
+          )
+        : L(
+            `료멘 스쿠나는 아직 봉인된 상태입니다.\n현재 진행: ${questState.cursedFingers} / 10\n저주의 손가락 10개를 모아야 캐릭터 선택창에서 해금됩니다.`,
+            `Ryomen Sukuna is still sealed.\nProgress: ${questState.cursedFingers} / 10\nCollect 10 Cursed Fingers to unlock him in the character panel.`
+          );
       for (const card of characterCards) {
         if (card.dataset.character !== "sukuna") continue;
         card.classList.toggle("locked", !unlocked);
         const status = card.querySelectorAll("span");
-        if (status[0]) status[0].textContent = unlocked ? "사용 가능" : "잠금됨";
+        if (status[0]) status[0].textContent = T(unlocked ? "사용 가능" : "잠금됨");
       }
     }
 
@@ -3653,8 +3802,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       const huntText = document.getElementById("stHuntText");
       if (huntText) {
         huntText.textContent = stage === "hunt"
-          ? `주령 ${sukunaQuest.targetKills}체 토벌 (${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)}/${sukunaQuest.targetKills})`
-          : `주령 ${sukunaQuest.targetKills}체 토벌 (완료)`;
+          ? L(`주령 ${sukunaQuest.targetKills}체 토벌 (${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)}/${sukunaQuest.targetKills})`, `Purge ${sukunaQuest.targetKills} curses (${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)}/${sukunaQuest.targetKills})`)
+          : L(`주령 ${sukunaQuest.targetKills}체 토벌 (완료)`, `Purge ${sukunaQuest.targetKills} curses (done)`);
       }
       if (hunt) {
         hunt.classList.toggle("done", stage !== "hunt");
@@ -3706,10 +3855,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         );
         if (BFX && BFX.ready) BFX.castAura(0xff3020, { radius: 4.4, rings: 2 });
       } else if (sukunaQuest.stage === "hunt") {
-        showCenterText(`주령 ${sukunaQuest.kills} / ${sukunaQuest.targetKills} 토벌`, 1300);
+        showCenterText(L(`주령 ${sukunaQuest.kills} / ${sukunaQuest.targetKills} 토벌`, `Curses purged ${sukunaQuest.kills} / ${sukunaQuest.targetKills}`), 1300);
         setTutorialMessage(
           "봉인의 관리인",
-          `\"아직 재액이 모자라다.\n남은 주령을 ${sukunaQuest.targetKills - sukunaQuest.kills}체 더 토벌해 오라.\"`
+          L(
+            `\"아직 재액이 모자라다.\n남은 주령을 ${sukunaQuest.targetKills - sukunaQuest.kills}체 더 토벌해 오라.\"`,
+            `\"The calamity is not yet full.\nPurge ${sukunaQuest.targetKills - sukunaQuest.kills} more curses and return.\"`
+          )
         );
       } else if (sukunaQuest.stage === "boss") {
         showCenterText("특급 주령 강림", 1500);
@@ -3838,7 +3990,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     function showCsSubtitle(text) {
       if (!csSubtitleEl) return;
-      csSubtitleEl.textContent = text;
+      csSubtitleEl.textContent = T(text);
       csSubtitleEl.classList.add("show");
       window.clearTimeout(csSubtitleTimer);
       csSubtitleTimer = window.setTimeout(() => csSubtitleEl.classList.remove("show"), 2400);
@@ -4016,10 +4168,14 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       if (document.pointerLockElement === renderer.domElement) {
         document.exitPointerLock();
       }
-      questChoiceMeta.textContent =
+      questChoiceMeta.textContent = L(
         `일반 퀘스트: 기존 토벌 루프를 진행합니다.\n` +
-        `손가락 퀘스트: 보스 던전으로 이동합니다.\n` +
-        `현재 손가락 보유: ${questState.cursedFingers} / 10`;
+          `손가락 퀘스트: 보스 던전으로 이동합니다.\n` +
+          `현재 손가락 보유: ${questState.cursedFingers} / 10`,
+        `Normal quest: runs the usual purge loop.\n` +
+          `Finger quest: takes you to the boss dungeon.\n` +
+          `Fingers held: ${questState.cursedFingers} / 10`
+      );
     }
 
     function awardCursedFinger() {
@@ -4075,18 +4231,18 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           })
             .then((response) => {
               if (!response.ok) throw new Error("save failed");
-              updateSaveStatus(`${message} (서버 저장됨)`);
+              updateSaveStatus(`${T(message)} (saved to server)`);
             })
             .catch(() => {
               // 서버가 없는 정적 호스팅이면 이후로는 서버 저장을 건너뛴다.
               serverSaveDisabled = true;
-              updateSaveStatus(`${message} (이 브라우저에 저장됨)`);
+              updateSaveStatus(`${T(message)} (saved in this browser)`);
             });
         } else {
-          updateSaveStatus(`${message} (브라우저 저장)`);
+          updateSaveStatus(`${T(message)} (browser save)`);
         }
       } catch (error) {
-        saveStatus.textContent = "저장에 실패했습니다.";
+        setSaveStatusText("저장에 실패했습니다.");
       }
     }
 
@@ -4101,10 +4257,16 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         /\.pages\.dev$/.test(host) ||
         /\.netlify\.app$/.test(host) ||
         /\.vercel\.app$/.test(host) ||
-        /\.web\.app$/.test(host)
+        /\.web\.app$/.test(host) ||
+        /(^|\.)itch\.io$/.test(host) ||
+        /(^|\.)itch\.zone$/.test(host) ||
+        /(^|\.)hwcdn\.net$/.test(host) ||
+        /(^|\.)newgrounds\.com$/.test(host)
       );
     })();
-    let serverSaveDisabled = STATIC_HOST_ONLY;
+    // ?save=local 은 서버 저장을 건너뛰고 브라우저 저장만 쓴다(GitHub Pages·itch.io 미리보기용).
+    const SAVE_LOCAL_ONLY = new URLSearchParams(window.location.search).get("save") === "local";
+    let serverSaveDisabled = STATIC_HOST_ONLY || SAVE_LOCAL_ONLY;
 
     function canUseServerSave() {
       if (serverSaveDisabled) return false;
@@ -4216,9 +4378,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
         if (!payload) {
           renderProgressSummary();
-          saveStatus.textContent = canUseServerSave()
+          setSaveStatusText(canUseServerSave()
             ? "서버 저장 데이터가 없습니다. 새 진행 상태로 시작합니다."
-            : "저장 데이터가 없습니다. 새 진행 상태로 시작합니다.";
+            : "저장 데이터가 없습니다. 새 진행 상태로 시작합니다.");
           return;
         }
 
@@ -4229,7 +4391,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         syncSettingsControls();
         updateSaveStatus(loadedFromServer ? "서버 저장 데이터를 불러왔습니다" : "브라우저 저장 데이터를 불러왔습니다");
       } catch (error) {
-        saveStatus.textContent = "저장 데이터를 읽지 못해 새로 시작합니다.";
+        setSaveStatusText("저장 데이터를 읽지 못해 새로 시작합니다.");
         renderProgressSummary();
       }
     }
@@ -4396,7 +4558,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         key: panel.querySelector(".skKey"),
         cd: panel.querySelector(".skCd"),
         num: panel.querySelector(".skNum"),
-        last: { cid: "", name: "", desc: "", cd: "", cooling: null }
+        last: { cid: "", name: "", desc: "", cd: "", cooling: null, lang: "", descLang: "" }
       };
     }
 
@@ -4423,13 +4585,16 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           ui.key.textContent = meta.number;
           ui.last.cid = characterId;
         }
-        if (ui.last.name !== meta.name) {
-          ui.name.textContent = meta.name;
+        const langTag = getLang();
+        if (ui.last.lang !== langTag || ui.last.name !== meta.name) {
+          ui.name.textContent = T(meta.name);
           ui.last.name = meta.name;
+          ui.last.lang = langTag;
         }
-        if (ui.last.desc !== meta.desc) {
-          ui.desc.textContent = meta.desc;
+        if (ui.last.desc !== meta.desc || ui.last.descLang !== langTag) {
+          ui.desc.textContent = T(meta.desc);
           ui.last.desc = meta.desc;
+          ui.last.descLang = langTag;
         }
         const remaining = Math.max(0, state.skillCooldowns[meta.key] || 0);
         if (remaining > 0) {
@@ -4603,9 +4768,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     function updateCharacterPanel() {
       const character = characterRoster[state.currentCharacter];
       characterPanelTag.textContent = character.tag;
-      characterPanelTitle.textContent = character.name;
-      characterPanelBody.textContent = character.body;
-      characterSkillsNote.textContent = character.skills;
+      characterPanelTitle.textContent = T(character.name);
+      characterPanelBody.textContent = T(character.body);
+      characterSkillsNote.textContent = T(character.skills);
       for (const card of characterCards) {
         card.classList.toggle("active", card.dataset.character === state.currentCharacter);
       }
@@ -4653,7 +4818,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       applyCharacterLoadout(characterId);
       updateCharacterPanel();
       saveProgress("캐릭터 변경 저장");
-      showCenterText(`${character.name} 선택`, 900);
+      showCenterText(L(`${character.name} 선택`, `${T(character.name)} selected`), 900);
     }
 
     if (TOUCH_MODE) {
@@ -4741,7 +4906,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     });
 
     resetProgressButton.addEventListener("click", () => {
-      const confirmed = window.confirm("현재 브라우저에 저장된 진행 상태를 모두 초기화할까요?");
+      const confirmed = window.confirm(T("현재 브라우저에 저장된 진행 상태를 모두 초기화할까요?"));
       if (!confirmed) return;
       localStorage.removeItem(SAVE_KEY);
       if (!canUseServerSave()) {
@@ -6391,7 +6556,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         enemyText.textContent = `${Math.round(state.enemyHealth)} / ${state.enemyMaxHealth}`;
         enemyHpSprite.position.copy(enemy.position).add(new THREE.Vector3(0, (enemy.userData.baseHeight || 4) + 1.2, 0));
       } else {
-        enemyText.textContent = "처치 완료";
+        enemyText.textContent = T("처치 완료");
       }
     }
 
@@ -6419,7 +6584,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       if (BFX && BFX.ready) BFX.impact(center, { color: 0xff2a2a, power: 1.6 });
       enemy.visible = false;
       enemyHpSprite.visible = false;
-      enemyText.textContent = "처치 완료";
+      enemyText.textContent = T("처치 완료");
       enemy.position.set(0, 0, -5);
     }
 
@@ -6472,13 +6637,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     function updateQuestUi() {
       if (!questState.started) {
-        questText.textContent = "안전구역 NPC를 찾아가 E로 대화하세요.";
+        questText.textContent = T("안전구역 NPC를 찾아가 E로 대화하세요.");
       } else if (!questState.completed) {
-        questText.textContent = `괴물 토벌 퀘스트: ${questState.kills} / ${questState.targetKills} 처치`;
+        questText.textContent = L(`괴물 토벌 퀘스트: ${questState.kills} / ${questState.targetKills} 처치`, `Monster purge quest: ${questState.kills} / ${questState.targetKills} defeated`);
       } else if (!questState.rewardClaimed) {
-        questText.textContent = "퀘스트 완료. NPC에게 돌아가 보상을 받으세요.";
+        questText.textContent = T("퀘스트 완료. NPC에게 돌아가 보상을 받으세요.");
       } else {
-        questText.textContent = "보상 획득 완료: 상점에서 주먹 스킨을 구매하세요.";
+        questText.textContent = T("보상 획득 완료: 상점에서 주먹 스킨을 구매하세요.");
       }
     }
 
@@ -6912,7 +7077,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         state.enemyAlive = false;
         scene.remove(enemy);
         scene.remove(enemyHpSprite);
-        enemyText.textContent = "처치 완료";
+        enemyText.textContent = T("처치 완료");
       } else {
         enemyText.textContent = `${state.enemyHealth} / ${state.enemyMaxHealth}`;
         enemyHpSprite.position.copy(enemy.position).add(new THREE.Vector3(0, 4.2, 0));
@@ -6939,7 +7104,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         state.enemyAlive = false;
         scene.remove(enemy);
         scene.remove(enemyHpSprite);
-        enemyText.textContent = "처치 완료";
+        enemyText.textContent = T("처치 완료");
       } else {
         enemyText.textContent = `${Math.round(state.enemyHealth)} / ${state.enemyMaxHealth}`;
         enemyHpSprite.position.copy(enemy.position).add(new THREE.Vector3(0, 4.2, 0));
@@ -6950,7 +7115,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
 
     function showCenterText(text, duration = 450) {
-      centerText.textContent = text;
+      centerText.textContent = T(text);
       centerText.style.opacity = "1";
       centerText.style.transform = "translate(-50%, -50%) scale(1)";
       window.clearTimeout(showCenterText.timer);
@@ -6967,24 +7132,24 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       energyLabel.textContent = state.currentCharacter === "choso"
         ? "Blood Energy"
         : state.currentCharacter === "ishigori"
-          ? "주력"
-          : "스태미나";
+          ? T("주력")
+          : T("스태미나");
       energyText.textContent = `${Math.round(state.energy)} / ${state.maxEnergy}`;
       levelText.textContent = `Lv.${questState.level} | ${getWorldLabel()}`;
       xpText.textContent = `${questState.xp} / ${xpNeededForLevel(questState.level)}`;
       statPointText.textContent = String(questState.statPoints);
-      statHealthText.textContent = `체력 ${questState.playerStats.health}`;
-      statAttackText.textContent = `공격력 ${questState.playerStats.attack}`;
-      statEnergyText.textContent = `에너지 ${questState.playerStats.energy}`;
+      statHealthText.textContent = T(`체력 ${questState.playerStats.health}`);
+      statAttackText.textContent = T(`공격력 ${questState.playerStats.attack}`);
+      statEnergyText.textContent = T(`에너지 ${questState.playerStats.energy}`);
       if (statFabEl) {
         statFabEl.classList.toggle("has-points", questState.statPoints > 0);
         if (statFabPointEl) statFabPointEl.textContent = `+${questState.statPoints}`;
-        statFabEl.setAttribute("aria-label", `스탯 강화, 남은 포인트 ${questState.statPoints}`);
+        statFabEl.setAttribute("aria-label", T(`스탯 강화, 남은 포인트 ${questState.statPoints}`));
       }
       modalStatPointText.textContent = String(questState.statPoints);
-      modalStatHealthText.textContent = `체력 ${questState.playerStats.health}`;
-      modalStatAttackText.textContent = `공격력 ${questState.playerStats.attack}`;
-      modalStatEnergyText.textContent = `에너지 ${questState.playerStats.energy}`;
+      modalStatHealthText.textContent = T(`체력 ${questState.playerStats.health}`);
+      modalStatAttackText.textContent = T(`공격력 ${questState.playerStats.attack}`);
+      modalStatEnergyText.textContent = T(`에너지 ${questState.playerStats.energy}`);
       addHealthStatButton.disabled = questState.statPoints <= 0;
       addAttackStatButton.disabled = questState.statPoints <= 0;
       addEnergyStatButton.disabled = questState.statPoints <= 0;
@@ -6996,14 +7161,17 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         const maxHold = state.ishigoriChargeMode === "graniteSkill" ? 2.2 : 0.9;
         const chargePercent = Math.min(100, Math.round((holdSeconds / maxHold) * 100));
         chargeStatus.textContent = state.ishigoriChargeActive
-          ? `충전 중 ${chargePercent}%\n${state.ishigoriChargeMode === "graniteSkill" ? "머리 위 그라니테 블라스터" : "주력 탄 충전"}`
+          ? L(
+              `충전 중 ${chargePercent}%\n${state.ishigoriChargeMode === "graniteSkill" ? "머리 위 그라니테 블라스터" : "주력 탄 충전"}`,
+              `Charging ${chargePercent}%\n${state.ishigoriChargeMode === "graniteSkill" ? "Granite Blast overhead" : "Charging energy shot"}`
+            )
           : state.ishigoriPreparedSkill === "graniteSkill"
-            ? "그라니테 블라스터 준비 완료\n좌클릭을 길게 눌러 크기와 데미지를 올리세요"
+            ? T("그라니테 블라스터 준비 완료\n좌클릭을 길게 눌러 크기와 데미지를 올리세요")
             : state.ishigoriMaxOutputTimer > 0
-              ? "최대 출력 상태\n모든 공격 강화 / 주력 소모 증가"
+              ? T("최대 출력 상태\n모든 공격 강화 / 주력 소모 증가")
               : state.ishigoriOutputTimer > 0
-                ? "주력 출력 상승 상태"
-                : "충전 대기";
+                ? T("주력 출력 상승 상태")
+                : T("충전 대기");
         chargeStatus.classList.add("visible");
       } else {
         chargeStatus.classList.remove("visible");
@@ -7399,7 +7567,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     // Redefine the domain helpers near the end so the behavior is unambiguous.
     showCenterText = function(text, duration = 450) {
-      centerText.textContent = text;
+      centerText.textContent = T(text);
       centerText.style.opacity = "1";
       centerText.style.transform = "translate(-50%, -50%) scale(1)";
       window.clearTimeout(showCenterText.timer);
@@ -7445,7 +7613,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       state.domainTimer = 10;
       state.domainTickTimer = 0;
       domainOverlay.style.opacity = "1";
-      showCenterText("?곸뿭?꾧컻", 2000);
+      showCenterText("영역전개", 2000);
       playDomainSound(200);
       if (domainMusicPlayer && domainMusicPlayer.playVideo) {
         domainMusicPlayer.seekTo(0, true);
@@ -7458,7 +7626,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       state.domainTimer = 0;
       state.domainTickTimer = 0;
       domainOverlay.style.opacity = "0";
-      showCenterText("?곸뿭?꾧컻 醫낅즺", 1200);
+      showCenterText("영역전개 종료", 1200);
       if (domainMusicPlayer && domainMusicPlayer.stopVideo) {
         domainMusicPlayer.stopVideo();
       }
@@ -7492,7 +7660,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     // Final overrides for domain/fuga behavior and presentation.
     const skillPanels = document.querySelectorAll("#bottomBar .skill");
     if (skillPanels[3]) {
-      skillPanels[3].innerHTML = "<strong>4</strong><span>FUGA</span><span>불화살 발사 + 거대 불기둥</span>";
+      skillPanels[3].innerHTML = "<strong>4</strong><span>FUGA</span><span>" + T("불화살 발사 + 거대 불기둥") + "</span>";
     }
 
     playDomainSound = function() {
@@ -7520,19 +7688,19 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     updateQuestUi = function() {
       if (sukunaQuest.stage === "hunt") {
-        questText.textContent = `스쿠나 퀘스트: 주령 ${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)} / ${sukunaQuest.targetKills} 토벌`;
+        questText.textContent = L(`스쿠나 퀘스트: 주령 ${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)} / ${sukunaQuest.targetKills} 토벌`, `Sukuna quest: curses purged ${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)} / ${sukunaQuest.targetKills}`);
       } else if (sukunaQuest.stage === "boss") {
-        questText.textContent = "사당 관리인에게 돌아가 특급 주령 강림 의식을 시작하세요.";
+        questText.textContent = T("사당 관리인에게 돌아가 특급 주령 강림 의식을 시작하세요.");
       } else if (sukunaQuest.stage === "report") {
-        questText.textContent = "특급 주령 토벌 완료 — 사당 관리인에게 보고하세요.";
+        questText.textContent = T("특급 주령 토벌 완료 — 사당 관리인에게 보고하세요.");
       } else if (!questState.started) {
-        questText.textContent = "안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요.";
+        questText.textContent = T("안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요.");
       } else if (!questState.completed) {
-        questText.textContent = `주령 토벌 퀘스트: ${questState.kills} / ${questState.targetKills}`;
+        questText.textContent = L(`주령 토벌 퀘스트: ${questState.kills} / ${questState.targetKills}`, `Curse purge quest: ${questState.kills} / ${questState.targetKills}`);
       } else if (!questState.rewardClaimed) {
-        questText.textContent = "퀘스트 완료. NPC에게 돌아가 코인 10개를 받으세요.";
+        questText.textContent = T("퀘스트 완료. NPC에게 돌아가 코인 10개를 받으세요.");
       } else {
-        questText.textContent = "보상을 받았습니다. 상점에서 주먹 스킨을 구매하세요.";
+        questText.textContent = T("보상을 받았습니다. 상점에서 주먹 스킨을 구매하세요.");
       }
       questPrompt.style.opacity = (camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5 || camera.position.distanceTo(sukunaNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5.5) ? "1" : "0";
       questArrow.style.opacity = state.questArrowActive ? "1" : "0";
@@ -8114,7 +8282,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
       const nearNpc = camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5;
       const nearHiddenRelic = !questState.hiddenQuestCompleted && getHiddenQuestDistance() <= 5.2;
-      questPrompt.textContent = nearHiddenRelic ? "E : 숨은 유물 조사" : "E : 대화";
+      questPrompt.textContent = T(nearHiddenRelic ? "E : 숨은 유물 조사" : "E : 대화");
       questPrompt.style.opacity = nearNpc || nearHiddenRelic ? "1" : "0";
     }
 
@@ -9884,7 +10052,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
 
     function updateShopUi() {
-      coinText.textContent = `코인: ${questState.coins}`;
+      coinText.textContent = T(`코인: ${questState.coins}`);
       for (const button of shopSkinButtons) {
         const skinId = button.dataset.skin;
         const skin = skinCatalog[skinId];
@@ -9892,11 +10060,11 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         const equipped = questState.equippedSkin === skinId;
         button.disabled = skin.unlockOnly ? !owned : (!owned && questState.coins < skin.cost);
         if (equipped) {
-          button.textContent = "장착 중";
+          button.textContent = T("장착 중");
         } else if (owned) {
-          button.textContent = "장착";
+          button.textContent = T("장착");
         } else if (skin.unlockOnly) {
-          button.textContent = "히든 퀘스트";
+          button.textContent = T("히든 퀘스트");
         } else {
           button.textContent = `${skin.cost} COIN`;
         }
@@ -9913,9 +10081,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         }
         questState.coins -= skin.cost;
         questState.ownedSkins[skinId] = true;
-        showCenterText(`${skin.name} 구매 완료`, 1100);
+        showCenterText(L(`${skin.name} 구매 완료`, `${skin.name} purchased`), 1100);
       } else {
-        showCenterText(`${skin.name} 장착`, 900);
+        showCenterText(L(`${skin.name} 장착`, `${skin.name} equipped`), 900);
       }
       applySkinById(skinId);
       updateShopUi();
@@ -9934,19 +10102,19 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     updateQuestUi = function() {
       if (sukunaQuest.stage === "hunt") {
-        questText.textContent = `스쿠나 퀘스트: 주령 ${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)} / ${sukunaQuest.targetKills} 토벌`;
+        questText.textContent = L(`스쿠나 퀘스트: 주령 ${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)} / ${sukunaQuest.targetKills} 토벌`, `Sukuna quest: curses purged ${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)} / ${sukunaQuest.targetKills}`);
       } else if (sukunaQuest.stage === "boss") {
-        questText.textContent = "사당 관리인에게 돌아가 특급 주령 강림 의식을 시작하세요.";
+        questText.textContent = T("사당 관리인에게 돌아가 특급 주령 강림 의식을 시작하세요.");
       } else if (sukunaQuest.stage === "report") {
-        questText.textContent = "특급 주령 토벌 완료 — 사당 관리인에게 보고하세요.";
+        questText.textContent = T("특급 주령 토벌 완료 — 사당 관리인에게 보고하세요.");
       } else if (!questState.started) {
-        questText.textContent = "안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요.";
+        questText.textContent = T("안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요.");
       } else if (!questState.completed) {
-        questText.textContent = `주령 토벌 퀘스트: ${questState.kills} / ${questState.targetKills}`;
+        questText.textContent = L(`주령 토벌 퀘스트: ${questState.kills} / ${questState.targetKills}`, `Curse purge quest: ${questState.kills} / ${questState.targetKills}`);
       } else if (!questState.rewardClaimed) {
-        questText.textContent = "퀘스트 완료. NPC에게 돌아가 코인 10개를 받으세요.";
+        questText.textContent = T("퀘스트 완료. NPC에게 돌아가 코인 10개를 받으세요.");
       } else {
-        questText.textContent = "보상을 받았습니다. 상점에서 주먹 스킨을 구매하세요.";
+        questText.textContent = T("보상을 받았습니다. 상점에서 주먹 스킨을 구매하세요.");
       }
       questPrompt.style.opacity = (camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5 || camera.position.distanceTo(sukunaNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5.5) ? "1" : "0";
       questArrow.style.opacity = state.questArrowActive ? "1" : "0";
@@ -10076,15 +10244,15 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     updateSkillCooldownUi();
 
-    questPrompt.textContent = "E : 대화";
-    shopButton.textContent = "상점";
+    questPrompt.textContent = T("E : 대화");
+    shopButton.textContent = T("상점");
 
     function setTutorialMessage(title, body, htmlBody) {
-      tutorialTitle.textContent = title;
+      tutorialTitle.textContent = T(title);
       if (htmlBody) {
         tutorialBody.innerHTML = htmlBody;
       } else {
-        tutorialBody.textContent = body;
+        tutorialBody.textContent = T(body);
       }
       if (state.tutorialHintsEnabled) {
         tutorialPanel.classList.remove("hidden");
@@ -10113,13 +10281,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       const items = rows
         .map(
           (row) =>
-            '<div class="tutRow"><span class="keycap">' + row[0] + "</span><div><strong>" + row[1] + "</strong><small>" + row[2] + "</small></div></div>"
+            '<div class="tutRow"><span class="keycap">' + T(row[0]) + "</span><div><strong>" + T(row[1]) + "</strong><small>" + T(row[2]) + "</small></div></div>"
         )
         .join("");
       const tip = TOUCH_MODE
         ? "TIP · 스킬은 쿨타임이 돌아야 다시 나갑니다. 상대 앞에서 1~5를 섞어 쓰면 블랙 플래시 콤보가 더 쉽게 터집니다."
         : "TIP · 스킬은 쿨타임이 돌아야 다시 나갑니다. 상대 앞에서 1~5를 섞어 쓰면 블랙 플래시 콤보가 더 쉽게 터집니다.";
-      return '<div class="tutGrid">' + items + '</div><div class="tutTip">' + tip + "</div>";
+      return '<div class="tutGrid">' + items + '</div><div class="tutTip">' + T(tip) + "</div>";
     }
 
     function respawnPlayer() {
@@ -10533,9 +10701,12 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       startQuestBattleMusic();
       setTutorialMessage(
         "전투 튜토리얼",
-        `현재 퀘스트 구역: ${nextZone.name}\n현재 세계: ${getWorldLabel()}\nQ로 화살표를 켜고 구역으로 이동하세요.\n몬스터를 모두 처치한 뒤 NPC에게 돌아가 보상을 받으세요.`
+        L(
+          `현재 퀘스트 구역: ${nextZone.name}\n현재 세계: ${getWorldLabel()}\nQ로 화살표를 켜고 구역으로 이동하세요.\n몬스터를 모두 처치한 뒤 NPC에게 돌아가 보상을 받으세요.`,
+          `Quest zone: ${T(nextZone.name)}\nCurrent world: ${getWorldLabel()}\nPress Q to show the arrow and head to the zone.\nClear every monster, then return to the NPC for your reward.`
+        )
       );
-      showCenterText(`${nextZone.name} 퀘스트 시작`, 1500);
+      showCenterText(L(`${nextZone.name} 퀘스트 시작`, `${T(nextZone.name)} quest started`), 1500);
       saveProgress("퀘스트 진행 저장");
     }
 
@@ -10549,24 +10720,24 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     updateQuestUi = function() {
       if (questState.fingerQuest.active) {
-        questText.textContent = `${questState.fingerQuest.bossName}: ${Math.max(0, Math.round(questState.fingerQuest.hp || 0))} / ${questState.fingerQuest.maxHp || 0}`;
+        questText.textContent = L(`${T(questState.fingerQuest.bossName)}: ${Math.max(0, Math.round(questState.fingerQuest.hp || 0))} / ${questState.fingerQuest.maxHp || 0}`, `${T(questState.fingerQuest.bossName)}: ${Math.max(0, Math.round(questState.fingerQuest.hp || 0))} / ${questState.fingerQuest.maxHp || 0}`);
       } else if (!questState.hiddenQuestCompleted && !questState.hiddenQuestHintSeen) {
-        questText.textContent = "히든 퀘스트 힌트: 도쿄 타워 뒤편 골목을 수상한 빛이 감싸고 있습니다.";
+        questText.textContent = T("히든 퀘스트 힌트: 도쿄 타워 뒤편 골목을 수상한 빛이 감싸고 있습니다.");
         questState.hiddenQuestHintSeen = true;
       } else if (!questState.started) {
-        questText.textContent = "안전구역 NPC에게 가서 퀘스트 종류를 선택하세요.";
+        questText.textContent = T("안전구역 NPC에게 가서 퀘스트 종류를 선택하세요.");
       } else if (!questState.completed) {
-        questText.textContent = `${questState.activeZoneName} 토벌: ${questState.kills} / ${questState.targetKills}`;
+        questText.textContent = L(`${T(questState.activeZoneName)} 토벌: ${questState.kills} / ${questState.targetKills}`, `${T(questState.activeZoneName)} purge: ${questState.kills} / ${questState.targetKills}`);
       } else if (!questState.rewardClaimed) {
-        questText.textContent = `퀘스트 완료. NPC에게 돌아가 코인 ${questState.rewardCoins}개를 받으세요. 현재 ${getWorldLabel()}`;
+        questText.textContent = L(`퀘스트 완료. NPC에게 돌아가 코인 ${questState.rewardCoins}개를 받으세요. 현재 ${getWorldLabel()}`, `Quest complete. Return to the NPC for ${questState.rewardCoins} coins. Now in ${getWorldLabel()}`);
       } else {
         questText.textContent = questState.hiddenQuestCompleted
-          ? "보상을 받았습니다. 히든 스킨 Tokyo Phantom도 해금되었습니다."
-          : "보상을 받았습니다. NPC와 다시 대화하면 다음 퀘스트가 시작됩니다. 도쿄 타워 뒤편도 살펴보세요.";
+          ? T("보상을 받았습니다. 히든 스킨 Tokyo Phantom도 해금되었습니다.")
+          : T("보상을 받았습니다. NPC와 다시 대화하면 다음 퀘스트가 시작됩니다. 도쿄 타워 뒤편도 살펴보세요.");
       }
       const nearNpc = camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5;
       const nearHiddenRelic = !questState.hiddenQuestCompleted && getHiddenQuestDistance() <= 5.2;
-      questPrompt.textContent = nearHiddenRelic ? "E : 숨은 유물 조사" : "E : 대화";
+      questPrompt.textContent = T(nearHiddenRelic ? "E : 숨은 유물 조사" : "E : 대화");
       questPrompt.style.opacity = (nearNpc || nearHiddenRelic) && !questState.fingerQuest.active ? "1" : "0";
       questArrow.style.opacity = state.questArrowActive ? "1" : "0";
       updateQuestZoneMarkers();
@@ -10587,12 +10758,12 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       } else if (questState.completed && !questState.rewardClaimed) {
         questState.rewardClaimed = true;
         questState.coins += questState.rewardCoins;
-        showCenterText(`코인 +${questState.rewardCoins}`, 1300);
+        showCenterText(L(`코인 +${questState.rewardCoins}`, `+${questState.rewardCoins} Coins`), 1300);
         saveProgress("퀘스트 보상 저장");
       } else if (questState.completed && questState.rewardClaimed) {
         openQuestChoicePanel();
       } else {
-        showCenterText(`${questState.activeZoneName} 진행 중`, 900);
+        showCenterText(L(`${questState.activeZoneName} 진행 중`, `${T(questState.activeZoneName)} in progress`), 900);
       }
       updateQuestUi();
     };
@@ -10688,7 +10859,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     })(updateEnemy);
 
     updateShopUi = function() {
-      coinText.textContent = `코인: ${questState.coins}`;
+      coinText.textContent = T(`코인: ${questState.coins}`);
       for (const button of shopSkinButtons) {
         const skinId = button.dataset.skin;
         const skin = skinCatalog[skinId];
@@ -10696,11 +10867,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         const equipped = questState.equippedSkin === skinId;
         button.disabled = !owned && questState.coins < skin.cost;
         if (equipped) {
-          button.textContent = "장착 중";
+          button.textContent = T("장착 중");
         } else if (owned) {
-          button.textContent = "장착";
+          button.textContent = T("장착");
+        } else if (skin.unlockOnly) {
+          button.textContent = T("히든 퀘스트");
         } else {
-          button.textContent = `${skin.cost} 코인`;
+          button.textContent = T(`${skin.cost} 코인`);
         }
       }
     };
@@ -10719,9 +10892,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         }
         questState.coins -= skin.cost;
         questState.ownedSkins[skinId] = true;
-        showCenterText(`${skin.name} 구매 완료`, 1100);
+        showCenterText(L(`${skin.name} 구매 완료`, `${skin.name} purchased`), 1100);
       } else {
-        showCenterText(`${skin.name} 장착`, 900);
+        showCenterText(L(`${skin.name} 장착`, `${skin.name} equipped`), 900);
       }
       applySkinById(skinId);
       updateShopUi();
@@ -11447,22 +11620,22 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       layer.id = "touchControls";
       layer.innerHTML =
         '<div id="touchStick"><div id="touchStickKnob"></div></div>' +
-        '<button id="touchSprint" type="button">달리기</button>' +
+        '<button id="touchSprint" type="button">' + T("달리기") + '</button>' +
         '<div id="touchSkills"></div>' +
         '<button id="touchAttack" class="taction" type="button">' +
           '<span class="ticon">' + touchSvgMarkup(TOUCH_ATTACK_ICON, "#ffd9a8") + '</span>' +
-          '<span class="tlabel">공격</span>' +
+          '<span class="tlabel">' + T("공격") + '</span>' +
         '</button>' +
         '<button id="touchJump" class="taction" type="button">' +
           '<span class="ticon">' + touchSvgMarkup(TOUCH_JUMP_ICON, "#cfe9ff") + '</span>' +
-          '<span class="tlabel">점프</span>' +
+          '<span class="tlabel">' + T("점프") + '</span>' +
         '</button>' +
-        '<button id="touchInteract" type="button">대화</button>' +
+        '<button id="touchInteract" type="button">' + T("대화") + '</button>' +
         '<div id="touchUtils">' +
-          '<button class="tutil" type="button" data-touch-act="quest">퀘스트</button>' +
-          '<button class="tutil" type="button" data-touch-act="character">캐릭터</button>' +
-          '<button class="tutil" type="button" data-touch-act="stat">스탯</button>' +
-          '<button class="tutil" type="button" data-touch-act="save">저장</button>' +
+          '<button class="tutil" type="button" data-touch-act="quest">' + T("퀘스트") + '</button>' +
+          '<button class="tutil" type="button" data-touch-act="character">' + T("캐릭터") + '</button>' +
+          '<button class="tutil" type="button" data-touch-act="stat">' + T("스탯") + '</button>' +
+          '<button class="tutil" type="button" data-touch-act="save">' + T("저장") + '</button>' +
         '</div>';
       hudEl.appendChild(layer);
 
@@ -11505,8 +11678,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           button.style.setProperty("--accent", accent);
           const meta = metas[i];
           if (meta) {
-            button.title = meta.name + " · " + meta.desc;
-            button.setAttribute("aria-label", meta.number + ". " + meta.name);
+            button.title = T(meta.name) + " · " + T(meta.desc);
+            button.setAttribute("aria-label", meta.number + ". " + T(meta.name));
           }
         }
         lastCharacterId = characterId;
@@ -11733,7 +11906,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       const closeButton = document.createElement("button");
       closeButton.id = "touchClose";
       closeButton.type = "button";
-      closeButton.textContent = "닫기";
+      closeButton.textContent = T("닫기");
       closeButton.addEventListener("pointerdown", (event) => {
         event.preventDefault();
         if (state.characterPanelOpen) {
@@ -11753,10 +11926,14 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       /* ---------- 시작 직후 상태 정리 ---------- */
       const menuBodyEl = document.getElementById("menuPanelBody");
       if (menuBodyEl) {
-        menuBodyEl.textContent =
+        menuBodyEl.textContent = L(
           "시작 버튼을 누르면 바로 전투 준비가 됩니다.\n" +
-          "왼쪽 조이스틱으로 이동하고, 화면을 드래그해 시점을 돌리세요.\n" +
-          "NPC에게 다가가 '대화' 버튼을 누르면 첫 퀘스트를 받을 수 있습니다.";
+            "왼쪽 조이스틱으로 이동하고, 화면을 드래그해 시점을 돌리세요.\n" +
+            "NPC에게 다가가 '대화' 버튼을 누르면 첫 퀘스트를 받을 수 있습니다.",
+          "Press start and you're combat-ready right away.\n" +
+            "Move with the left stick and drag the screen to turn your view.\n" +
+            "Walk up to the NPC and tap 'Talk' to take your first quest."
+        );
       }
 
       const startButton = document.getElementById("startGameButton");
@@ -11866,11 +12043,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     /* ---------- HUD · 튜토리얼 조작 ---------- */
     const hintEl = document.getElementById("hint");
-    if (hintEl) {
-      hintEl.textContent = TOUCH_MODE
+    function updateHintText() {
+      if (!hintEl) return;
+      hintEl.textContent = T(TOUCH_MODE
         ? "왼쪽 스틱 이동 · 화면 드래그 시점 · 공격 / 점프 / 스킬 1~5 버튼"
-        : "WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · E 대화";
+        : "WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · E 대화");
     }
+    updateHintText();
     const tutorialCloseButton = document.getElementById("tutorialClose");
     if (tutorialCloseButton) {
       tutorialCloseButton.addEventListener("click", () => tutorialPanel.classList.add("hidden"));
@@ -11924,12 +12103,12 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           domainOverlay.style.opacity = on ? "0.34" : "0";
         },
         onTitle: (main, sub) => {
-          csTitleMainEl.textContent = main;
-          csTitleSubEl.textContent = sub;
+          csTitleMainEl.textContent = L(main, "RYOMEN SUKUNA UNLOCKED");
+          csTitleSubEl.textContent = L(sub, "KING OF CURSES");
           csTitleEl.classList.add("show");
         },
         onPhase: (name, text) => {
-          if (text) showCsSubtitle(text);
+          if (text) showCsSubtitle(T(text));
         },
         onSound: (name) => {
           switch (name) {
@@ -11982,6 +12161,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     window.__BFA = {
       BFX,
+      setLang: (value) => setLang(value),
+      getLang: () => getLang(),
       state,
       city,
       questState,
@@ -12098,6 +12279,30 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         }
       }
     })();
+
+    /* ---------------- 언어 전환 반영 ----------------
+       정적 마크업은 i18n 쪽에서 다시 칠하고, 스크립트가 그리는 UI는
+       지금 언어로 다시 렌더한다. -------------------------------------------------- */
+    document.addEventListener("bfa:langchange", () => {
+      syncLangSwitches();
+      applyDomTranslations();
+      try {
+        updateHud();
+        renderProgressSummary();
+        updateInventoryUi();
+        updateCharacterPanel();
+        updateQuestUi();
+        updateShopUi();
+        renderSkillBar(true);
+        setStartMenuPage(currentStartMenuPage);
+        syncBgmToggle();
+        shopButton.textContent = T("상점");
+        updateHintText();
+        if (lastSaveMessage) updateSaveStatus(lastSaveMessage);
+      } catch (err) {
+        console.warn("lang switch render failed", err);
+      }
+    });
 
     animate();
   </script>
