@@ -2236,6 +2236,11 @@
       opacity: 1;
       transition: opacity 0.45s ease;
     }
+    body.cs-active #hud > :not(#cutsceneLayer) {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transition: opacity 0.4s ease;
+    }
     #cutsceneLayer.hidden {
       opacity: 0;
       pointer-events: none;
@@ -3841,6 +3846,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     function endSukunaCutsceneUi() {
       if (!cutsceneLayer) return;
+      document.body.classList.remove("cs-active");
       cutsceneLayer.classList.remove("letterbox");
       window.setTimeout(() => {
         cutsceneLayer.classList.add("hidden");
@@ -3904,6 +3910,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       csTitleMainEl.textContent = "";
       csTitleSubEl.textContent = "";
       csSubtitleEl.classList.remove("show");
+      document.body.classList.add("cs-active");
       cutsceneLayer.classList.remove("hidden");
       window.requestAnimationFrame(() => cutsceneLayer.classList.add("letterbox"));
       if (sukunaCutscene) sukunaCutscene.start();
