@@ -1953,13 +1953,16 @@
     body.touch-mode #statUpgradePanel {
       width: calc(100vw - 20px);
       max-width: 520px;
-      padding: 16px 14px calc(env(safe-area-inset-bottom, 0px) + 20px);
+      padding: 16px 14px calc(env(safe-area-inset-bottom, 0px) + 62px);
       border-radius: 18px;
       top: auto;
       bottom: 10px;
       left: 50%;
       transform: translateX(-50%);
-      max-height: 78vh;
+      max-height: 82vh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
     }
 
     body.touch-mode #statUpgradePanel.open { transform: translateX(-50%); }
@@ -2117,14 +2120,14 @@
     body.touch-mode #topLeft .bar { height: 8px; }
 
     body.touch-mode .hudGrid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 4px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px;
       margin-top: 7px;
     }
 
-    body.touch-mode .hudCell { padding: 4px 6px; border-radius: 7px; }
-    body.touch-mode .hudCell span { font-size: 8px; margin-bottom: 1px; }
-    body.touch-mode .hudCell strong { font-size: 10px; }
+    body.touch-mode .hudCell { padding: 4px 4px; border-radius: 7px; }
+    body.touch-mode .hudCell span { font-size: 7.5px; margin-bottom: 1px; }
+    body.touch-mode .hudCell strong { font-size: 9.5px; }
 
     body.touch-mode .statQuick { display: none; }
 
