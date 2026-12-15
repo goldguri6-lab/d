@@ -2364,6 +2364,23 @@
       100% { opacity: 0; transform: translate(-50%, -150%) scale(0.95); }
     }
 
+    #bgmToggle {
+      position: absolute;
+      right: 20px;
+      bottom: 150px;
+      padding: 7px 12px;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: rgba(230, 240, 255, 0.85);
+      background: rgba(8, 12, 20, 0.72);
+      border: 1px solid rgba(120, 180, 255, 0.35);
+      border-radius: 3px;
+      cursor: pointer;
+      z-index: 6;
+    }
+    #bgmToggle.off { color: rgba(255, 140, 140, 0.9); border-color: rgba(255, 90, 90, 0.45); }
+    body.touch-mode #bgmToggle { bottom: 210px; right: 14px; padding: 6px 10px; font-size: 10px; }
+
     #sukunaTracker {
       position: absolute;
       right: 20px;
@@ -2575,6 +2592,7 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
     <div id="questArrow"></div>
     <button id="shopButton" type="button">상점</button>
     <button id="inventoryButton" type="button">인벤토리</button>
+    <button id="bgmToggle" type="button" aria-label="배경음악 켜기/끄기">BGM ON</button>
     <div id="characterPanel">
       <div class="characterShell">
         <div class="characterList">
@@ -2729,6 +2747,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
   </div>
   <div id="ytPlayer" style="position:absolute; width:0; height:0; overflow:hidden;"></div>
   <audio id="sukunaTheme" src="audio/bfa-sukuna-theme.mp3" preload="auto" playsinline></audio>
+  <audio id="battleBgm" src="audio/bfa-battle-bgm.mp3" loop preload="auto" playsinline></audio>
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js";
@@ -3021,6 +3040,10 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     const questMonsters = [];
     let sukunaCutscene = null;
     const sukunaTheme = document.getElementById("sukunaTheme");
+    const battleBgm = document.getElementById("battleBgm");
+    const bgmToggleButton = document.getElementById("bgmToggle");
+    let bgmMuted = false;
+    let battleBgmWanted = false;
     const sukunaQuest = {
       stage: "idle", // idle | hunt | boss | report | done
       kills: 0,
@@ -3390,6 +3413,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     function startGameFromMenu() {
       state.gameStarted = true;
+      playBattleBgm();
       state.pointerLocked = TEMPORARY_2D_MODE;
       state.combatActive = TEMPORARY_2D_MODE;
       playMainYouTubeMusic();
@@ -3719,16 +3743,67 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     let csSubtitleTimer = 0;
     const cutsceneReturnState = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, fov: 75 };
 
-    function fadeSukunaTheme(from, to, durationMs, onDone) {
-      if (!sukunaTheme) return;
+    function fadeVolume(el, from, to, durationMs, onDone) {
+      if (!el) return;
       const start = performance.now();
       const step = () => {
         const p = Math.min(1, (performance.now() - start) / Math.max(1, durationMs));
-        sukunaTheme.volume = from + (to - from) * p;
+        try { el.volume = Math.max(0, Math.min(1, from + (to - from) * p)); } catch (err) {}
         if (p < 1) window.requestAnimationFrame(step);
         else if (onDone) onDone();
       };
       step();
+    }
+
+    function fadeSukunaTheme(from, to, durationMs, onDone) {
+      fadeVolume(sukunaTheme, from, to, durationMs, onDone);
+    }
+
+    function playBattleBgm() {
+      battleBgmWanted = true;
+      if (!battleBgm || bgmMuted) return;
+      try {
+        battleBgm.loop = true;
+        const p = battleBgm.play();
+        if (p && p.catch) p.catch(() => {});
+        fadeVolume(battleBgm, battleBgm.volume || 0, 0.5, 1200);
+      } catch (err) {}
+    }
+
+    function pauseBattleBgm() {
+      battleBgmWanted = false;
+      if (!battleBgm) return;
+      fadeVolume(battleBgm, battleBgm.volume, 0, 700, () => {
+        try { battleBgm.pause(); } catch (err) {}
+      });
+    }
+
+    function syncBgmToggle() {
+      if (!bgmToggleButton) return;
+      bgmToggleButton.textContent = bgmMuted ? "BGM OFF" : "BGM ON";
+      bgmToggleButton.classList.toggle("off", bgmMuted);
+    }
+
+    if (bgmToggleButton) {
+      bgmToggleButton.addEventListener("click", () => {
+        bgmMuted = !bgmMuted;
+        if (battleBgm) {
+          if (bgmMuted) {
+            fadeVolume(battleBgm, battleBgm.volume, 0, 300, () => {
+              try { battleBgm.pause(); } catch (err) {}
+            });
+          } else if (battleBgmWanted && !state.sukunaUnlockCutsceneActive) {
+            playBattleBgm();
+          }
+        }
+        if (sukunaTheme && bgmMuted) {
+          fadeVolume(sukunaTheme, sukunaTheme.volume, 0, 300, () => {
+            try { sukunaTheme.pause(); } catch (err) {}
+          });
+        }
+        syncBgmToggle();
+      });
+      syncBgmToggle();
     }
 
     function startSukunaTheme() {
@@ -3784,6 +3859,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       domainOverlay.style.opacity = "0";
       endSukunaCutsceneUi();
       stopSukunaTheme();
+      playBattleBgm();
       questState.sukunaUnlocked = true;
       configureSukunaUnlockState();
       updateInventoryUi();
@@ -3827,6 +3903,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       cutsceneLayer.classList.remove("hidden");
       window.requestAnimationFrame(() => cutsceneLayer.classList.add("letterbox"));
       if (sukunaCutscene) sukunaCutscene.start();
+      pauseBattleBgm();
       startSukunaTheme();
       saveProgress("스쿠나 해금 컷신 시작");
     }
@@ -11935,6 +12012,14 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
     window.addEventListener("pointerdown", unlockSukunaTheme, { once: true });
     window.addEventListener("keydown", unlockSukunaTheme, { once: true });
+
+    // 배경음악은 로컬 mp3 로 통일 (YouTube BGM 비활성)
+    playMainYouTubeMusic = () => {};
+    startBackgroundMusic = () => {};
+    startQuestBattleMusic = () => {};
+    stopQuestBattleMusic = () => {};
+    startFingerBossMusic = () => {};
+    stopFingerBossMusic = () => {};
 
     installSkillVfx();
     renderSkillBar(true);
