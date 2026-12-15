@@ -10598,10 +10598,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     };
 
     awardQuestKill = function(monster) {
-      if (!monster.alive) return;
-      monster.alive = false;
-      monster.respawnTimer = 10;
-      scene.remove(monster.group);
+      if (monster.counted) return;
+      monster.counted = true;
       gainExperience(questState.worldTier === 3 ? 28 : questState.worldTier === 2 ? 18 : 10);
 
       if (questState.started && !questState.completed && monster.zoneId === questState.activeZoneId) {
@@ -10620,77 +10618,24 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     };
 
     hitEnemy = function({ damage, critChance, knockback, source = "punch", targetOverride = null, rangeOverride = state.attackRange, feedback = "light" }) {
-      const target = targetOverride || resolveAttackTarget(rangeOverride);
-      if (!target) return;
-      const isItadori = state.currentCharacter === "itadori";
-      const targetCenter = target.getCenter();
-
+      const target = targetOverride || findAimTarget(rangeOverride, 0.3);
+      if (!target) {
+        if (BFX && BFX.ready) BFX.impact(camera.position.clone().addScaledVector(getForwardVector(), 2.2), { color: 0x99b0d0, power: 0.25 });
+        return;
+      }
       let finalDamage = damage;
       let didCrit = false;
       if (Math.random() < critChance) {
         finalDamage = currentDamage(state.critDamage);
         state.flashTimer = 0.55;
-        showCenterText(isItadori ? "BLACK FLASH!" : "CRITICAL!");
+        showCenterText(state.currentCharacter === "itadori" ? "BLACK FLASH!" : "CRITICAL!");
         didCrit = true;
+        if (BFX && BFX.ready) BFX.blackFlash(target.getCenter());
       }
-
-      if (target.type === "boss") {
-        state.enemyHealth = Math.max(0, state.enemyHealth - finalDamage);
-        flashEnemyHit();
-      } else if (target.type === "fingerBoss") {
-        questState.fingerQuest.hp = Math.max(0, questState.fingerQuest.hp - finalDamage);
-        spawnShadowBurst(target.getCenter(), 14, 0x22080e);
-      } else {
-        target.monster.hp = Math.max(0, target.monster.hp - finalDamage);
-      }
-
       if (state.darkDashBuffTimer > 0 || didCrit) playLightningHitSound();
-      if (didCrit && isItadori) {
-        spawnCritLightning(source === "kick" ? "left" : state.activeHand, "blackFlash", targetCenter);
-        spawnCritLightning(source === "kick" ? "left" : state.activeHand, "blackFlash", targetCenter.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.4, (Math.random() - 0.5) * 1.2)));
-        screenShake(0.34, 0.3);
-        triggerRumble([110, 45, 120, 45, 140]);
-        activateBlackFlashBuff();
-        BFX.blackFlash(targetCenter);
-      } else if (state.buffTimer > 0 || source === "punch") {
-        spawnCritLightning(source === "kick" ? "left" : state.activeHand);
-      }
-      playHitConfirmSound(feedback);
-      BFX.impact(targetCenter, {
-        color: didCrit ? 0xff3b3b : state.currentCharacter === "sukuna" ? 0xff6a5a : 0xffffff,
-        power: feedback === "heavy" ? 1.35 : feedback === "kick" ? 0.95 : 0.7
-      });
-      playEnemyPainSound();
-      screenShake(feedback === "heavy" ? 0.22 : feedback === "kick" ? 0.15 : 0.1, feedback === "heavy" ? 0.2 : 0.12);
-      triggerRumble(feedback === "heavy" ? [55, 25, 70] : feedback === "kick" ? [35, 20, 35] : 28);
-
-      if (knockback > 0) {
-        const pushDir = getForwardVector();
-        target.body.position.add(pushDir.multiplyScalar(knockback));
-      }
-
-      if (target.type === "boss") {
-        if (state.enemyHealth <= 0) {
-          state.enemyAlive = false;
-          scene.remove(enemy);
-          scene.remove(enemyHpSprite);
-          enemyText.textContent = "처치 완료";
-        } else {
-          enemyText.textContent = `${state.enemyHealth} / ${state.enemyMaxHealth}`;
-          enemyHpSprite.position.copy(enemy.position).add(new THREE.Vector3(0, 4.2, 0));
-        }
-      } else if (target.type === "fingerBoss") {
-        if (questState.fingerQuest.hp <= 0) {
-          questState.fingerQuest.bossAlive = false;
-          endFingerBossQuest("clear");
-        } else {
-          updateFingerBossUi();
-        }
-      } else if (target.monster.hp <= 0) {
-        awardQuestKill(target.monster);
-      }
-
-      updateHud();
+      if (state.buffTimer > 0 || source === "punch") spawnCritLightning(source === "kick" ? "left" : state.activeHand);
+      if (didCrit) activateBlackFlashBuff();
+      damageTargetEntity(target, finalDamage, { knockback, crit: didCrit, feedback });
     };
 
     updateEnemy = ((baseUpdateEnemyFinal) => function(delta) {
