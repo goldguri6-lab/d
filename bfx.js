@@ -2060,7 +2060,7 @@ function megumi4({ fx, feet, forward, right, accent }) {
 function megumi5({ fx, feet, accent }) {
   fx.rune({ position: feet, color: 0x7a9bff, radius0: 4, radius1: 40, life: 3.2, spin: 0.22, opacity: 0.55 });
   fx.rune({ position: feet, color: 0x2b3d78, radius0: 2, radius1: 26, life: 3.4, spin: -0.4, opacity: 0.5, hex: true });
-  fx.dome({ position: fx.eye().add(new THREE.Vector3(0, -0.3, 0)), color: 0x1a2540, radius: 8, radius1: 34, life: 1.4, opacity: 0.55, pow: 1.6 });
+  fx.dome({ position: fx.eye().add(new THREE.Vector3(0, -0.3, 0)), color: 0x1a2540, radius: 6, radius1: 26, life: 1.4, opacity: 0.35, pow: 1.6 });
   for (let i = 0; i < 4; i++) {
     fx.after(i * 0.18, () => {
       fx.ring({ position: feet, color: i % 2 ? 0x8fb0ff : 0x2c3f74, radius0: 1 + i, radius1: 16 + i * 6, life: 1.1, ground: true, opacity: 0.75 - i * 0.1 });
@@ -2214,13 +2214,19 @@ function gojo4({ fx, feet, accent }) {
 }
 
 function gojo5({ fx, feet, accent }) {
-  fx.screenFlash(0xffffff, 0.75, 2.2);
-  fx.after(0.06, () => fx.screenFlash(0xe8f0ff, 0.45, 3));
+  fx.screenFlash(0xffffff, 0.38, 2.6);
+  fx.after(0.06, () => fx.screenFlash(0xe8f0ff, 0.24, 3.2));
   fx.rune({ position: feet, color: 0xdfe9ff, radius0: 6, radius1: 60, life: 4.5, spin: 0.16, opacity: 0.4 });
-  fx.dome({ position: fx.eye().add(new THREE.Vector3(0, -0.3, 0)), color: 0xffffff, radius: 12, radius1: 60, life: 2.4, opacity: 0.45, pow: 1.3 });
+  fx.dome({ position: fx.eye().add(new THREE.Vector3(0, -0.3, 0)), color: 0xffffff, radius: 4, radius1: 26, life: 2.0, opacity: 0.26, pow: 1.2 });
   for (let i = 0; i < 5; i++) {
     fx.after(i * 0.14, () => {
-      fx.ring({ position: feet, color: i % 2 ? 0xffffff : 0x9fc8ff, radius0: 1 + i * 1.6, radius1: 22 + i * 10, life: 1.4, tilt: "camera", opacity: 0.7 - i * 0.1 });
+      fx.ring({ position: feet, color: i % 2 ? 0xffffff : 0x9fc8ff, radius0: 1 + i * 1.2, radius1: 16 + i * 7, life: 1.3, ground: true, opacity: 0.75 - i * 0.1 });
+    });
+  }
+  for (let i = 0; i < 3; i++) {
+    fx.after(0.12 + i * 0.2, () => {
+      const p = fx.eye().add(fx.forward().multiplyScalar(9 + i * 3));
+      fx.ring({ position: p, color: 0xffffff, radius0: 1.2, radius1: 5.5 + i, life: 0.7, tilt: "camera", opacity: 0.75 });
     });
   }
   for (let i = 0; i < 3; i++) {
