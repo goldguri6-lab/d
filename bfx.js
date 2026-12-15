@@ -2217,7 +2217,7 @@ function gojo5({ fx, feet, accent }) {
   fx.screenFlash(0xffffff, 0.38, 2.6);
   fx.after(0.06, () => fx.screenFlash(0xe8f0ff, 0.24, 3.2));
   fx.rune({ position: feet, color: 0xdfe9ff, radius0: 6, radius1: 60, life: 4.5, spin: 0.16, opacity: 0.4 });
-  fx.dome({ position: fx.eye().add(new THREE.Vector3(0, -0.3, 0)), color: 0xffffff, radius: 4, radius1: 26, life: 2.0, opacity: 0.26, pow: 1.2 });
+  fx.dome({ position: fx.eye().add(fx.forward().multiplyScalar(11)), color: 0xffffff, radius: 3, radius1: 15, life: 1.6, opacity: 0.22, pow: 1.2 });
   for (let i = 0; i < 5; i++) {
     fx.after(i * 0.14, () => {
       fx.ring({ position: feet, color: i % 2 ? 0xffffff : 0x9fc8ff, radius0: 1 + i * 1.2, radius1: 16 + i * 7, life: 1.3, ground: true, opacity: 0.75 - i * 0.1 });
