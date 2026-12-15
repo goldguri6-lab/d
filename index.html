@@ -11928,6 +11928,23 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       castSkill: (index) => {
         [skillOne, skillTwo, skillThree, skillFour, skillFive][index - 1]();
       },
+      camera,
+      teleport: (x, z, yawValue = 0) => {
+        camera.position.set(x, groundHeight, z);
+        state.yaw = yawValue;
+        state.yawTarget = yawValue;
+        state.pitch = 0;
+        state.pitchTarget = 0;
+        state.velocity.set(0, 0, 0);
+      },
+      faceTo: (x, z) => {
+        const dx = x - camera.position.x;
+        const dz = z - camera.position.z;
+        const yawValue = Math.atan2(-dx, -dz);
+        state.yaw = yawValue;
+        state.yawTarget = yawValue;
+      },
+      hurtPlayer: (n) => damagePlayer(n),
       triggerCutscene: () => startSukunaUnlockCutscene(),
       startQuest: () => { sukunaQuest.stage = "idle"; interactSukunaNpc(); },
       grantKills: (n) => { for (let i = 0; i < n; i++) onCurseDefeated(); },
