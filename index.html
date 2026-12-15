@@ -1369,6 +1369,35 @@
       color: #fff3d4;
     }
 
+    /* 패널을 닫는 버튼: 모바일에는 ESC/T 키가 없어 패널 안에 갇히지 않도록 항상 위에 둔다 */
+    #touchClose {
+      position: absolute;
+      left: 50%;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+      transform: translateX(-50%);
+      z-index: 13;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      min-width: 92px;
+      height: 44px;
+      padding: 0 18px;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      background: rgba(10, 14, 22, 0.92);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      color: #f2f5f7;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    body.touch-mode #touchClose {
+      font-family: inherit;
+    }
+
   </style>
 </head>
 <body class="menu-open">
@@ -9969,6 +9998,27 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         }
       });
 
+      /* ---------- 패널 닫기 버튼 (모바일에는 ESC/T 키가 없다) ---------- */
+      const closeButton = document.createElement("button");
+      closeButton.id = "touchClose";
+      closeButton.type = "button";
+      closeButton.textContent = "닫기";
+      closeButton.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        if (state.characterPanelOpen) {
+          toggleCharacterPanel();
+        } else if (state.statUpgradeOpen) {
+          toggleStatUpgradePanel();
+        } else if (state.inventoryOpen) {
+          toggleInventoryPanel();
+        } else if (state.questChoiceOpen) {
+          closeQuestChoicePanel();
+        } else {
+          shopPanel.classList.remove("open");
+        }
+      });
+      hudEl.appendChild(closeButton);
+
       /* ---------- 시작 직후 상태 정리 ---------- */
       const menuBodyEl = document.getElementById("menuPanelBody");
       if (menuBodyEl) {
@@ -9984,6 +10034,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           // 모바일에는 포인터 락이 없으므로 전투 활성 상태를 직접 켠다.
           state.pointerLocked = true;
           state.combatActive = true;
+          showCenterText("모바일 전투 시작", 1200);
           window.setTimeout(() => {
             setTutorialMessage(
               "모바일 조작",
@@ -10006,6 +10057,14 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         );
         state.pointerLocked = !blocked;
         state.combatActive = !blocked;
+        const anyPanelOpen = Boolean(
+          state.characterPanelOpen ||
+          state.statUpgradeOpen ||
+          state.inventoryOpen ||
+          state.questChoiceOpen ||
+          shopPanel.classList.contains("open")
+        );
+        closeButton.style.display = anyPanelOpen ? "flex" : "none";
       }, 200);
 
       window.setInterval(updateSkillCooldownMarks, 90);
