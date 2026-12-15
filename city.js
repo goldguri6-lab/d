@@ -515,13 +515,13 @@ const SIGN_PALETTES = [
   ["#7d7bff", "#0a0720"]
 ];
 
-function buildSign(THREE, seed, vertical) {
+function buildSign(THREE, seed, vertical, paletteIndex = -1) {
   const rand = mulberry32(seed);
   const W = vertical ? 128 : 512;
   const H = vertical ? 512 : 128;
   const canvas = makeCanvas(W, H);
   const g = canvas.getContext("2d");
-  const [fg, bg] = SIGN_PALETTES[Math.floor(rand() * SIGN_PALETTES.length)];
+  const [fg, bg] = SIGN_PALETTES[paletteIndex >= 0 ? paletteIndex % SIGN_PALETTES.length : Math.floor(rand() * SIGN_PALETTES.length)];
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
   // 아클릴 판 두께/광택
@@ -645,6 +645,21 @@ function buildVending(THREE, seed) {
 }
 
 /* 노면 반사광(가산) */
+function makeCrossGlow(THREE) {
+  const W = 256;
+  const H = 256;
+  const canvas = makeCanvas(W, H);
+  const g = canvas.getContext("2d");
+  g.clearRect(0, 0, W, H);
+  const grad = g.createRadialGradient(W * 0.5, H * 0.52, 8, W * 0.5, H * 0.5, W * 0.5);
+  grad.addColorStop(0, "rgba(255,40,40,0.55)");
+  grad.addColorStop(0.45, "rgba(190,10,20,0.22)");
+  grad.addColorStop(1, "rgba(60,0,10,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  return canvasTexture(THREE, canvas, { aniso: 4 });
+}
+
 function buildGlowGradient(THREE) {
   const W = 128;
   const H = 256;
@@ -1554,6 +1569,61 @@ export function createTokyoCity(THREE, options = {}) {
       group.add(head);
       staticTargets.push(head);
     }
+  })();
+
+  /* ------------------------------------- 교차로 붉은 네온 클러스터(시부야) */
+  (function buildCrossingNeon() {
+    const redSigns = [];
+    for (let i = 0; i < 6; i++) redSigns.push(buildSign(THREE, 4100 + i * 31, i % 3 !== 0, 0));
+    const placements = [
+      [-17.5, 9.5, -17.5, Math.PI * 0.25], [17.5, 12.5, -17.5, -Math.PI * 0.25],
+      [-17.5, 15.5, 17.5, Math.PI * 0.75], [17.5, 8.5, 17.5, -Math.PI * 0.75],
+      [-16.2, 6.4, -3.2, Math.PI / 2], [16.2, 7.2, 3.4, -Math.PI / 2]
+    ];
+    placements.forEach(([x, y, z, rot], i) => {
+      const sign = redSigns[i % redSigns.length];
+      const h = 5 + (i % 3) * 2.4;
+      const w = i % 3 === 0 ? h : 1.5;
+      const mat = new THREE.MeshBasicMaterial({
+        map: sign.texture,
+        toneMapped: false,
+        transparent: true,
+        side: THREE.DoubleSide
+      });
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      plate.position.set(x, y, z);
+      plate.rotation.y = rot;
+      group.add(plate);
+      staticTargets.push(plate);
+      flickers.push({ material: mat, base: 1, seed: i * 3.7, speed: 3 + i, kind: "sign" });
+
+      const color = new THREE.Color("#ff2436");
+      reflectionTransforms.push({ x: x * 0.82, z: z * 0.82, rot, sx: 3.4, sz: 13, color });
+      signHalos.push({ x, y, z, color, size: 8 });
+      // 사각 프레임(아크릴 판 느낌)
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.1, h * 1.03, w * 1.03), darkMetalMat);
+      frame.position.copy(plate.position);
+      frame.position.x += Math.cos(rot) * 0.07;
+      frame.rotation.y = rot;
+      group.add(frame);
+      staticTargets.push(frame);
+    });
+    // 교차로 노면 붉은 반사(가산)
+    const wash = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 46),
+      new THREE.MeshBasicMaterial({
+        map: makeCrossGlow(THREE),
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false
+      })
+    );
+    wash.rotation.x = -Math.PI / 2;
+    wash.position.set(0, 0.05, 0);
+    group.add(wash);
+    staticTargets.push(wash);
   })();
 
   /* --------------------------------------------------- 인스턴스 커밋 */

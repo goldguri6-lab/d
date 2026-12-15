@@ -11973,6 +11973,18 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       melee: () => hitEnemy({ damage: currentDamage(state.baseDamage), critChance: 0, knockback: 0, source: "punch" }),
       basicAttack: () => basicAttack(),
       triggerCutscene: () => startSukunaUnlockCutscene(),
+      advanceCutscene: (seconds) => {
+        if (!sukunaCutscene || !state.sukunaUnlockCutsceneActive) return "inactive";
+        const step = 1 / 30;
+        for (let i = 0; i < seconds / step; i++) {
+          if (!sukunaCutscene.update(step)) {
+            finishSukunaCutscene();
+            return "finished";
+          }
+        }
+        return "t=" + sukunaCutscene.time.toFixed(1);
+      },
+      cutsceneTime: () => (sukunaCutscene ? sukunaCutscene.time : -1),
       startQuest: () => { sukunaQuest.stage = "idle"; interactSukunaNpc(); },
       grantKills: (n) => { for (let i = 0; i < n; i++) onCurseDefeated(); },
       finishQuest: () => {

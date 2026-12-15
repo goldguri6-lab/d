@@ -173,10 +173,10 @@ export function createSukunaCutscene(THREE, options = {}) {
   shrine.position.set(focus.x, focus.y - 6, focus.z);
 
   const shrineWood = new THREE.MeshStandardMaterial({
-    color: 0x2b0d0d, roughness: 0.55, metalness: 0.2, emissive: 0x3a0606, emissiveIntensity: 1.1
+    color: 0x150606, roughness: 0.5, metalness: 0.25, emissive: 0x4a0404, emissiveIntensity: 1.35
   });
   const shrineBone = new THREE.MeshStandardMaterial({
-    color: 0xe6dccb, roughness: 0.42, metalness: 0.08, emissive: 0x301010, emissiveIntensity: 0.6
+    color: 0xd9cfbd, roughness: 0.42, metalness: 0.08, emissive: 0x4a1414, emissiveIntensity: 0.75
   });
 
   // 바닥 단상
@@ -646,8 +646,8 @@ export function createSukunaCutscene(THREE, options = {}) {
       }
     } },
     { t: 11.6, run: () => { if (hooks.onPhase) hooks.onPhase("dissect", "해체"); if (hooks.onSound) hooks.onSound("slash"); } },
-    { t: 12.1, run: () => { slashBurst(3, 0.5); } },
-    { t: 12.55, run: () => { slashBurst(4, 1.1); if (hooks.onSound) hooks.onSound("slash"); } },
+    { t: 12.1, run: () => { slashBurst(4, 0.5); darkArc(3); } },
+    { t: 12.55, run: () => { slashBurst(5, 1.1); darkArc(2); if (hooks.onSound) hooks.onSound("slash"); } },
     { t: 13.0, run: () => {
       if (BFX) {
         BFX.blackFlash(focus.clone().add(new THREE.Vector3(0, 18, 6)));
@@ -657,7 +657,7 @@ export function createSukunaCutscene(THREE, options = {}) {
       slowTimer = 0.5;
       if (hooks.onSound) hooks.onSound("blackflash");
     } },
-    { t: 13.5, run: () => { slashBurst(5, 0.2); slashBurst(3, 2.1); } },
+    { t: 13.5, run: () => { slashBurst(6, 0.2); slashBurst(4, 2.1); darkArc(4); crossSlash(); } },
     { t: 14.0, run: () => {
       if (hooks.onPhase) hooks.onPhase("cleave", "팔");
       shockWave = 0;
@@ -689,13 +689,48 @@ export function createSukunaCutscene(THREE, options = {}) {
       if (hooks.onSound) hooks.onSound("title");
       shockWave2 = 0;
     } },
-    { t: 16.9, run: () => slashBurst(6, 0.6) },
+    { t: 16.9, run: () => { slashBurst(7, 0.6); crossSlash(); } },
     { t: 19.8, run: () => { if (hooks.onPhase) hooks.onPhase("finale", "스쿠나 선택 가능"); } },
     { t: 21.4, run: () => {
       finaleFired = true;
       if (BFX) BFX.bloomBoost = 0;
     } }
   ];
+
+  // 검붉은 번개 아크
+  function darkArc(count) {
+    if (!BFX) return;
+    for (let i = 0; i < count; i++) {
+      const from = focus.clone().add(new THREE.Vector3((Math.random() - 0.5) * 70, 40 + Math.random() * 40, (Math.random() - 0.5) * 70));
+      const to = focus.clone().add(new THREE.Vector3((Math.random() - 0.5) * 26, 4 + Math.random() * 22, (Math.random() - 0.5) * 26));
+      BFX.bolt({
+        from,
+        to,
+        color: i % 3 === 0 ? 0xff2a10 : 0x7a0000,
+        life: 0.26 + Math.random() * 0.2,
+        segments: 14,
+        amp: 2.4,
+        radius: 0.32,
+        branches: 3
+      });
+    }
+  }
+
+  // 교차로를 가로지르는 거대 X 참격
+  function crossSlash() {
+    const a = Math.random() * Math.PI;
+    for (const roll of [a, a + Math.PI / 2]) {
+      spawnSlash({
+        position: focus.clone().add(new THREE.Vector3(0, 12 + Math.random() * 18, 0)),
+        length: 74,
+        width: 3.4,
+        rotation: roll,
+        life: 0.5,
+        color: 0xffd9cf,
+        grow: 2.4
+      });
+    }
+  }
 
   function slashBurst(count, rollBase) {
     for (let i = 0; i < count; i++) {
