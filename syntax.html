@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>syntax probe</title></head>
+<body><pre id="out">running…</pre>
+<script>
+(async () => {
+  const out = document.getElementById('out');
+  try {
+    const html = await (await fetch('./index.html?' + Date.now(), { cache: 'no-store' })).text();
+    const m = html.match(/<script type="module">([\s\S]*?)<\/script>/);
+    if (!m) { out.textContent = 'no module found'; return; }
+    const body = m[1];
+    const base = html.slice(0, m.start + m[0].indexOf(m[1])).split('\n').length;
+    const lines = body.split('\n');
+    // import 구문은 모듈 전용이라 제거(줄 수 유지)
+    for (let i = 0; i < lines.length; i++) {
+      if (/^\s*import\s/.test(lines[i])) lines[i] = '';
+    }
+    const code = lines.join('\n');
+    let stack = 'ok';
+    try {
+      new Function(code);
+    } catch (e) {
+      stack = e.name + ': ' + e.message + '\n' + (e.stack || '');
+      const mm = /<anonymous>:(\d+):(\d+)/.exec(e.stack || '');
+      if (mm) {
+        const ln = Number(mm[1]);
+        stack += '\n>>> line ' + (base + ln - 1) + ': ' + (lines[ln - 1] || '').slice(0, 240);
+        stack += '\n>>> prev: ' + (lines[ln - 2] || '').slice(0, 240);
+      }
+    }
+    out.textContent = stack;
+    window.__PROBE = stack;
+  } catch (err) {
+    out.textContent = 'probe failed: ' + err;
+    window.__PROBE = 'probe failed: ' + err;
+  }
+})();
+</script>
+</body></html>
