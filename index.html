@@ -3103,6 +3103,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       document.body.classList.remove("menu-open");
       startScreen.classList.add("hidden");
       setTutorialMessage("조작법", "", controlGuideHtml());
+      window.setTimeout(() => tutorialPanel.classList.add("hidden"), 9000);
       showCenterText(TEMPORARY_2D_MODE ? "임시 2D 모드 시작" : "화면 클릭으로 전투 시작", 1400);
     }
 
@@ -4565,12 +4566,12 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     function buildHandFlame(material) {
       const group = new THREE.Group();
-      const core = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), material);
-      const trail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.38, 10), material.clone());
-      trail.position.set(0, 0.02, 0.2);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), material);
+      const trail = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.28, 10), material.clone());
+      trail.position.set(0, 0.02, 0.15);
       trail.rotation.x = Math.PI;
       group.add(core, trail);
-      group.position.set(0, 0, -0.12);
+      group.position.set(0, 0, -0.1);
       group.visible = false;
       return group;
     }
@@ -4580,7 +4581,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
       for (let i = 0; i < 6; i++) {
         const arc = new THREE.Mesh(
-          new THREE.BoxGeometry(0.06, 0.06, 0.34),
+          new THREE.BoxGeometry(0.045, 0.045, 0.24),
           new THREE.MeshStandardMaterial({
             color: 0x111111,
             emissive: 0xcfd6de,
@@ -4588,7 +4589,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
             roughness: 0.35
           })
         );
-        arc.position.set((Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * 0.18, -0.1 - i * 0.1);
+        arc.position.set((Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.14, -0.06 - i * 0.07);
         arc.rotation.set((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2);
         group.add(arc);
       }
@@ -4601,7 +4602,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       const group = new THREE.Group();
 
       const shell = new THREE.Mesh(
-        new THREE.SphereGeometry(0.26, 18, 18),
+        new THREE.SphereGeometry(0.165, 18, 18),
         new THREE.MeshStandardMaterial({
           color: 0x4a0202,
           emissive: 0xb31212,
@@ -4611,7 +4612,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         })
       );
       const core = new THREE.Mesh(
-        new THREE.SphereGeometry(0.17, 14, 14),
+        new THREE.SphereGeometry(0.105, 14, 14),
         new THREE.MeshStandardMaterial({
           color: 0x0d0d0d,
           emissive: 0x2a0000,
@@ -4619,7 +4620,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         })
       );
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.3, 0.035, 8, 22),
+        new THREE.TorusGeometry(0.19, 0.022, 8, 22),
         new THREE.MeshStandardMaterial({
           color: 0xe33030,
           emissive: 0x5a0000,
@@ -4629,7 +4630,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
       ring.rotation.x = Math.PI / 2;
       group.add(shell, core, ring);
-      group.position.set(0, 0.08, -0.32);
+      group.position.set(0, 0.06, -0.26);
       group.visible = false;
       return group;
     }
