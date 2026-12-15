@@ -2774,12 +2774,26 @@
     }
 
     @media (max-width: 356px) {
-      body.touch-mode .tutGrid {
-        grid-template-columns: 1fr;
-      }
-
+      /* 아주 좁은 화면: 설명 줄을 빼고 2단으로 접어 카드가 잘리지 않게 한다 */
       body.touch-mode .tutRow small {
         display: none;
+      }
+
+      body.touch-mode .tutRow {
+        padding: 3px 5px;
+        gap: 4px;
+      }
+
+      body.touch-mode .keycap {
+        min-width: 22px;
+        height: 18px;
+        font-size: 8px;
+        padding: 0 3px;
+      }
+
+      body.touch-mode #tutorialPanel {
+        max-height: 30vh;
+        padding: 8px 9px;
       }
     }
 
