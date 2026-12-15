@@ -1964,7 +1964,7 @@ function itadori4({ fx, feet, forward, eye, accent, aim }) {
   fx.after(0.3, () => {
     fx.beam({ from: charge, to: charge.clone().add(forward.clone().multiplyScalar(16)), color: 0xff7a18, width: 0.32, life: 0.34, opacity: 0.95 });
     fx.beam({ from: charge, to: charge.clone().add(forward.clone().multiplyScalar(20)), color: 0xfff0b0, width: 0.1, life: 0.3, opacity: 1 });
-    fx.streaksBurst(charge, 0xff9a40, 40, 22, 0.5, 0.4);
+    fx.streaksBurst(charge, 0xff9a40, 22, 22, 0.24, 0.4);
     fx.burst({ position: charge, direction: forward, spread: 0.25, color: 0xff8a20, count: 60, speed: 26, size: 0.3, life: 0.5, jitter: 0.2 });
     fx.ring({ position: charge, color: 0xff8a20, radius0: 0.4, radius1: 4, life: 0.32, tilt: "camera" });
     fx.screenFlash(0xff8a30, 0.3, 4.5);
@@ -2085,7 +2085,7 @@ function choso1({ fx, feet, forward, eye, accent, aim }) {
     const start = fx.eye().add(dir.clone().multiplyScalar(1.6));
     fx.beam({ from: start, to: start.clone().add(dir.clone().multiplyScalar(26)), color: 0xd4142a, width: 0.22, life: 0.4, opacity: 1 });
     fx.beam({ from: start, to: start.clone().add(dir.clone().multiplyScalar(26)), color: 0xffd0d4, width: 0.07, life: 0.34, opacity: 1 });
-    fx.streaksBurst(start, 0xff3048, 46, 30, 0.42, 0.36);
+    fx.streaksBurst(start, 0xff3048, 26, 30, 0.22, 0.36);
     fx.burst({ position: start, direction: dir, spread: 0.18, color: 0xff2438, count: 70, speed: 30, size: 0.24, life: 0.45 });
     const p = fx.aimPoint();
     fx.burst({ position: p, color: 0xc4101f, count: 80, speed: 14, size: 0.3, life: 0.7, jitter: 0.5, gravity: 10, drag: 1.4 });
@@ -2188,7 +2188,7 @@ function gojo3({ fx, feet, forward, eye, accent }) {
     fx.ring({ position: center, color: 0xe6c8ff, radius0: 0.3, radius1: 7, life: 0.45, tilt: "camera" });
     fx.ring({ position: center, color: 0x7a3bff, radius0: 0.8, radius1: 18, life: 0.8, tilt: "camera", opacity: 0.6 });
     fx.burst({ position: center, color: 0xb56bff, count: 140, speed: 26, size: 0.34, life: 0.7, jitter: 0.5, drag: 2 });
-    fx.streaksBurst(center, 0xd9b6ff, 60, 34, 0.6, 0.5);
+    fx.streaksBurst(center, 0xd9b6ff, 32, 34, 0.3, 0.5);
     fx.beam({ from: center, to: center.clone().add(forward.clone().multiplyScalar(24)), color: 0x8b3bff, width: 1.1, life: 0.45, opacity: 0.9 });
     fx.beam({ from: center, to: center.clone().add(forward.clone().multiplyScalar(28)), color: 0xf0e0ff, width: 0.4, life: 0.4, opacity: 1 });
     fx.light({ position: center, color: 0xb56bff, intensity: 26, life: 0.6, distance: 44 });
@@ -2234,7 +2234,7 @@ function gojo5({ fx, feet, accent }) {
       fx.burst({ position: fx.eye().add(fx.forward().multiplyScalar(rand(2, 10))), color: 0xffffff, count: 90, speed: rand(6, 16), size: 0.28, life: 1.6, jitter: 3, drag: 0.6, alpha: 0.9 });
     });
   }
-  fx.streaksBurst(fx.eye().add(fx.forward().multiplyScalar(6)), 0xffffff, 80, 30, 0.7, 0.9);
+  fx.streaksBurst(fx.eye().add(fx.forward().multiplyScalar(6)), 0xffffff, 40, 30, 0.34, 0.9);
   fx.light({ position: fx.eye(), color: 0xffffff, intensity: 30, life: 1.2, distance: 60 });
   fx.shake(0.3, 0.6);
   fx.fovPunch(13);
@@ -2406,7 +2406,7 @@ function sukuna2({ fx, feet, forward, eye, accent, aim }) {
   });
   fx.after(0.1, () => {
     fx.burst({ position: target, color: 0xffb0e0, count: 90, speed: 18, size: 0.26, life: 0.6, jitter: 0.5, drag: 2 });
-    fx.streaksBurst(target, 0xffffff, 40, 30, 0.5, 0.45);
+    fx.streaksBurst(target, 0xffffff, 24, 30, 0.26, 0.45);
     fx.light({ position: target, color: 0xffb0d0, intensity: 16, life: 0.4, distance: 30 });
     fx.screenFlash(0xffd0ee, 0.28, 3.6);
     fx.shake(0.28, 0.3);
@@ -2438,7 +2438,7 @@ function sukuna4({ fx, feet, forward, eye, accent, aim }) {
   fx.after(0.3, () => {
     fx.beam({ from: charge, to: charge.clone().add(forward.clone().multiplyScalar(18)), color: 0xff5a10, width: 0.7, life: 0.4, opacity: 1 });
     fx.beam({ from: charge, to: charge.clone().add(forward.clone().multiplyScalar(22)), color: 0xfff0c0, width: 0.22, life: 0.35, opacity: 1 });
-    fx.streaksBurst(charge, 0xff8a30, 50, 26, 0.6, 0.45);
+    fx.streaksBurst(charge, 0xff8a30, 26, 26, 0.28, 0.45);
     fx.ring({ position: charge, color: 0xff8a30, radius0: 0.4, radius1: 5, life: 0.35, tilt: "camera" });
     fx.screenFlash(0xff6a20, 0.3, 4);
     fx.shake(0.3, 0.28);
