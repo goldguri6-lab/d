@@ -12107,6 +12107,42 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       initTouchControls();
     }
 
+    /* ---------------- 촬영/검증용 URL 파라미터 ----------------
+       ?autostart=1            메뉴를 건너뛰고 인게임 상태로 시작
+       ?pose=x,z,yaw,pitch     시작 카메라 위치/시점 지정
+       ?cutscene=1&at=8.5      스쿠나 컷신을 at 초 지점까지 진행한 상태로 시작
+       ---------------------------------------------------------- */
+    (function applyDebugParams() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("autostart") === "1") {
+        document.body.classList.remove("menu-open");
+        startScreen.classList.add("hidden");
+        state.gameStarted = true;
+        state.combatActive = true;
+        state.pointerLocked = false;
+      }
+      const pose = params.get("pose");
+      if (pose) {
+        const [px, pz, pyaw, ppitch] = pose.split(",").map(Number);
+        camera.position.set(Number.isFinite(px) ? px : 0, groundHeight, Number.isFinite(pz) ? pz : 0);
+        state.yaw = state.yawTarget = Number.isFinite(pyaw) ? pyaw : 0;
+        state.pitch = state.pitchTarget = Number.isFinite(ppitch) ? ppitch : 0;
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = state.yaw;
+        camera.rotation.x = state.pitch;
+      }
+      if (params.get("cutscene") === "1") {
+        startSukunaUnlockCutscene();
+        const at = Number(params.get("at") || 0);
+        if (sukunaCutscene && at > 0) {
+          const step = 1 / 30;
+          for (let i = 0; i < at / step; i++) {
+            if (!sukunaCutscene.update(step)) break;
+          }
+        }
+      }
+    })();
+
     animate();
   </script>
 </body>
