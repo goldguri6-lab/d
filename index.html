@@ -2765,6 +2765,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
+    // 적응형 해상도: 프레임이 무너지면 픽셀비율을 자동으로 낮춘다
+    const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio, QUALITY_TIER === "medium" ? 1.25 : 1.8);
+    const MIN_PIXEL_RATIO = QUALITY_TIER === "medium" ? 0.7 : 0.9;
+    let currentPixelRatio = MAX_PIXEL_RATIO;
+    let frameAccum = 0;
+    let frameSamples = 0;
+
     const TEMPORARY_2D_MODE = false;
 
     // ---- 모바일(터치) 환경 감지 -------------------------------------------
@@ -3483,8 +3490,10 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       }
       questState.rewardCoins = worldQuestRewardBase();
       for (const monster of questMonsters) {
-        monster.maxHp = worldMonsterHpBase();
+        const baseHp = (CURSE_GRADES[monster.grade || 1].hp) * (1 + (questState.worldTier - 1) * 0.6);
+        monster.maxHp = Math.round(baseHp);
         monster.hp = Math.min(monster.hp, monster.maxHp);
+        updateMonsterHpBar(monster);
       }
     }
 
@@ -11343,6 +11352,22 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         }
       }
 
+      // 적응형 해상도 조정
+      frameAccum += delta;
+      frameSamples += 1;
+      if (frameAccum > 1.6 && frameSamples > 12) {
+        const avgFrame = frameAccum / frameSamples;
+        if (avgFrame > 0.027 && currentPixelRatio > MIN_PIXEL_RATIO + 0.05) {
+          currentPixelRatio = Math.max(MIN_PIXEL_RATIO, currentPixelRatio - 0.2);
+          renderer.setPixelRatio(currentPixelRatio);
+        } else if (avgFrame < 0.0145 && currentPixelRatio < MAX_PIXEL_RATIO - 0.05 && !state.sukunaUnlockCutsceneActive) {
+          currentPixelRatio = Math.min(MAX_PIXEL_RATIO, currentPixelRatio + 0.1);
+          renderer.setPixelRatio(currentPixelRatio);
+        }
+        frameAccum = 0;
+        frameSamples = 0;
+      }
+
       BFX.update(delta);
       BFX.render(TEMPORARY_2D_MODE ? renderCamera : camera);
     }
@@ -11945,6 +11970,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         state.yawTarget = yawValue;
       },
       hurtPlayer: (n) => damagePlayer(n),
+      melee: () => hitEnemy({ damage: currentDamage(state.baseDamage), critChance: 0, knockback: 0, source: "punch" }),
+      basicAttack: () => basicAttack(),
       triggerCutscene: () => startSukunaUnlockCutscene(),
       startQuest: () => { sukunaQuest.stage = "idle"; interactSukunaNpc(); },
       grantKills: (n) => { for (let i = 0; i < n; i++) onCurseDefeated(); },
