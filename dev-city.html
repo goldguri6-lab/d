@@ -13,7 +13,7 @@
 <div id="log">loading…</div>
 <script type="module">
   import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js";
-  import { createTokyoCity, CITY_LAYOUT } from "./city.js";
+  import { createTokyoCity, CITY_LAYOUT } from "./city.js?v=3";
 
   const errors = [];
   window.__DEV_ERRORS = errors;
@@ -84,7 +84,7 @@
       log.textContent = `build ${buildMs.toFixed(0)}ms | fps ${fps} | colliders ${city.colliders.length} | buildings ${city.counts.buildings} | calls ${renderer.info.render.calls} | tris ${renderer.info.render.triangles} | errors ${errors.length}`;
     }
     animate();
-    window.__DEV = { city, scene, camera, renderer, buildMs, errors };
+    window.__THREE = THREE; window.__DEV = { city, scene, camera, renderer, buildMs, errors };
   } catch (err) {
     errors.push("build failed: " + String(err && err.stack || err));
     log.textContent = "ERROR: " + String(err && err.message || err);
