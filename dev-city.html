@@ -24,10 +24,14 @@
   const t0 = performance.now();
   try {
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x1a2138, 70, 300);
+    scene.fog = new THREE.Fog(0x1a2340, 60, 340);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
     const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 900);
     const params = new URLSearchParams(location.search);
@@ -41,12 +45,23 @@
     camera.rotation.y = yaw;
     camera.rotation.x = pitch;
 
-    scene.add(new THREE.HemisphereLight(0x3d4a70, 0x120f18, 0.9));
-    const moon = new THREE.DirectionalLight(0xa9c2ff, 0.55);
+    scene.add(new THREE.HemisphereLight(0x4a5a86, 0x0e0c14, 0.55));
+    const moon = new THREE.DirectionalLight(0x9fb8ff, 0.9);
     moon.position.set(-40, 70, -30);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(2048, 2048);
+    moon.shadow.camera.left = -40;
+    moon.shadow.camera.right = 40;
+    moon.shadow.camera.top = 40;
+    moon.shadow.camera.bottom = -40;
+    moon.shadow.camera.far = 200;
     scene.add(moon);
+    const warmFill = new THREE.PointLight(0xffb066, 40, 26, 2);
+    warmFill.position.set(-18, 4, -12);
+    scene.add(warmFill);
 
-    const city = createTokyoCity(THREE, { quality: "high", mobile: false });
+    const city = createTokyoCity(THREE, { quality: "ultra", mobile: false, renderer });
+    if (city.environment) scene.environment = city.environment;
     scene.add(city.group);
     const buildMs = performance.now() - t0;
 
