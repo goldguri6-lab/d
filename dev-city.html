@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>city dev check</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05060a; overflow: hidden; }
+  #log { position: fixed; left: 8px; top: 8px; color: #9ef; font: 12px/1.4 monospace; z-index: 5; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="log">loading…</div>
+<script type="module">
+  import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js";
+  import { createTokyoCity, CITY_LAYOUT } from "./city.js";
+
+  const errors = [];
+  window.__DEV_ERRORS = errors;
+  window.addEventListener("error", (e) => errors.push(String(e.message || e)));
+  window.addEventListener("unhandledrejection", (e) => errors.push("rejection: " + String(e.reason)));
+
+  const log = document.getElementById("log");
+  const t0 = performance.now();
+  try {
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x1a2138, 70, 300);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 900);
+    const params = new URLSearchParams(location.search);
+    const camX = Number(params.get("x") ?? 4);
+    const camZ = Number(params.get("z") ?? 16);
+    const camY = Number(params.get("y") ?? 3.2);
+    const yaw = Number(params.get("yaw") ?? 0);
+    const pitch = Number(params.get("pitch") ?? -0.05);
+    camera.position.set(camX, camY, camZ);
+    camera.rotation.order = "YXZ";
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+
+    scene.add(new THREE.HemisphereLight(0x3d4a70, 0x120f18, 0.9));
+    const moon = new THREE.DirectionalLight(0xa9c2ff, 0.55);
+    moon.position.set(-40, 70, -30);
+    scene.add(moon);
+
+    const city = createTokyoCity(THREE, { quality: "high", mobile: false });
+    scene.add(city.group);
+    const buildMs = performance.now() - t0;
+
+    let frames = 0;
+    let acc = 0;
+    let fps = 0;
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      city.update(dt, performance.now() * 0.001, camera);
+      renderer.render(scene, camera);
+      frames += 1;
+      acc += dt;
+      if (acc > 0.5) {
+        fps = Math.round(frames / acc);
+        frames = 0;
+        acc = 0;
+      }
+      log.textContent = `build ${buildMs.toFixed(0)}ms | fps ${fps} | colliders ${city.colliders.length} | buildings ${city.counts.buildings} | calls ${renderer.info.render.calls} | tris ${renderer.info.render.triangles} | errors ${errors.length}`;
+    }
+    animate();
+    window.__DEV = { city, scene, camera, renderer, buildMs, errors };
+  } catch (err) {
+    errors.push("build failed: " + String(err && err.stack || err));
+    log.textContent = "ERROR: " + String(err && err.message || err);
+  }
+</script>
+</body>
+</html>
