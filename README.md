@@ -5,6 +5,8 @@
 ## 바로 플레이
 
 - PC/모바일: https://goldguri6-lab.github.io/d/
+  - 저장소 Settings → Pages 에서 Source 를 `Deploy from a branch` / `main` / `/ (root)` 로 한 번만 켜두면 위 주소로 열립니다.
+- Pages 를 켜기 전 임시 주소: https://rawcdn.githack.com/goldguri6-lab/d/main/index.html (첫 방문에 `Open the page` 한 번 누르면 실행)
 
 ## 조작
 
