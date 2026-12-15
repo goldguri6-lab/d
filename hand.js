@@ -116,7 +116,7 @@ export function decorateSkinMaterial(material) {
 const TAU = Math.PI * 2;
 
 const POSES = {
-  idle: { curl: [0.38, 0.52, 0.38], spread: 0.10, thumb: [0.32, 0.38, 0.3], wrist: 0.0, palm: 0.0 },
+  idle: { curl: [0.24, 0.34, 0.26], spread: 0.16, thumb: [0.28, 0.34, 0.26], wrist: 0.0, palm: 0.0 },
   fist: { curl: [1.42, 1.72, 1.0], spread: 0.015, thumb: [0.95, 1.15, 0.9], wrist: 0.1, palm: 0.05 },
   open: { curl: [-0.05, 0.05, 0.03], spread: 0.30, thumb: [0.10, 0.14, 0.1], wrist: -0.12, palm: -0.04 },
   cast: { curl: [0.02, 0.10, 0.06], spread: 0.46, thumb: [0.16, 0.2, 0.15], wrist: -0.24, palm: -0.08 },
@@ -127,10 +127,10 @@ const POSES = {
 };
 
 const FINGER_SPEC = [
-  { name: "index", x: -0.081, len: [0.086, 0.054, 0.044], radius: 0.0270, spreadSign: -1 },
-  { name: "middle", x: -0.027, len: [0.094, 0.062, 0.047], radius: 0.0280, spreadSign: -0.35 },
-  { name: "ring", x: 0.027, len: [0.087, 0.058, 0.045], radius: 0.0262, spreadSign: 0.35 },
-  { name: "pinky", x: 0.081, len: [0.070, 0.044, 0.038], radius: 0.0230, spreadSign: 1 }
+  { name: "index", x: -0.074, len: [0.092, 0.058, 0.046], radius: 0.0252, spreadSign: -1 },
+  { name: "middle", x: -0.025, len: [0.100, 0.066, 0.049], radius: 0.0262, spreadSign: -0.35 },
+  { name: "ring", x: 0.025, len: [0.093, 0.062, 0.047], radius: 0.0246, spreadSign: 0.35 },
+  { name: "pinky", x: 0.074, len: [0.075, 0.047, 0.039], radius: 0.0216, spreadSign: 1 }
 ];
 
 function makeSegment(radius, length, material, taper = 0.92) {
@@ -209,7 +209,7 @@ export function createHand({
   root.add(palm);
 
   const palmCore = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), skinMaterial);
-  palmCore.scale.set(0.123, 0.049, 0.108);
+  palmCore.scale.set(0.108, 0.046, 0.104);
   palmCore.position.set(0, 0.004, -0.085);
   palmCore.castShadow = true;
   palm.add(palmCore);
@@ -227,8 +227,8 @@ export function createHand({
   palm.add(thenar);
 
   const knucklePlate = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), skinMaterial);
-  knucklePlate.scale.set(0.116, 0.030, 0.036);
-  knucklePlate.position.set(0, 0.012, -0.168);
+  knucklePlate.scale.set(0.099, 0.024, 0.030);
+  knucklePlate.position.set(0, 0.014, -0.166);
   palm.add(knucklePlate);
 
   /* ---------- 손가락 4개 ---------- */

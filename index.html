@@ -2870,26 +2870,26 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     camera.add(fistGroup);
     scene.add(camera);
 
-    const fistMaterial = new THREE.MeshStandardMaterial({ color: 0xf0d4b1, roughness: 0.65 });
+    const fistMaterial = new THREE.MeshStandardMaterial({ color: 0xe3bd9d, roughness: 0.66 });
     decorateSkinMaterial(fistMaterial);
     const armMaterial = new THREE.MeshStandardMaterial({ color: 0x2c313a, roughness: 0.9 });
     const cuffMaterial = new THREE.MeshStandardMaterial({ color: 0x1b2028, roughness: 0.72, metalness: 0.08 });
 
     const leftFist = buildFist(fistMaterial, armMaterial, "left");
-    leftFist.scale.setScalar(1.08);
-    leftFist.position.set(-0.55, -0.6, -1.15);
+    leftFist.scale.setScalar(0.98);
+    leftFist.position.set(-0.55, -0.66, -1.24);
     leftFist.rotation.set(0.15, 0.1, 0.12);
     fistGroup.add(leftFist);
 
     const rightFist = buildFist(fistMaterial, armMaterial, "right");
-    rightFist.scale.setScalar(1.08);
-    rightFist.position.set(0.55, -0.6, -1.15);
+    rightFist.scale.setScalar(0.98);
+    rightFist.position.set(0.55, -0.66, -1.24);
     rightFist.rotation.set(0.15, -0.1, -0.12);
     fistGroup.add(rightFist);
 
     // 손을 비추는 카메라 라이트 — 어두운 전장에서도 손의 음영이 살아나게 한다.
-    const handLight = new THREE.PointLight(0xcfe0ff, 1.15, 3.2, 2);
-    handLight.position.set(0.1, 0.35, 0.15);
+    const handLight = new THREE.PointLight(0xb9cdec, 0.42, 2.6, 2);
+    handLight.position.set(0.05, 0.28, 0.15);
     camera.add(handLight);
     const megumiShadowAura = buildMegumiShadowAura();
     camera.add(megumiShadowAura);
