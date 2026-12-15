@@ -565,7 +565,7 @@ class FX {
         opacity: 0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        side: THREE.DoubleSide
+        side: THREE.FrontSide
       });
       const mesh = new THREE.Mesh(cylGeo, mat);
       mesh.visible = false;

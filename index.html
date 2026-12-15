@@ -2153,6 +2153,59 @@
     body.touch-mode .tutRow small { font-size: 9px; }
     body.touch-mode .keycap { min-width: 22px; height: 22px; font-size: 8.5px; padding: 0 4px; }
     body.touch-mode .tutTip { font-size: 9.5px; padding: 6px 7px; }
+    /* ---------- 상점 / 인벤토리 버튼 (HUD 카드와 겹치지 않게 우상단) ---------- */
+    #shopButton {
+      position: absolute;
+      right: 108px;
+      left: auto;
+      top: 104px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(10, 14, 20, 0.8);
+      backdrop-filter: blur(10px);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      pointer-events: auto;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #inventoryButton {
+      position: absolute;
+      right: 18px;
+      left: auto;
+      top: 104px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(10, 14, 20, 0.8);
+      backdrop-filter: blur(10px);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      pointer-events: auto;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #shopButton:hover,
+    #inventoryButton:hover {
+      border-color: rgba(255, 190, 130, 0.5);
+      box-shadow: 0 0 16px rgba(255, 160, 90, 0.25);
+    }
+
+    #shopPanel {
+      top: 148px;
+      right: 18px;
+      left: auto;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
 
   </style>
 </head>
