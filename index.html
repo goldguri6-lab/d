@@ -2877,14 +2877,14 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     const leftFist = buildFist(fistMaterial, armMaterial, "left");
     leftFist.scale.setScalar(0.98);
-    leftFist.position.set(-0.55, -0.66, -1.24);
-    leftFist.rotation.set(0.15, 0.1, 0.12);
+    leftFist.position.set(-0.55, -0.7, -1.24);
+    leftFist.rotation.set(0.15, 0.34, 0.12);
     fistGroup.add(leftFist);
 
     const rightFist = buildFist(fistMaterial, armMaterial, "right");
     rightFist.scale.setScalar(0.98);
-    rightFist.position.set(0.55, -0.66, -1.24);
-    rightFist.rotation.set(0.15, -0.1, -0.12);
+    rightFist.position.set(0.55, -0.7, -1.24);
+    rightFist.rotation.set(0.15, -0.34, -0.12);
     fistGroup.add(rightFist);
 
     // 손을 비추는 카메라 라이트 — 어두운 전장에서도 손의 음영이 살아나게 한다.
@@ -6737,10 +6737,10 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       leftAwakenOrb.rotation.z += delta * 1.1;
       rightAwakenOrb.rotation.z -= delta * 1.1;
 
-      leftFist.position.set(-0.55 + swayX, -0.6 + swayY - jumpOffset, -1.15 - state.leftPunchWeight * 0.45);
-      rightFist.position.set(0.55 - swayX, -0.6 - swayY - jumpOffset, -1.15 - state.rightPunchWeight * 0.45);
-      leftFist.rotation.x = 0.15 - state.leftPunchWeight * 0.5;
-      rightFist.rotation.x = 0.15 - state.rightPunchWeight * 0.5;
+      leftFist.position.set(-0.55 + swayX, -0.7 + swayY - jumpOffset, -1.24 - state.leftPunchWeight * 0.45);
+      rightFist.position.set(0.55 - swayX, -0.7 - swayY - jumpOffset, -1.24 - state.rightPunchWeight * 0.45);
+      leftFist.rotation.x = 0.3 - state.leftPunchWeight * 0.5;
+      rightFist.rotation.x = 0.3 - state.rightPunchWeight * 0.5;
 
       leftFoot.visible = state.leftKickWeight > 0.01;
       rightFoot.visible = state.rightKickWeight > 0.01;

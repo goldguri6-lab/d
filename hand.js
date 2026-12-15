@@ -116,7 +116,7 @@ export function decorateSkinMaterial(material) {
 const TAU = Math.PI * 2;
 
 const POSES = {
-  idle: { curl: [0.24, 0.34, 0.26], spread: 0.16, thumb: [0.28, 0.34, 0.26], wrist: 0.0, palm: 0.0 },
+  idle: { curl: [0.10, 0.16, 0.12], spread: 0.22, thumb: [0.24, 0.3, 0.22], wrist: 0.0, palm: 0.0 },
   fist: { curl: [1.42, 1.72, 1.0], spread: 0.015, thumb: [0.95, 1.15, 0.9], wrist: 0.1, palm: 0.05 },
   open: { curl: [-0.05, 0.05, 0.03], spread: 0.30, thumb: [0.10, 0.14, 0.1], wrist: -0.12, palm: -0.04 },
   cast: { curl: [0.02, 0.10, 0.06], spread: 0.46, thumb: [0.16, 0.2, 0.15], wrist: -0.24, palm: -0.08 },

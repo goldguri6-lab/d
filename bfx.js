@@ -792,8 +792,8 @@ class FX {
     this.brightMat = new THREE.ShaderMaterial({
       uniforms: {
         tScene: { value: null },
-        uThreshold: { value: 0.55 },
-        uKnee: { value: 0.45 }
+        uThreshold: { value: 0.85 },
+        uKnee: { value: 0.5 }
       },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: `
