@@ -1397,6 +1397,762 @@
     body.touch-mode #touchClose {
       font-family: inherit;
     }
+    /* =========================================================
+       UI QUALITY PASS — HUD · 스킬바 · 튜토리얼 · 스탯
+       (앞쪽 기본 규칙을 덮어쓴다)
+       ========================================================= */
+    :root {
+      --ui-accent: #ff7a63;
+      --ui-glass: rgba(9, 13, 21, 0.82);
+      --ui-line: rgba(255, 255, 255, 0.12);
+    }
+
+    /* ---------- PC 스킬 바 ---------- */
+    #bottomBar {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      width: min(1080px, calc(100vw - 24px));
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      z-index: 8;
+      --accent: #ff7a63;
+      pointer-events: none;
+    }
+
+    .skill {
+      position: relative;
+      display: grid;
+      grid-template-columns: 38px minmax(0, 1fr);
+      align-items: center;
+      gap: 2px 9px;
+      min-height: 64px;
+      padding: 9px 10px;
+      overflow: hidden;
+      border-radius: 13px;
+      border: 1px solid color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, 0.12));
+      background:
+        radial-gradient(130% 150% at 8% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%),
+        linear-gradient(180deg, rgba(19, 26, 39, 0.92), rgba(5, 8, 14, 0.96));
+      box-shadow:
+        0 14px 30px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      transition: transform 0.14s ease, box-shadow 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+      opacity: 1;
+    }
+
+    .skill::before {
+      content: "";
+      position: absolute;
+      left: 12%;
+      right: 12%;
+      top: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0.9;
+    }
+
+    .skill .skIcon {
+      grid-row: span 2;
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      border: 1px solid color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, 0.12));
+      background:
+        radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, 0.08)), rgba(4, 7, 12, 0.88) 78%);
+      box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.6), 0 0 14px color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+
+    .skill .skIcon svg {
+      width: 25px;
+      height: 25px;
+      display: block;
+      filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 75%, transparent));
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    .skill .skText {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 1px;
+    }
+
+    .skill .skName {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+
+    .skill .skDesc {
+      display: block;
+      font-size: 10.5px;
+      line-height: 1.3;
+      color: rgba(224, 234, 248, 0.7);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .skill .skKey {
+      position: absolute;
+      right: 7px;
+      top: 6px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 3px;
+      display: grid;
+      place-items: center;
+      border-radius: 5px;
+      font-size: 9.5px;
+      font-weight: 900;
+      color: #070b12;
+      background: linear-gradient(180deg, #ffffff, color-mix(in srgb, var(--accent) 70%, #ffffff));
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+    }
+
+    .skill .skCd {
+      position: absolute;
+      inset: 0;
+      background: conic-gradient(from -90deg, rgba(3, 6, 12, 0.84) var(--p, 0%), rgba(3, 6, 12, 0) 0);
+      opacity: 0;
+      transition: opacity 0.14s ease;
+      pointer-events: none;
+    }
+
+    .skill.cooling .skCd { opacity: 1; }
+
+    .skill .skNum {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 19px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      text-shadow: 0 0 14px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.9);
+      pointer-events: none;
+    }
+
+    .skill.cooling .skIcon svg { opacity: 0.35; transform: scale(0.94); }
+    .skill.cooling .skName { color: rgba(255, 255, 255, 0.66); }
+
+    .skill .skFlash {
+      position: absolute;
+      inset: -20%;
+      opacity: 0;
+      background: radial-gradient(circle at 50% 60%, #fff, transparent 62%);
+      pointer-events: none;
+    }
+
+    .skill.cast { animation: skillCast 0.62s ease-out; }
+    .skill.cast .skFlash { animation: skillFlash 0.62s ease-out; }
+
+    @keyframes skillCast {
+      0% { transform: translateY(3px) scale(0.97); }
+      26% { transform: translateY(-2px) scale(1.045); box-shadow: 0 0 34px 8px color-mix(in srgb, var(--accent) 55%, transparent); }
+      100% { transform: none; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45); }
+    }
+
+    @keyframes skillFlash {
+      0% { opacity: 0.5; }
+      100% { opacity: 0; }
+    }
+
+    .skill:not(.cooling) .skName { animation: readyGlow 3.4s ease-in-out infinite; }
+
+    @keyframes readyGlow {
+      0%, 100% { text-shadow: 0 0 8px color-mix(in srgb, var(--accent) 32%, transparent); }
+      50% { text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 78%, transparent); }
+    }
+
+    @media (max-width: 980px) and (min-width: 701px) {
+      .skill { grid-template-columns: 30px minmax(0, 1fr); min-height: 56px; padding: 7px 8px; }
+      .skill .skIcon { width: 30px; height: 30px; border-radius: 8px; }
+      .skill .skIcon svg { width: 20px; height: 20px; }
+      .skill .skName { font-size: 12px; }
+      .skill .skDesc { font-size: 9.5px; }
+    }
+
+    /* ---------- 좌측 상단 HUD 카드 ---------- */
+    #topLeft {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      width: min(330px, calc(100vw - 36px));
+      padding: 13px 14px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 16px;
+      background:
+        radial-gradient(120% 130% at 0% 0%, rgba(255, 140, 90, 0.16), transparent 58%),
+        linear-gradient(180deg, rgba(12, 17, 27, 0.88), rgba(5, 8, 14, 0.86));
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(14px);
+    }
+
+    .hudHead {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .hudTag {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      color: rgba(255, 196, 140, 0.85);
+    }
+
+    .hudLevel {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 200, 140, 0.28);
+      background: rgba(255, 170, 100, 0.1);
+      color: #ffe3c4;
+    }
+
+    .vitalRow {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 7px;
+    }
+
+    .vitalName {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: rgba(235, 243, 255, 0.72);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .vitalValue {
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(255, 255, 255, 0.9);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+    }
+
+    #topLeft .bar {
+      position: relative;
+      height: 10px;
+      margin-bottom: 0;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+
+    #topLeft .fill {
+      border-radius: 999px;
+      transition: width 0.16s ease;
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.22);
+    }
+
+    #healthFill { background: linear-gradient(90deg, #ff4d5e, #ff9a5a 62%, #ffd28a); }
+    #energyFill { background: linear-gradient(90deg, #2fd0ff, #59f0c8 68%, #b6ffe8); }
+
+    .hudGrid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .hudCell {
+      padding: 6px 8px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.035);
+      min-width: 0;
+    }
+
+    .hudCell span {
+      display: block;
+      font-size: 9px;
+      letter-spacing: 0.04em;
+      color: rgba(214, 226, 244, 0.6);
+      margin-bottom: 2px;
+    }
+
+    .hudCell strong {
+      display: block;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: #f2f7ff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 빠른 스탯 강화 (PC: 인라인 / 모바일: 숨기고 전용 시트 사용) */
+    .statQuick {
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      line-height: 1.6;
+      opacity: 1;
+    }
+
+    .statQuickRow {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 30px;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .statQuickRow span {
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(232, 240, 252, 0.86);
+    }
+
+    .statPlus {
+      width: 30px;
+      height: 26px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, var(--ui-accent) 44%, rgba(255, 255, 255, 0.16));
+      background: linear-gradient(180deg, rgba(255, 150, 110, 0.28), rgba(255, 255, 255, 0.04));
+      color: #fff;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.16s ease;
+    }
+
+    .statPlus:hover { box-shadow: 0 0 14px rgba(255, 140, 100, 0.45); }
+    .statPlus:active { transform: scale(0.94); }
+    .statPlus:disabled { opacity: 0.35; cursor: default; box-shadow: none; }
+
+    /* ---------- 튜토리얼 카드 ---------- */
+    #hint {
+      top: 12px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(6, 10, 17, 0.66);
+      backdrop-filter: blur(8px);
+      font-size: 11.5px;
+      letter-spacing: 0.01em;
+      color: rgba(226, 236, 250, 0.78);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: calc(100vw - 40px);
+    }
+
+    #tutorialPanel {
+      top: 56px;
+      width: min(600px, calc(100vw - 28px));
+      padding: 0;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background:
+        radial-gradient(120% 130% at 0% 0%, rgba(120, 170, 255, 0.16), transparent 55%),
+        linear-gradient(180deg, rgba(12, 17, 27, 0.92), rgba(6, 9, 15, 0.9));
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(14px);
+      overflow: hidden;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    #tutorialPanel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, #ff8a5c, #7fb4ff 55%, transparent);
+      opacity: 0.9;
+    }
+
+    .tutHead {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 12px 14px 8px;
+    }
+
+    .tutIcon {
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      font-size: 12px;
+      color: #ffd9b0;
+      background: linear-gradient(180deg, rgba(255, 170, 110, 0.32), rgba(255, 255, 255, 0.04));
+      border: 1px solid rgba(255, 180, 120, 0.3);
+    }
+
+    #tutorialTitle {
+      flex: 1;
+      margin: 0;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    #tutorialClose {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.72);
+      font: inherit;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    #tutorialBody {
+      padding: 0 14px 13px;
+      white-space: pre-line;
+      opacity: 1;
+      color: rgba(226, 236, 250, 0.9);
+    }
+
+    .tutGrid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px 12px;
+      white-space: normal;
+    }
+
+    .tutRow {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(255, 255, 255, 0.035);
+    }
+
+    .tutRow strong {
+      display: block;
+      font-size: 11.5px;
+      color: #fff;
+    }
+
+    .tutRow small {
+      display: block;
+      font-size: 10px;
+      color: rgba(214, 226, 244, 0.66);
+      line-height: 1.3;
+    }
+
+    .keycap {
+      min-width: 26px;
+      height: 26px;
+      padding: 0 6px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-bottom-width: 2px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03));
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .tutTip {
+      margin-top: 8px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      border: 1px solid rgba(120, 190, 255, 0.2);
+      background: rgba(70, 140, 210, 0.1);
+      font-size: 10.5px;
+      line-height: 1.45;
+      color: rgba(214, 236, 255, 0.85);
+    }
+
+    /* ---------- 모바일 스탯 시트 ---------- */
+    #statFab {
+      display: none;
+    }
+
+    body.touch-mode #statFab {
+      position: absolute;
+      left: var(--pad-l);
+      top: calc(var(--pad-t) + 92px);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 190, 130, 0.45);
+      background: linear-gradient(180deg, rgba(120, 72, 24, 0.85), rgba(40, 24, 10, 0.9));
+      color: #ffe6c6;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      pointer-events: auto;
+      box-shadow: 0 0 18px rgba(255, 160, 80, 0.35);
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 7;
+    }
+
+    body.touch-mode #statFab.has-points {
+      opacity: 1;
+      transform: none;
+    }
+
+    body.touch-mode #statFab span {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 220, 160, 0.9);
+      color: #341c06;
+      font-size: 10.5px;
+    }
+
+    body.touch-mode #statUpgradePanel {
+      width: calc(100vw - 20px);
+      max-width: 520px;
+      padding: 16px 14px calc(env(safe-area-inset-bottom, 0px) + 20px);
+      border-radius: 18px;
+      top: auto;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-height: 78vh;
+    }
+
+    body.touch-mode #statUpgradePanel.open { transform: translateX(-50%); }
+
+    body.touch-mode .statUpgradeRow {
+      padding: 12px 12px;
+      border-radius: 12px;
+      gap: 10px;
+    }
+
+    body.touch-mode .statUpgradeRow strong { font-size: 15px; }
+    body.touch-mode .statUpgradeRow span { font-size: 11px; line-height: 1.35; }
+
+    body.touch-mode .statUpgradeButton {
+      min-width: 92px;
+      min-height: 46px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    body.touch-mode .statUpgradeHeader {
+      border-radius: 12px;
+      font-size: 13px;
+      padding: 10px 12px;
+    }
+
+    /* ---------- 모바일 스킬 버튼 ---------- */
+    .tskill {
+      position: relative;
+      width: var(--sk);
+      height: var(--sk);
+      padding: 0;
+      border-radius: 14px;
+      border: 1.5px solid color-mix(in srgb, var(--accent, #9fc4ff) 52%, rgba(255, 255, 255, 0.2));
+      background:
+        radial-gradient(circle at 30% 22%, color-mix(in srgb, var(--accent, #9fc4ff) 44%, transparent), transparent 62%),
+        linear-gradient(180deg, rgba(20, 28, 42, 0.9), rgba(4, 7, 12, 0.95));
+      box-shadow:
+        inset 0 0 12px rgba(0, 0, 0, 0.6),
+        0 6px 16px rgba(0, 0, 0, 0.45),
+        0 0 12px color-mix(in srgb, var(--accent, #9fc4ff) 26%, transparent);
+      color: #eaf2ff;
+      overflow: hidden;
+      pointer-events: auto;
+      touch-action: none;
+      transition: transform 0.08s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .tskill.pressed {
+      transform: scale(0.92);
+      border-color: rgba(255, 255, 255, 0.75);
+    }
+
+    .tskill.cooling {
+      border-color: color-mix(in srgb, var(--accent, #9fc4ff) 20%, rgba(255, 255, 255, 0.1));
+      box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.7);
+    }
+
+    .tskill.ready-flash {
+      box-shadow: 0 0 20px color-mix(in srgb, var(--accent, #9fc4ff) 70%, transparent);
+      border-color: rgba(255, 255, 255, 0.9);
+    }
+
+    .tskill .ticon {
+      position: absolute;
+      inset: 11% 11% 18% 11%;
+      display: grid;
+      place-items: center;
+    }
+
+    .tskill .ticon svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 4px color-mix(in srgb, var(--accent, #9fc4ff) 70%, transparent));
+    }
+
+    .tskill.cooling .ticon { opacity: 0.38; }
+
+    .tskill .tnum {
+      position: absolute;
+      left: 4px;
+      top: 2px;
+      font-size: 9px;
+      font-weight: 900;
+      color: rgba(255, 248, 230, 0.95);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+      pointer-events: none;
+    }
+
+    .tskill .tcd {
+      position: absolute;
+      inset: 0;
+      height: auto;
+      background: conic-gradient(from -90deg, rgba(3, 6, 12, 0.8) var(--p, 0%), rgba(3, 6, 12, 0) 0);
+      pointer-events: none;
+    }
+
+    .tskill .tcdtext {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 2px;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #ffe9b8;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+      pointer-events: none;
+    }
+
+    .tskill::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      opacity: 0;
+      background: radial-gradient(circle at 50% 50%, #fff, transparent 65%);
+      pointer-events: none;
+    }
+
+    .tskill.cast { animation: tskillCast 0.6s ease-out; }
+    .tskill.cast::after { animation: skillFlash 0.6s ease-out; }
+
+    @keyframes tskillCast {
+      0% { transform: scale(0.94); }
+      30% { transform: scale(1.09); box-shadow: 0 0 24px 4px color-mix(in srgb, var(--accent, #9fc4ff) 60%, transparent); }
+      100% { transform: none; }
+    }
+
+    /* ---------- 모바일 HUD / 튜토리얼 배치 ---------- */
+    body.touch-mode #topLeft {
+      top: var(--pad-t);
+      left: var(--pad-l);
+      width: min(212px, 52vw);
+      padding: 9px 10px 8px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(10, 15, 24, 0.86), rgba(5, 8, 14, 0.84));
+    }
+
+    body.touch-mode #topLeft .hudHead { margin-bottom: 6px; }
+    body.touch-mode .hudTag { font-size: 8px; letter-spacing: 0.18em; }
+    body.touch-mode .hudLevel { font-size: 9.5px; padding: 2px 6px; }
+
+    body.touch-mode .vitalRow {
+      grid-template-columns: 40px minmax(0, 1fr);
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    body.touch-mode .vitalName { font-size: 9px; }
+    body.touch-mode .vitalValue { display: none; }
+    body.touch-mode #topLeft .bar { height: 8px; }
+
+    body.touch-mode .hudGrid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+      margin-top: 7px;
+    }
+
+    body.touch-mode .hudCell { padding: 4px 6px; border-radius: 7px; }
+    body.touch-mode .hudCell span { font-size: 8px; margin-bottom: 1px; }
+    body.touch-mode .hudCell strong { font-size: 10px; }
+
+    body.touch-mode .statQuick { display: none; }
+
+    body.touch-mode #tutorialPanel {
+      top: auto;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: calc(var(--pad-b) + var(--js) + 92px);
+      width: min(370px, 86vw);
+      font-size: 11px;
+      line-height: 1.4;
+      border-radius: 15px;
+    }
+
+    body.touch-mode #tutorialPanel.hidden {
+      opacity: 0;
+      transform: translateX(-50%) translateY(8px);
+    }
+
+    body.touch-mode .tutHead { padding: 9px 11px 6px; gap: 7px; }
+    body.touch-mode #tutorialTitle { font-size: 12px; }
+    body.touch-mode #tutorialBody { padding: 0 11px 10px; }
+    body.touch-mode .tutGrid { grid-template-columns: 1fr 1fr; gap: 5px 7px; }
+    body.touch-mode .tutRow { padding: 5px 6px; gap: 6px; }
+    body.touch-mode .tutRow strong { font-size: 10px; }
+    body.touch-mode .tutRow small { font-size: 9px; }
+    body.touch-mode .keycap { min-width: 22px; height: 22px; font-size: 8.5px; padding: 0 4px; }
+    body.touch-mode .tutTip { font-size: 9.5px; padding: 6px 7px; }
 
   </style>
 </head>
@@ -1479,37 +2235,52 @@
         </div>
       </div>
     </div>
-    <div id="hint">화면 클릭: 마우스 잠금 | 이동: WASD | 점프: Space | 공격: 클릭 | 퀘스트 추적: Q | 캐릭터: T | 스킬: 1 2 3 4 5</div>
+    <div id="hint">WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · E 대화</div>
     <div id="tutorialPanel">
-      <div id="tutorialTitle">튜토리얼</div>
+      <div class="tutHead">
+        <span class="tutIcon">◈</span>
+        <div id="tutorialTitle">튜토리얼</div>
+        <button id="tutorialClose" type="button" aria-label="튜토리얼 닫기">×</button>
+      </div>
       <div id="tutorialBody">화면을 클릭하면 전투가 시작됩니다.
-WASD로 이동하고 클릭으로 공격하세요.
-Q로 퀘스트 화살표를 켜고, NPC 앞에서 E로 퀘스트를 받으세요.</div>
+WASD로 이동하고 클릭으로 공격하세요.</div>
     </div>
     <div id="topLeft">
-      <div class="labelRow"><span>HP</span><span id="healthText">400 / 400</span></div>
-      <div class="bar"><div id="healthFill" class="fill"></div></div>
-      <div class="labelRow"><span id="energyLabel">스태미나</span><span id="energyText">100 / 100</span></div>
-      <div class="bar"><div id="energyFill" class="fill"></div></div>
-      <div class="labelRow"><span>적 HP</span><span id="enemyText">300 / 300</span></div>
-      <div class="labelRow"><span>레벨</span><span id="levelText">1 | 1세계</span></div>
-      <div class="labelRow"><span>경험치</span><span id="xpText">0 / 100</span></div>
-      <div class="labelRow"><span>스탯 포인트</span><span id="statPointText">0</span></div>
-      <div id="statPanel" class="inventoryMeta" style="margin-top:10px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+      <div class="hudHead">
+        <span class="hudTag">STATUS</span>
+        <span id="levelText" class="hudLevel">Lv.1 | 1세계</span>
+      </div>
+      <div class="vitalRow">
+        <span class="vitalName">HP</span>
+        <div class="bar"><div id="healthFill" class="fill"></div></div>
+        <span id="healthText" class="vitalValue">400 / 400</span>
+      </div>
+      <div class="vitalRow">
+        <span class="vitalName" id="energyLabel">스태미나</span>
+        <div class="bar"><div id="energyFill" class="fill"></div></div>
+        <span id="energyText" class="vitalValue">100 / 100</span>
+      </div>
+      <div class="hudGrid">
+        <div class="hudCell"><span>적 HP</span><strong id="enemyText">300 / 300</strong></div>
+        <div class="hudCell"><span>경험치</span><strong id="xpText">0 / 100</strong></div>
+        <div class="hudCell"><span>스탯 포인트</span><strong id="statPointText">0</strong></div>
+      </div>
+      <div id="statPanel" class="statQuick">
+        <div class="statQuickRow">
           <span id="statHealthText">체력 0</span>
-          <button id="addHealthStatButton" class="settingsButton" type="button">+</button>
+          <button id="addHealthStatButton" class="statPlus" type="button" aria-label="체력 강화">+</button>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+        <div class="statQuickRow">
           <span id="statAttackText">공격력 0</span>
-          <button id="addAttackStatButton" class="settingsButton" type="button">+</button>
+          <button id="addAttackStatButton" class="statPlus" type="button" aria-label="공격력 강화">+</button>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div class="statQuickRow">
           <span id="statEnergyText">에너지 0</span>
-          <button id="addEnergyStatButton" class="settingsButton" type="button">+</button>
+          <button id="addEnergyStatButton" class="statPlus" type="button" aria-label="에너지 강화">+</button>
         </div>
       </div>
     </div>
+    <button id="statFab" type="button">스탯 강화 <span>+0</span></button>
     <div id="chargeStatus">충전 대기</div>
     <div id="domainOverlay"></div>
     <div id="tojiEdgeOverlay"></div>
@@ -1637,8 +2408,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     </div>
     <div id="statUpgradePanel">
       <div class="panelTitle">스탯 강화</div>
-      <div class="panelBody">ESC로 열고 닫을 수 있습니다.
-레벨업으로 얻은 포인트를 투자해 체력, 공격력, 에너지를 강화하세요.</div>
+      <div class="panelBody">레벨업으로 얻은 포인트를 투자해 체력, 공격력, 에너지를 강화합니다.
+모바일에서는 오른쪽 아래 '스탯' 버튼으로도 열 수 있습니다.</div>
       <div class="statUpgradeHeader">
         <strong>남은 포인트</strong>
         <span id="modalStatPointText">0</span>
@@ -1668,17 +2439,22 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       </div>
     </div>
     <div id="bottomBar">
-      <div class="skill"><strong>1</strong><span>주먹 연타</span><span>발차기 3연속 공격</span></div>
-      <div class="skill"><strong>2</strong><span>주력 소모!</span><span>5초간 다른 스킬 무소모</span></div>
-      <div class="skill"><strong>3</strong><span>알겠습니다! 나나미!</span><span>에너지 100% 회복</span></div>
-      <div class="skill"><strong>4</strong><span>푸가</span><span>불화살 발사 + 거대 불기둥</span></div>
-      <div class="skill"><strong>5</strong><span>각성</span><span>공격력 + 이동속도 증가</span></div>
+      <div class="skill"></div>
+      <div class="skill"></div>
+      <div class="skill"></div>
+      <div class="skill"></div>
+      <div class="skill"></div>
     </div>
   </div>
   <div id="ytPlayer" style="position:absolute; width:0; height:0; overflow:hidden;"></div>
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js";
+    import { BFX, BFX_ACCENTS } from "./bfx.js";
+
+    window.__BFA_ERRORS = [];
+    window.addEventListener("error", (event) => window.__BFA_ERRORS.push(String((event && event.message) || event)));
+    window.addEventListener("unhandledrejection", (event) => window.__BFA_ERRORS.push("rejection: " + String(event && event.reason)));
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0xa9bfda, 90, 280);
@@ -1798,6 +2574,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     const saveStatus = document.getElementById("saveStatus");
     const progressSummary = document.getElementById("progressSummary");
     const chargeStatus = document.getElementById("chargeStatus");
+    var statFabEl = document.getElementById("statFab");
+    var statFabPointEl = statFabEl ? statFabEl.querySelector("span") : null;
 
     const groundHeight = 2.35;
 
@@ -2261,12 +3039,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       crosshair.style.opacity = TEMPORARY_2D_MODE ? "0" : "1";
       document.body.classList.remove("menu-open");
       startScreen.classList.add("hidden");
-      setTutorialMessage(
-        "전투 준비",
-        TEMPORARY_2D_MODE
-          ? "현재는 임시 2D 모드입니다.\nWASD로 이동하고 클릭으로 공격하세요.\nQ로 퀘스트 화살표를 켜고, NPC 앞에서 E로 퀘스트를 받으세요."
-          : "이제 화면을 클릭하면 마우스가 고정되고 전투가 시작됩니다.\nWASD로 이동하고 클릭으로 공격하세요.\nQ로 퀘스트 화살표를 켜고, NPC 앞에서 E로 퀘스트를 받으세요."
-      );
+      setTutorialMessage("조작법", "", controlGuideHtml());
       showCenterText(TEMPORARY_2D_MODE ? "임시 2D 모드 시작" : "화면 클릭으로 전투 시작", 1400);
     }
 
@@ -2938,6 +3711,184 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       ];
     }
 
+    /* =========================================================================
+       스킬 아이콘 · 스킬 바 UI (PC 하단 바 + 모바일 공용)
+       - 캐릭터 테마 컬러 그라데이션 + 네온 이중 스트로크 아이콘
+       - 쿨타임은 원형(conic) 오버레이 + 숫자로 표시
+       ========================================================================= */
+    const SKILL_ICON_ACCENT = {
+      itadori: "#ff7a63",
+      megumi: "#8fc4ff",
+      choso: "#ff6076",
+      gojo: "#b18cff",
+      ishigori: "#5fe6ff",
+      toji: "#cfd9e6",
+      sukuna: "#ff9a3c"
+    };
+
+    // 캐릭터별 스킬 1~5 아이콘 (24x24 좌표계, 인라인 SVG)
+    const SKILL_ICON_BODY = {
+      itadori: [
+        '<path d="M9.6 13.2V10a1.5 1.5 0 0 1 3 0v1.9"/><path d="M12.6 11.5V9.2a1.5 1.5 0 0 1 3 0v3"/><path d="M15.6 12v-1a1.5 1.5 0 0 1 3 0v4.6c0 3.4-2.2 5.6-5.2 5.6-2.9 0-4.6-2.1-4.6-4.9 0-1.6.6-2.9 1.6-4.1"/><path d="M4.2 6.6 1.8 5.2M4.8 10.2 2 9.8M4.2 13.8 1.8 14.6"/>',
+        '<circle cx="12.6" cy="12.4" r="6.2"/><path d="M12.6 8.6v3.9l2.7 1.7"/><path d="M12.6 3.4V1.8M19 5.2l1.2-1.2M21 12.4h1.6M4.6 6.2 3 4.6M3.8 10.4H2.2"/>',
+        '<path d="M12 2.6c3.2 4.1 5.2 6.6 5.2 9.4a5.2 5.2 0 0 1-10.4 0c0-2.8 2-5.3 5.2-9.4Z"/><path d="M12 9.8v5M9.5 12.3h5"/><path d="M7.4 20.4h9.2"/>',
+        '<path d="M3.6 20.4 18.6 5.4"/><path d="M18.6 5.4h-5.4M18.6 5.4v5.4"/><path d="M8.2 12.6c-2 1.7-3.1 3-3.1 4.5a3 3 0 0 0 6 0c0-1.5-1-2.8-2.9-4.5Z"/><path d="M4.4 20.6h7.2"/>',
+        '<path d="M12 3.4c1.4 2.1 2.2 3.4 2.2 4.6a2.2 2.2 0 0 1-4.4 0c0-1.2.8-2.5 2.2-4.6Z"/><path d="M8.6 10.2c-1.9 1.4-2.9 3.2-2.9 5.4M15.4 10.2c1.9 1.4 2.9 3.2 2.9 5.4"/><path d="M12 10.8v6.4M6.2 20.6h11.6"/>'
+      ],
+      megumi: [
+        '<path d="M5.6 4.8 8.4 7.6h7.2l2.8-2.8v5.4c0 4.4-2.9 7.9-6.4 9.6-3.5-1.7-6.4-5.2-6.4-9.6Z"/><path d="M9.4 11.2h.01M14.6 11.2h.01"/><path d="M10.2 15.4 12 16.6l1.8-1.2"/><path d="M2.6 8.2 4.6 9.4M21.4 8.2 19.4 9.4"/>',
+        '<path d="M3.4 14.6c2.8-.4 4.6-1.9 5.8-4.4 1 2.2 2.4 3.4 4.2 4"/><path d="M20.6 14.6c-2.8-.4-4.6-1.9-5.8-4.4"/><path d="M13.2 4.4 10 10.6h3.6l-2.4 5.6"/><path d="M6.6 18.6c1.8-1 3.6-1 5.4 0M12.6 20.8c1.8-1 3.6-1 5.4 0"/>',
+        '<ellipse cx="12" cy="18.6" rx="6.8" ry="2.2"/><path d="M7.4 9.2 11 12.8 7.4 16.4"/><path d="M12.4 12.8H19.6"/><path d="M16.8 9.6 20 12.8l-3.2 3.2"/><path d="M5.2 5.6 8 8.4M3.4 9.4 6.2 9.2"/>',
+        '<circle cx="12" cy="7.6" r="1.9"/><path d="M12 9.8v3.4"/><circle cx="6.2" cy="13.4" r="1.5"/><path d="M6.2 15.2v2.6"/><circle cx="17.8" cy="13.4" r="1.5"/><path d="M17.8 15.2v2.6"/><path d="M3.4 21c2.1-1.7 4.2-1.7 6.3 0M14.3 21c2.1-1.7 4.2-1.7 6.3 0"/>',
+        '<path d="M3.4 6h17.2M5.8 6v14.2M18.2 6v14.2"/><path d="M8.4 10.4h7.2"/><path d="M3.4 13.2c1.8 1.3 3.6 1.3 5.4 0M15.2 13.2c1.8 1.3 3.6 1.3 5.4 0"/><path d="M7.6 17.4c1.5 1.1 3 1.1 4.5 0M12.4 17.4c1.5 1.1 3 1.1 4.5 0"/>'
+      ],
+      choso: [
+        '<circle cx="12" cy="12" r="3"/><path d="M4.8 5.4c1.5 1.9 2.1 3.6 2.3 5.3M19.2 5.4c-1.5 1.9-2.1 3.6-2.3 5.3M4.8 18.6c1.5-1.9 2.1-3.6 2.3-5.3M19.2 18.6c-1.5-1.9-2.1-3.6-2.3-5.3"/><path d="M12 3.2v2.6M12 18.2v2.6M2.6 12h1.8M19.6 12h1.8"/>',
+        '<circle cx="12" cy="12" r="2.2"/><path d="M12 2.8v3.4M12 17.8v3.4M2.8 12h3.4M17.8 12h3.4M6.2 6.2l2.4 2.4M15.4 15.4l2.4 2.4M17.8 6.2l-2.4 2.4M8.6 15.4l-2.4 2.4"/>',
+        '<circle cx="15.6" cy="8.6" r="3.2"/><path d="M12.2 9.9 4 17.9M12.8 13.3 6.8 19.2M8.4 8.4 3.4 13.2"/><path d="M17.4 13.2c1.1.9 1.7 1.7 1.7 2.5a1.7 1.7 0 0 1-3.4 0c0-.8.6-1.6 1.7-2.5Z"/>',
+        '<circle cx="14.8" cy="5.6" r="1.8"/><path d="M13.4 8 10.6 12.2l2.8 1.6-1.2 4.9"/><path d="M10.6 12.2 7.2 13.6M13.6 13.8 16.8 12.4"/><path d="M3.8 9.4h3.2M2.8 12.8h3.6M4.4 16.2h2.4"/>',
+        '<circle cx="14.2" cy="5.6" r="1.8"/><path d="M12.8 8 10 12.2l2.8 1.6-1.2 4.9"/><path d="M10 12.2 6.6 13.6M13 13.8 16.2 12.4"/><path d="M3.2 9.6h2.6M2.6 12.8h2.8"/><path d="M18.6 13.6v5M16.1 16.1h5"/>'
+      ],
+      gojo: [
+        '<circle cx="14.2" cy="12" r="4.2"/><circle cx="14.2" cy="12" r="1.4"/><path d="M8.2 8.2c-1.6 2.4-1.6 5.2 0 7.6M4.8 6.2c-2.4 3.6-2.4 8 0 11.6"/><path d="M18.4 12h3.2"/>',
+        '<path d="M12 2.8 13.9 8l5-1.5-2.5 4.6 4.6 2.4-4.8 1.6 1.3 4.8-4.6-2.2-2.8 4-2-4.6-4.8 1.3 2.2-4.8-3.9-3.1 4.8-1.1-1-4.8Z"/><circle cx="12" cy="12" r="1.6"/>',
+        '<circle cx="8.6" cy="12" r="3.4"/><circle cx="15.4" cy="12" r="3.4"/><path d="M12 4.4v2.2M12 17.4v2.2M4.6 6.6 6.2 8.2M19.4 6.6 17.8 8.2M6.4 17.4 4.6 19M17.6 17.4l1.8 1.6"/>',
+        '<circle cx="12" cy="12" r="8.2" stroke-dasharray="2 3"/><path d="M8.4 10.2c-1.7 0-3 .9-3 2s1.3 2 3 2c2.3 0 3.6-4 5.9-4 1.7 0 3 .9 3 2s-1.3 2-3 2c-2.3 0-3.6-4-5.9-4Z"/><path d="M12 2.2v1.6M12 20.2v1.6"/>',
+        '<circle cx="12" cy="12" r="1.8"/><path d="M12 5.4c3.6 0 6.6 3 6.6 6.6M12 2.2c5.4 0 9.8 4.4 9.8 9.8"/><path d="M12 18.6c-3.6 0-6.6-3-6.6-6.6M12 21.8C6.6 21.8 2.2 17.4 2.2 12"/>'
+      ],
+      ishigori: [
+        '<path d="M2.6 12h6M2.6 8.4 6 12l-3.4 3.6"/><circle cx="13.6" cy="12" r="3.2"/><path d="M18.2 12h3M17.4 8.4l3 2M17.4 15.6l3-2"/><path d="M13.6 5.2v1.6M13.6 17.2v1.6"/>',
+        '<path d="M2.6 8h9.8M2.6 16h9.8"/><path d="M12.4 5 18.6 8l-6.2 3M12.4 13 18.6 16l-6.2 3"/><path d="M20.4 6.4v11.2"/>',
+        '<path d="M3.6 20.4h16.8"/><path d="M7 20.4v-4.6M11.4 20.4v-7.4M15.8 20.4V11"/><path d="M19.6 20.4V5.6M16.8 8.2 19.6 5.4l2.4 2.6"/>',
+        '<circle cx="12" cy="12" r="3"/><path d="M12 3.2v2.4M12 18.4v2.4M3.2 12h2.4M18.4 12h2.4M5.9 5.9l1.7 1.7M16.4 16.4l1.7 1.7M18.1 5.9l-1.7 1.7M7.6 16.4l-1.7 1.7"/><path d="M10.6 12.2 11.8 13.4l2-2.2"/>',
+        '<path d="M3.6 20.4h16.8"/><path d="M6.8 20.4v-5.4M11 20.4v-8.6M15.2 20.4V8M19.4 20.4V4.4"/><path d="M12.4 2.2 9 8h3.6l-2.4 5.4 5-6.2h-3.2Z"/>'
+      ],
+      toji: [
+        '<path d="M2.8 7.6h7.4M2.8 12h5.2M2.8 16.4h7.4"/><path d="M13.6 20.4 20.4 5"/><path d="M17.4 4 20.8 5 19.6 8.4"/>',
+        '<path d="M3.6 6.2 14.8 17.4"/><path d="M7.2 3.8 18.2 14.8"/><path d="M3 10.2 14.2 21.4"/><path d="M18.4 18.4 20.6 20.4M20.2 16.8l1.4 1.4"/>',
+        '<path d="M3.2 20.8 19.6 4.4"/><path d="M21 3 15.6 4 20 8.4Z"/><path d="M6 18l2 2"/><path d="M8.8 6.4 10.8 8.4M5.2 10 7.2 12"/>',
+        '<ellipse cx="8" cy="9.2" rx="2" ry="3.2" transform="rotate(-18 8 9.2)"/><ellipse cx="15.6" cy="15.8" rx="2" ry="3.2" transform="rotate(-18 15.6 15.8)"/><path d="M3.2 15.4 6 15M17.8 6.2 20.6 5.8"/><path d="M2.6 8.4 4.6 6.4"/>',
+        '<path d="M5.4 16.4h4.2c1.6 0 2.5-1 3.1-2.4"/><path d="M6.6 10.2c1.4-2.1 3.7-2.7 5.7-1.6 2.4 1.3 3.4 3.5 3 6.3-.4 3-2.4 5.4-6 6.1"/><path d="M14.6 6.4c1.8-1 3.5-.8 4.8.6"/><path d="M3.4 6.6 5 5"/>'
+      ],
+      sukuna: [
+        '<path d="M4.4 4.4 19.6 19.6"/><path d="M19.6 4.4 4.4 19.6"/><path d="M12 2.6v2.2M12 19.2v2.2M6.6 2.8 5.4 4.6M17.4 21.2l1.2-1.8"/>',
+        '<path d="M3 16.4C5.8 8 12.4 3.6 21 3.4"/><path d="M4.4 19.8c2-1.4 3.8-2.2 5.6-2.6M14.2 17c2.2-.2 4 0 6 .6"/><path d="M3.2 6.2 4.8 4.6M6.2 2.4 6.4 4.4"/>',
+        '<path d="M2.8 7.2h14M5.2 12h14.4M2.8 16.8h14"/><path d="M18.6 4.2 21 6.4M18.6 19.8 21 17.6"/>',
+        '<path d="M3.2 20.8 20.8 3.2"/><path d="M20.8 3.2 15.4 3.8M20.8 3.2 20.2 8.6"/><path d="M9.4 14.6c-2.7.6-4.1 2-4.1 3.9a3.3 3.3 0 0 0 6.6 0c0-1.7-1-2.9-2.5-3.9Z"/>',
+        '<path d="M3.4 6.2h17.2M5.6 6.2v14.4M18.4 6.2v14.4"/><path d="M8.6 10.4h6.8"/><path d="M6.4 14.4 9.2 17.2M17.6 14.4 14.8 17.2"/><path d="M10.4 19.4 12 21l1.6-1.6"/>'
+      ]
+    };
+
+    let skillIconSerial = 0;
+    const skillCdMax = { skill1: 0, skill2: 0, skill3: 0, skill4: 0, skill5: 0 };
+
+    function skillIconMarkup(characterId, index, accent) {
+      const bodies = SKILL_ICON_BODY[characterId] || SKILL_ICON_BODY.itadori;
+      const body = bodies[index] || "";
+      const id = "skgrad" + (++skillIconSerial);
+      return '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0%" stop-color="#ffffff"/><stop offset="58%" stop-color="' + accent + '"/><stop offset="100%" stop-color="' + accent + '"/>' +
+        '</linearGradient></defs>' +
+        '<g stroke="url(#' + id + ')" stroke-width="3.6" opacity="0.3">' + body + '</g>' +
+        '<g stroke="url(#' + id + ')" stroke-width="1.55">' + body + '</g>' +
+        '</svg>';
+    }
+
+    function ensureSkillBarPanel(panel) {
+      if (panel.dataset.skBuilt === "1") return;
+      panel.dataset.skBuilt = "1";
+      panel.innerHTML =
+        '<span class="skIcon"></span>' +
+        '<span class="skText"><strong class="skName"></strong><span class="skDesc"></span></span>' +
+        '<span class="skKey"></span>' +
+        '<span class="skCd"></span>' +
+        '<span class="skNum"></span>' +
+        '<span class="skFlash"></span>';
+      panel.__sk = {
+        icon: panel.querySelector(".skIcon"),
+        name: panel.querySelector(".skName"),
+        desc: panel.querySelector(".skDesc"),
+        key: panel.querySelector(".skKey"),
+        cd: panel.querySelector(".skCd"),
+        num: panel.querySelector(".skNum"),
+        last: { cid: "", name: "", desc: "", cd: "", cooling: null }
+      };
+    }
+
+    function renderSkillBar(forceIcons = false) {
+      const bar = document.getElementById("bottomBar");
+      if (!bar || !state) return;
+      const characterId = state.currentCharacter;
+      const accent = SKILL_ICON_ACCENT[characterId] || SKILL_ICON_ACCENT.itadori;
+      if (bar.dataset.accent !== accent) {
+        bar.style.setProperty("--accent", accent);
+        bar.dataset.accent = accent;
+      }
+      const metas = getSkillMetaForCharacter(characterId);
+      const panels = bar.querySelectorAll(".skill");
+      for (let i = 0; i < panels.length; i++) {
+        const panel = panels[i];
+        const meta = metas[i];
+        if (!meta) continue;
+        ensureSkillBarPanel(panel);
+        const ui = panel.__sk;
+        if (!ui) continue;
+        if (forceIcons || ui.last.cid !== characterId) {
+          ui.icon.innerHTML = skillIconMarkup(characterId, i, accent);
+          ui.key.textContent = meta.number;
+          ui.last.cid = characterId;
+        }
+        if (ui.last.name !== meta.name) {
+          ui.name.textContent = meta.name;
+          ui.last.name = meta.name;
+        }
+        if (ui.last.desc !== meta.desc) {
+          ui.desc.textContent = meta.desc;
+          ui.last.desc = meta.desc;
+        }
+        const remaining = Math.max(0, state.skillCooldowns[meta.key] || 0);
+        if (remaining > 0) {
+          skillCdMax[meta.key] = Math.max(skillCdMax[meta.key] || 0, remaining);
+        }
+        const max = skillCdMax[meta.key] || 1;
+        const ratio = remaining > 0 ? Math.min(1, remaining / max) : 0;
+        const cooling = remaining > 0;
+        if (ui.last.cooling !== cooling) {
+          panel.classList.toggle("cooling", cooling);
+          ui.last.cooling = cooling;
+        }
+        ui.cd.style.setProperty("--p", (ratio * 100).toFixed(1) + "%");
+        const cdText = cooling ? (remaining >= 10 ? String(Math.ceil(remaining)) : remaining.toFixed(1)) : "";
+        if (ui.last.cd !== cdText) {
+          ui.num.textContent = cdText;
+          ui.last.cd = cdText;
+        }
+      }
+    }
+
+    function pulseSkillPanel(index) {
+      const bar = document.getElementById("bottomBar");
+      if (bar) {
+        const panel = bar.querySelectorAll(".skill")[index];
+        if (panel) {
+          panel.classList.remove("cast");
+          void panel.offsetWidth;
+          panel.classList.add("cast");
+          window.clearTimeout(panel.__castTimer);
+          panel.__castTimer = window.setTimeout(() => panel.classList.remove("cast"), 620);
+        }
+      }
+      const touchButton = document.querySelector('#touchSkills .tskill[data-skill-index="' + index + '"]');
+      if (touchButton) {
+        touchButton.classList.remove("cast");
+        void touchButton.offsetWidth;
+        touchButton.classList.add("cast");
+        window.clearTimeout(touchButton.__castTimer);
+        touchButton.__castTimer = window.setTimeout(() => touchButton.classList.remove("cast"), 620);
+      }
+    }
+
     function applyCharacterLoadout(characterId) {
       state.tojiStepTimer = 0;
       state.tojiPowerTimer = 0;
@@ -3119,6 +4070,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       updateCharacterPanel();
       saveProgress("캐릭터 변경 저장");
       showCenterText(`${character.name} 선택`, 900);
+    }
+
+    if (TOUCH_MODE) {
+      startMenuPages.tutorial.body =
+        "1. '게임 시작'을 누르면 바로 전투 준비 상태가 됩니다.\n2. 왼쪽 조이스틱으로 이동하고, 화면을 드래그해 시점을 돌립니다.\n3. 오른쪽 버튼으로 공격·점프, 1~5 버튼으로 스킬을 사용합니다.\n4. NPC 앞에서 '대화' 버튼으로 퀘스트를 받고, '스탯' 버튼으로 포인트를 투자하세요.";
+      startMenuPages.start.body =
+        "시작을 누르면 바로 전투 준비 상태가 됩니다.\n왼쪽 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 공격/점프/스킬 1~5 버튼으로 전투합니다.\nNPC에게 다가가 '대화' 버튼으로 첫 퀘스트를 받아 보세요.";
     }
 
     setStartMenuPage("start");
@@ -5396,6 +6354,11 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       statHealthText.textContent = `체력 ${questState.playerStats.health}`;
       statAttackText.textContent = `공격력 ${questState.playerStats.attack}`;
       statEnergyText.textContent = `에너지 ${questState.playerStats.energy}`;
+      if (statFabEl) {
+        statFabEl.classList.toggle("has-points", questState.statPoints > 0);
+        if (statFabPointEl) statFabPointEl.textContent = `+${questState.statPoints}`;
+        statFabEl.setAttribute("aria-label", `스탯 강화, 남은 포인트 ${questState.statPoints}`);
+      }
       modalStatPointText.textContent = String(questState.statPoints);
       modalStatHealthText.textContent = `체력 ${questState.playerStats.health}`;
       modalStatAttackText.textContent = `공격력 ${questState.playerStats.attack}`;
@@ -6168,6 +7131,10 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       scene.add(pillar);
       firePillars.push({ mesh: pillar, life: 3 });
       playTyphoonSound();
+      if (BFX.ready) {
+        BFX.impact(position.clone().setY(1.2), { color: 0xff7a18, power: 1.5 });
+        BFX.burst({ position: position.clone().setY(0.4), color: 0xff9a40, count: 40, speed: 9, size: 0.34, life: 1.1, lift: 9, gravity: 3, floor: 0.05, drag: 1.1 });
+      }
     }
 
     function updateFireProjectiles(delta) {
@@ -8325,15 +9292,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     ];
 
     function updateSkillCooldownUi() {
-      for (let i = 0; i < skillMeta.length; i++) {
-        const panel = skillPanels[i];
-        if (!panel) continue;
-        const meta = skillMeta[i];
-        const cooldown = state.skillCooldowns[meta.key] || 0;
-        const status = cooldown > 0 ? `쿨타임 ${cooldown.toFixed(1)}초` : "사용 가능";
-        panel.innerHTML = `<strong>${meta.number}</strong><span>${meta.name}</span><span>${meta.desc}</span><span>${status}</span>`;
-        panel.style.opacity = cooldown > 0 ? "0.62" : "1";
-      }
+      renderSkillBar();
     }
 
     updateSkillCooldownUi();
@@ -8341,12 +9300,47 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     questPrompt.textContent = "E : 대화";
     shopButton.textContent = "상점";
 
-    function setTutorialMessage(title, body) {
+    function setTutorialMessage(title, body, htmlBody) {
       tutorialTitle.textContent = title;
-      tutorialBody.textContent = body;
+      if (htmlBody) {
+        tutorialBody.innerHTML = htmlBody;
+      } else {
+        tutorialBody.textContent = body;
+      }
       if (state.tutorialHintsEnabled) {
         tutorialPanel.classList.remove("hidden");
       }
+    }
+
+    /* 기기(모드)에 맞는 조작 안내 카드 */
+    function controlGuideHtml() {
+      const rows = TOUCH_MODE
+        ? [
+            ["스틱", "이동", "왼쪽 조이스틱을 밀어 이동"],
+            ["드래그", "시점 회전", "화면을 끌어 좌우·상하로 둘러보기"],
+            ["공격", "기본 공격", "오른쪽 공격 버튼 (이시고리는 길게 눌러 충전)"],
+            ["1~5", "스킬", "오른쪽 스킬 버튼 · 쿨타임은 원형 게이지"],
+            ["달리기", "스프린트", "왼쪽 위 달리기 버튼 토글"],
+            ["대화", "상호작용", "NPC 앞에서 '대화' 버튼을 누르기"]
+          ]
+        : [
+            ["W A S D", "이동", "앞·뒤·좌·우 이동, Shift 달리기"],
+            ["마우스", "시점", "화면 클릭으로 마우스 고정 후 둘러보기"],
+            ["클릭", "기본 공격", "3연타마다 강한 마무리 공격"],
+            ["1 ~ 5", "스킬", "쿨타임은 하단 스킬 바에 표시"],
+            ["Space", "점프", "점프 후에도 이동 가능"],
+            ["E / T / Q", "대화·캐릭터·퀘스트", "NPC 대화, 캐릭터 교체, 퀘스트 화살표"]
+          ];
+      const items = rows
+        .map(
+          (row) =>
+            '<div class="tutRow"><span class="keycap">' + row[0] + "</span><div><strong>" + row[1] + "</strong><small>" + row[2] + "</small></div></div>"
+        )
+        .join("");
+      const tip = TOUCH_MODE
+        ? "TIP · 스킬은 쿨타임이 돌아야 다시 나갑니다. 상대 앞에서 1~5를 섞어 쓰면 블랙 플래시 콤보가 더 쉽게 터집니다."
+        : "TIP · 스킬은 쿨타임이 돌아야 다시 나갑니다. 상대 앞에서 1~5를 섞어 쓰면 블랙 플래시 콤보가 더 쉽게 터집니다.";
+      return '<div class="tutGrid">' + items + '</div><div class="tutTip">' + tip + "</div>";
     }
 
     function respawnPlayer() {
@@ -8858,10 +9852,15 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         screenShake(0.34, 0.3);
         triggerRumble([110, 45, 120, 45, 140]);
         activateBlackFlashBuff();
+        BFX.blackFlash(targetCenter);
       } else if (state.buffTimer > 0 || source === "punch") {
         spawnCritLightning(source === "kick" ? "left" : state.activeHand);
       }
       playHitConfirmSound(feedback);
+      BFX.impact(targetCenter, {
+        color: didCrit ? 0xff3b3b : state.currentCharacter === "sukuna" ? 0xff6a5a : 0xffffff,
+        power: feedback === "heavy" ? 1.35 : feedback === "kick" ? 0.95 : 0.7
+      });
       playEnemyPainSound();
       screenShake(feedback === "heavy" ? 0.22 : feedback === "kick" ? 0.15 : 0.1, feedback === "heavy" ? 0.2 : 0.12);
       triggerRumble(feedback === "heavy" ? [55, 25, 70] : feedback === "kick" ? [35, 20, 35] : 28);
@@ -8990,16 +9989,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
 
     updateSkillCooldownUi = function() {
-      const activeSkillMeta = getSkillMetaForCharacter(state.currentCharacter);
-      for (let i = 0; i < activeSkillMeta.length; i++) {
-        const panel = skillPanels[i];
-        if (!panel) continue;
-        const meta = activeSkillMeta[i];
-        const cooldown = state.skillCooldowns[meta.key] || 0;
-        const status = cooldown > 0 ? `쿨타임 ${cooldown.toFixed(1)}초` : "사용 가능";
-        panel.innerHTML = `<strong>${meta.number}</strong><span>${meta.name}</span><span>${meta.desc}</span><span>${status}</span>`;
-        panel.style.opacity = cooldown > 0 ? "0.62" : "1";
-      }
+      renderSkillBar();
     };
 
     applyCharacterLoadout(state.currentCharacter);
@@ -9591,7 +10581,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
     function animate() {
       requestAnimationFrame(animate);
-      const delta = Math.min(clock.getDelta(), 0.033);
+      const delta = Math.min(clock.getDelta(), 0.033) * BFX.timeScale();
 
       updateMovement(delta);
       updatePlayerAvatar(delta);
@@ -9618,7 +10608,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       updateSukunaProjectiles(delta);
       updateFingerBoss(delta);
 
-      renderer.render(scene, TEMPORARY_2D_MODE ? renderCamera : camera);
+      BFX.update(delta);
+      BFX.render(TEMPORARY_2D_MODE ? renderCamera : camera);
     }
 
 
@@ -9630,69 +10621,6 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
        - 데스크톱 키보드·마우스 조작은 그대로 유지된다.
        ========================================================================= */
     const TOUCH_LOOK_SCALE = 1.9;
-
-    const TOUCH_ICON_ACCENT = {
-      itadori: "#ff7a63",
-      megumi: "#8fc4ff",
-      choso: "#ff6076",
-      gojo: "#b18cff",
-      ishigori: "#5fe6ff",
-      toji: "#cfd9e6",
-      sukuna: "#ff9a3c"
-    };
-
-    // 캐릭터별 스킬 1~5 아이콘 (24x24 좌표계, 인라인 SVG)
-    const TOUCH_ICON_BODY = {
-      itadori: [
-        '<path d="M8.4 13.2V9.6a1.4 1.4 0 0 1 2.8 0v2.2"/><path d="M11.2 11.8V8.6a1.4 1.4 0 0 1 2.8 0v3"/><path d="M14 11.8V9.4a1.4 1.4 0 0 1 2.8 0v4.8c0 3.2-2 5.4-4.9 5.4-2.7 0-4.3-2-4.3-4.6"/><path d="M4.4 7.2 2.2 5.8M4.8 10.6 2.4 10.2M4.2 14 2.2 14.6"/>',
-        '<circle cx="12.4" cy="12.4" r="6.4"/><path d="M12.4 9v3.6l2.4 1.6"/><path d="M12.4 4V2.2M18.6 5.6l1.3-1.3M20.6 12.4h1.8"/>',
-        '<path d="M12 3.6c3.4 4 5.4 6.5 5.4 9.2A5.4 5.4 0 0 1 6.6 12.8C6.6 10.1 8.6 7.6 12 3.6Z"/><path d="M12 10.2v4.6M9.7 12.5h4.6"/>',
-        '<path d="M4 20 19.2 4.8"/><path d="M19.2 4.8h-5.2M19.2 4.8v5.2"/><path d="M7.6 13.2c-1.8 1.6-2.8 2.8-2.8 4.2a2.8 2.8 0 0 0 5.6 0c0-1.4-1-2.6-2.8-4.2Z"/>',
-        '<path d="M12 20.4V8.2"/><path d="M7.4 12.6 12 7l4.6 5.6"/><path d="M5.2 18c-1-4.8 1.2-9 3-11M18.8 18c1-4.8-1.2-9-3-11"/><path d="M6 21h12"/>'
-      ],
-      megumi: [
-        '<path d="M6 5.4 8.7 8h6.6L18 5.4v5.3c0 4.4-2.7 7.7-6 9.4-3.3-1.7-6-5-6-9.4Z"/><path d="M9.6 11.4h.02M14.4 11.4h.02"/><path d="M10.3 15.2 12 16.4l1.7-1.2"/>',
-        '<path d="M3.4 15.6c2.9-.4 4.7-2 5.9-4.6 1 2.3 2.4 3.5 4.3 4.1"/><path d="M20.6 15.6c-2.9-.4-4.7-2-5.9-4.6"/><path d="M13.4 5.6 10.4 11.6h3.6l-2.6 6"/>',
-        '<ellipse cx="12" cy="17.6" rx="6.6" ry="2.4"/><path d="M7.8 8.8 11.2 12.2 7.8 15.6"/><path d="M12.6 12.2H19"/><path d="M16.4 9.2 19.2 12l-2.8 2.8"/>',
-        '<circle cx="12" cy="8.4" r="2"/><path d="M12 10.6v3.4"/><circle cx="6.4" cy="12.8" r="1.4"/><path d="M6.4 14.4V17"/><circle cx="17.6" cy="12.8" r="1.4"/><path d="M17.6 14.4V17"/><path d="M3.6 20.6c2-1.6 4-1.6 6 0M14.4 20.6c2-1.6 4-1.6 6 0"/>',
-        '<path d="M3.6 6.2h16.8M6 6.2v14.2M18 6.2v14.2"/><path d="M8.4 10.6h7.2"/><path d="M3.6 13.4c1.7 1.2 3.4 1.2 5.1 0M15.3 13.4c1.7 1.2 3.4 1.2 5.1 0"/>'
-      ],
-      choso: [
-        '<circle cx="12" cy="12" r="3.1"/><path d="M4.8 5.4c1.5 1.9 2.1 3.6 2.3 5.3M19.2 5.4c-1.5 1.9-2.1 3.6-2.3 5.3M4.8 18.6c1.5-1.9 2.1-3.6 2.3-5.3M19.2 18.6c-1.5-1.9-2.1-3.6-2.3-5.3"/>',
-        '<circle cx="12" cy="12" r="2.3"/><path d="M12 2.8v4.1M12 17.1v4.1M2.8 12h4.1M17.1 12h4.1M6.2 6.2l2.9 2.9M14.9 14.9l2.9 2.9M17.8 6.2l-2.9 2.9M9.1 14.9l-2.9 2.9"/>',
-        '<circle cx="15.4" cy="8.6" r="3.2"/><path d="M12 9.8 4.2 17.6M12.6 13.2 7 18.8M8.4 8.6 3.4 13.6"/>',
-        '<circle cx="14.8" cy="5.4" r="1.7"/><path d="M13.6 7.8 10.6 12l3 1.7-1.3 4.9"/><path d="M10.6 12 7.4 13.4"/><path d="M13.8 13.8 17 12.2"/><path d="M4 9.2h3M3 12.8h3.4"/>',
-        '<circle cx="14.8" cy="5.4" r="1.7"/><path d="M13.6 7.8 10.6 12l3 1.7-1.3 4.9"/><path d="M7.4 13.4 10.6 12"/><path d="M18.4 14.2v4.4M16.2 16.4h4.4"/><path d="M3.4 9.2h3"/>'
-      ],
-      gojo: [
-        '<circle cx="14.4" cy="12" r="4"/><circle cx="14.4" cy="12" r="1.3"/><path d="M8.4 8.4c-1.5 2.2-1.5 5 0 7.2M5 6.6c-2.3 3.4-2.3 7.4 0 10.8"/>',
-        '<path d="M12 3 14 8l4.7-1.5-2.3 4.3 4.3 2.2-4.5 1.5 1.2 4.5-4.3-2-2.6 3.7-1.9-4.3-4.5 1.2 2.1-4.5-3.7-2.9 4.5-1-1-4.5Z"/>',
-        '<circle cx="9" cy="12" r="3.3"/><circle cx="15" cy="12" r="3.3"/><path d="M12 5.2v-2M12 20.8v-2"/>',
-        '<circle cx="12" cy="12" r="8.4" stroke-dasharray="2 3"/><path d="M8.6 10.2c-1.6 0-2.8.8-2.8 1.8s1.2 1.8 2.8 1.8c2.2 0 3.4-3.6 5.6-3.6 1.6 0 2.8.8 2.8 1.8s-1.2 1.8-2.8 1.8c-2.2 0-3.4-3.6-5.6-3.6Z"/>',
-        '<circle cx="12" cy="12" r="1.9"/><path d="M12 5.6c3.5 0 6.4 2.9 6.4 6.4M12 2.6c5.2 0 9.4 4.2 9.4 9.4"/><path d="M12 18.4c-3.5 0-6.4-2.9-6.4-6.4M12 21.4c-5.2 0-9.4-4.2-9.4-9.4"/>'
-      ],
-      ishigori: [
-        '<path d="M2.6 12h6.2M2.6 8.4 6 12l-3.4 3.6"/><circle cx="13.4" cy="12" r="3.2"/><path d="M18 12h3.2M17.4 8.6 20.4 10.6M17.4 15.4 20.4 13.4"/>',
-        '<path d="M2.6 8.2h9.4M2.6 15.8h9.4"/><path d="M12 5.2 18 8.2 12 11.2M12 12.8 18 15.8 12 18.8"/>',
-        '<path d="M3.6 20.4h16.8"/><path d="M7 20.4v-4.6M11.4 20.4v-7.4M15.8 20.4v-10.2"/><path d="M19.4 20.4V6.4M16.8 9l2.6-2.6L22 9"/>',
-        '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.4v2.4M12 18.2v2.4M3.4 12h2.4M18.2 12h2.4M6 6l1.7 1.7M16.3 16.3 18 18M18 6l-1.7 1.7M7.7 16.3 6 18"/>',
-        '<path d="M3.6 20.4h16.8"/><path d="M7 20.4v-6M11.4 20.4v-9.2M15.8 20.4v-12.4M20 20.4V4.6"/><path d="M12.6 2.4 9.6 7.6h3.4l-2.6 5.2"/>'
-      ],
-      toji: [
-        '<path d="M3 8h7.4M3 12h5.4M3 16h7.4"/><path d="M14 20 20.4 5.4"/><path d="M17.6 4.2 20.6 5.4 19.4 8.4"/>',
-        '<path d="M4 6.4 15.2 17.6"/><path d="M7.6 4 18.6 15"/><path d="M3.4 10.4 14.6 21.6"/>',
-        '<path d="M3.4 20.6 19.4 4.6"/><path d="M20.8 3.2 15.6 4.2 19.8 8.4Z"/><path d="M6 18 8 20"/>',
-        '<ellipse cx="8" cy="9.2" rx="2" ry="3.2" transform="rotate(-18 8 9.2)"/><ellipse cx="15.6" cy="15.8" rx="2" ry="3.2" transform="rotate(-18 15.6 15.8)"/><path d="M3.2 15.4 6 15M17.8 6.2 20.6 5.8"/>',
-        '<path d="M5.4 16.4h4.2c1.6 0 2.5-1 3.1-2.4"/><path d="M6.6 10.2c1.4-2.1 3.7-2.7 5.7-1.6 2.4 1.3 3.4 3.5 3 6.3-.4 3-2.4 5.4-6 6.1"/><path d="M14.6 6.4c1.8-1 3.5-.8 4.8.6"/>'
-      ],
-      sukuna: [
-        '<path d="M4.4 4.4 19.6 19.6"/><path d="M19.6 4.4 4.4 19.6"/><path d="M12 2.6v2.2M12 19.2v2.2"/>',
-        '<path d="M3 16.4C5.8 8 12.4 3.6 21 3.4"/><path d="M4.4 19.8c2-1.4 3.8-2.2 5.6-2.6M14.2 17c2.2-.2 4 0 6 .6"/>',
-        '<path d="M2.8 7.2h14M5.2 12h14.4M2.8 16.8h14"/>',
-        '<path d="M3.2 20.8 20.8 3.2"/><path d="M20.8 3.2 15.4 3.8M20.8 3.2 20.2 8.6"/><path d="M9.4 14.6c-2.7.6-4.1 2-4.1 3.9a3.3 3.3 0 0 0 6.6 0c0-1.7-1-2.9-2.5-3.9Z"/>',
-        '<path d="M3.4 6.2h17.2M5.6 6.2v14.4M18.4 6.2v14.4"/><path d="M8.6 10.4h6.8"/><path d="M6.4 14.4 9.2 17.2M17.6 14.4 14.8 17.2"/>'
-      ]
-    };
 
     const TOUCH_ATTACK_ICON =
       '<path d="M9 14.4V9.8a1.6 1.6 0 0 1 3.2 0v2.6"/><path d="M12.2 12.4V9.2a1.6 1.6 0 0 1 3.2 0v3.2"/><path d="M15.4 12.4v-1a1.6 1.6 0 0 1 3.2 0v5.2c0 3.4-2.2 5.8-5.4 5.8-2.8 0-4.6-1.9-4.6-4.6 0-1.6.6-2.8 1.6-4"/><path d="M5 6.6 2.8 5M5.6 10.2 3 9.8M4.8 13.6 2.8 14.4"/>';
@@ -9767,13 +10695,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
       function refreshSkillIcons() {
         const characterId = state.currentCharacter;
-        const bodies = TOUCH_ICON_BODY[characterId] || TOUCH_ICON_BODY.itadori;
-        const accent = TOUCH_ICON_ACCENT[characterId] || TOUCH_ICON_ACCENT.itadori;
+        const accent = SKILL_ICON_ACCENT[characterId] || SKILL_ICON_ACCENT.itadori;
         const metas = getSkillMetaForCharacter(characterId);
         for (let i = 0; i < skillButtons.length; i++) {
           const button = skillButtons[i];
           const iconHost = button.querySelector(".ticon");
-          if (iconHost) iconHost.innerHTML = touchSvgMarkup(bodies[i] || "", accent);
+          if (iconHost) iconHost.innerHTML = skillIconMarkup(characterId, i, accent);
+          button.style.setProperty("--accent", accent);
           const meta = metas[i];
           if (meta) {
             button.title = meta.name + " · " + meta.desc;
@@ -9799,13 +10727,15 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
             cooldownMax[meta.key] = Math.max(cooldownMax[meta.key] || 0, remaining);
             const maxValue = cooldownMax[meta.key] || remaining;
             const ratio = Math.max(0, Math.min(1, remaining / maxValue));
-            if (cdLayerEl) cdLayerEl.style.height = (ratio * 100).toFixed(1) + "%";
+            if (cdLayerEl) {
+              cdLayerEl.style.setProperty("--p", (ratio * 100).toFixed(1) + "%");
+            }
             if (cdTextEl) cdTextEl.textContent = remaining >= 10 ? String(Math.ceil(remaining)) : remaining.toFixed(1);
             button.classList.add("cooling");
             button.classList.remove("ready-flash");
           } else {
             cooldownMax[meta.key] = 0;
-            if (cdLayerEl) cdLayerEl.style.height = "0%";
+            if (cdLayerEl) cdLayerEl.style.setProperty("--p", "0%");
             if (cdTextEl) cdTextEl.textContent = "";
             if (button.classList.contains("cooling")) {
               button.classList.remove("cooling");
@@ -10036,10 +10966,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           state.combatActive = true;
           showCenterText("모바일 전투 시작", 1200);
           window.setTimeout(() => {
-            setTutorialMessage(
-              "모바일 조작",
-              "왼쪽 원을 밀어 이동하고, 화면을 드래그해 시점을 돌립니다.\n오른쪽 버튼으로 공격·점프, 1~5 스킬을 사용하세요.\nNPC 앞에서는 '대화' 버튼을 누르세요."
-            );
+            setTutorialMessage("모바일 조작", "", controlGuideHtml());
           }, 20);
         });
       }
@@ -10101,6 +11028,90 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         stripKeyHint();
       }
     }
+
+    /* =========================================================================
+       스킬 연출(VFX) 연결
+       - 실제로 발동에 성공한 스킬만 캐릭터별 시그니처 연출을 터뜨린다.
+       - 쿨다운이 그대로면(발동 실패) 아무 것도 하지 않는다.
+       ========================================================================= */
+    function installSkillVfx() {
+      const table = [
+        { name: "skillOne", key: "skill1", index: 0, run: skillOne },
+        { name: "skillTwo", key: "skill2", index: 1, run: skillTwo },
+        { name: "skillThree", key: "skill3", index: 2, run: skillThree },
+        { name: "skillFour", key: "skill4", index: 3, run: skillFour },
+        { name: "skillFive", key: "skill5", index: 4, run: skillFive }
+      ];
+      const wrapped = {};
+      for (const entry of table) {
+        const base = entry.run;
+        wrapped[entry.name] = function () {
+          const before = state.skillCooldowns[entry.key] || 0;
+          base.apply(null, arguments);
+          const after = state.skillCooldowns[entry.key] || 0;
+          if (after > before + 0.0001) {
+            BFX.cast(state.currentCharacter, entry.index);
+            pulseSkillPanel(entry.index);
+          }
+        };
+      }
+      skillOne = wrapped.skillOne;
+      skillTwo = wrapped.skillTwo;
+      skillThree = wrapped.skillThree;
+      skillFour = wrapped.skillFour;
+      skillFive = wrapped.skillFive;
+    }
+
+    /* ---------- HUD · 튜토리얼 조작 ---------- */
+    const hintEl = document.getElementById("hint");
+    if (hintEl) {
+      hintEl.textContent = TOUCH_MODE
+        ? "왼쪽 스틱 이동 · 화면 드래그 시점 · 공격 / 점프 / 스킬 1~5 버튼"
+        : "WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · E 대화";
+    }
+    const tutorialCloseButton = document.getElementById("tutorialClose");
+    if (tutorialCloseButton) {
+      tutorialCloseButton.addEventListener("click", () => tutorialPanel.classList.add("hidden"));
+    }
+    if (statFabEl) {
+      statFabEl.addEventListener("click", () => {
+        initializeAudio();
+        toggleStatUpgradePanel();
+      });
+    }
+
+    BFX.init({
+      scene,
+      camera,
+      renderer,
+      hud: document.getElementById("hud"),
+      groundY: 0
+    });
+    BFX.setHooks({
+      screenShake: (strength, duration) => screenShake(strength, duration),
+      getForward: () => getForwardVector(),
+      getRight: () => getRightVector(),
+      getEnemyPoint: () => {
+        if (!state.enemyAlive || !enemy) return null;
+        const point = new THREE.Vector3();
+        enemyHitbox.getWorldPosition(point);
+        if (camera.position.distanceTo(point) > 45) return null;
+        return point;
+      }
+    });
+    installSkillVfx();
+    renderSkillBar(true);
+
+    window.__BFA = {
+      BFX,
+      state,
+      skillOne: () => skillOne(),
+      skillTwo: () => skillTwo(),
+      skillThree: () => skillThree(),
+      skillFour: () => skillFour(),
+      skillFive: () => skillFive()
+    };
+    window.__BFA_READY = true;
 
     if (TOUCH_MODE) {
       initTouchControls();
