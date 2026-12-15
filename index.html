@@ -11292,7 +11292,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     updateInventoryUi();
     updateSukunaTracker();
 
+    let loopPaused = false;
     function animate() {
+      if (loopPaused) return;
       requestAnimationFrame(animate);
       const delta = Math.min(clock.getDelta(), 0.033) * BFX.timeScale();
       const nowSec = performance.now() * 0.001;
@@ -11997,6 +11999,13 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
         return "t=" + sukunaCutscene.time.toFixed(1);
       },
       cutsceneTime: () => (sukunaCutscene ? sukunaCutscene.time : -1),
+      renderOnce: () => {
+        city.update(0.016, performance.now() * 0.001, camera);
+        BFX.update(0.016);
+        BFX.render(TEMPORARY_2D_MODE ? renderCamera : camera);
+      },
+      pauseLoop: () => { loopPaused = true; },
+      resumeLoop: () => { if (loopPaused) { loopPaused = false; clock.getDelta(); animate(); } },
       startQuest: () => { sukunaQuest.stage = "idle"; interactSukunaNpc(); },
       grantKills: (n) => { for (let i = 0; i < n; i++) onCurseDefeated(); },
       finishQuest: () => {
