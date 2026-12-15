@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Black Flash Arena</title>
   <style>
     :root {
@@ -964,6 +964,395 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+
+    /* =========================================================
+       모바일 터치 UI (터치 기기에서만 body.touch-mode 로 켜진다)
+       ========================================================= */
+    body.touch-mode {
+      --js: clamp(96px, 27vmin, 132px);
+      --sk: clamp(40px, 9.4vmin, 54px);
+      --at: clamp(62px, 17vmin, 86px);
+      --pad-t: calc(env(safe-area-inset-top, 0px) + 8px);
+      --pad-b: calc(env(safe-area-inset-bottom, 0px) + 12px);
+      --pad-l: calc(env(safe-area-inset-left, 0px) + 12px);
+      --pad-r: calc(env(safe-area-inset-right, 0px) + 12px);
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body.touch-mode canvas {
+      touch-action: none;
+    }
+
+    body.touch-mode #hint,
+    body.touch-mode #bottomBar {
+      display: none;
+    }
+
+    body.touch-mode #topLeft {
+      top: var(--pad-t);
+      left: var(--pad-l);
+      width: min(188px, 46vw);
+      padding: 7px 9px;
+      backdrop-filter: blur(6px);
+    }
+
+    body.touch-mode #topLeft .labelRow {
+      font-size: 10px;
+      margin-bottom: 3px;
+    }
+
+    body.touch-mode #topLeft .bar {
+      height: 9px;
+      margin-bottom: 6px;
+    }
+
+    body.touch-mode #statPanel {
+      display: none;
+    }
+
+    body.touch-mode #questPanel {
+      top: var(--pad-t);
+      right: var(--pad-r);
+      width: min(170px, 44vw);
+      padding: 7px 9px;
+      font-size: 10px;
+      line-height: 1.35;
+    }
+
+    body.touch-mode #shopButton,
+    body.touch-mode #inventoryButton {
+      top: calc(env(safe-area-inset-top, 0px) + 122px);
+      padding: 6px 0;
+      width: 74px;
+      font-size: 11px;
+      border-radius: 8px;
+      text-align: center;
+    }
+
+    body.touch-mode #shopButton {
+      left: auto;
+      right: calc(var(--pad-r) + 78px);
+    }
+
+    body.touch-mode #inventoryButton {
+      left: auto;
+      right: var(--pad-r);
+    }
+
+    body.touch-mode #tutorialPanel {
+      top: calc(env(safe-area-inset-top, 0px) + 64px);
+      width: min(300px, 62vw);
+      padding: 9px 11px;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    body.touch-mode #tutorialTitle {
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    body.touch-mode #questPrompt {
+      bottom: calc(var(--js) + 74px);
+      font-size: 11px;
+      padding: 5px 9px;
+    }
+
+    body.touch-mode #chargeStatus {
+      bottom: calc(var(--js) + 118px);
+      font-size: 11px;
+    }
+
+    #touchControls {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      display: none;
+      font-family: inherit;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    body.touch-mode #touchControls {
+      display: block;
+    }
+
+    body.menu-open #touchControls {
+      display: none;
+    }
+
+    /* ---------- 왼쪽: 조이스틱 ---------- */
+    #touchStick {
+      position: absolute;
+      left: var(--pad-l);
+      bottom: var(--pad-b);
+      width: var(--js);
+      height: var(--js);
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      background: radial-gradient(circle at 50% 46%, rgba(120, 170, 255, 0.2), rgba(6, 10, 18, 0.46) 72%);
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.32);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #touchStick::after {
+      content: "";
+      position: absolute;
+      inset: 18%;
+      border-radius: 50%;
+      border: 1px dashed rgba(255, 255, 255, 0.12);
+    }
+
+    #touchStickKnob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44%;
+      height: 44%;
+      margin-left: -22%;
+      margin-top: -22%;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 32%, rgba(255, 255, 255, 0.9), rgba(122, 182, 255, 0.62) 58%, rgba(38, 78, 148, 0.6));
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 16px rgba(110, 170, 255, 0.32);
+    }
+
+    #touchStick.dragging {
+      border-color: rgba(160, 210, 255, 0.7);
+      background: radial-gradient(circle at 50% 46%, rgba(140, 190, 255, 0.3), rgba(6, 10, 18, 0.5) 72%);
+    }
+
+    /* ---------- 왼쪽: 달리기 토글 ---------- */
+    #touchSprint {
+      position: absolute;
+      left: var(--pad-l);
+      bottom: calc(var(--pad-b) + var(--js) + 8px);
+      width: 46px;
+      height: 46px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.24);
+      background: rgba(8, 12, 20, 0.6);
+      color: rgba(255, 255, 255, 0.82);
+      font: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #touchSprint.on {
+      border-color: rgba(255, 214, 130, 0.9);
+      color: #fff3d4;
+      background: rgba(120, 82, 20, 0.62);
+      box-shadow: 0 0 16px rgba(255, 190, 90, 0.45);
+    }
+
+    /* ---------- 오른쪽: 스킬 1~5 ---------- */
+    #touchSkills {
+      position: absolute;
+      right: var(--pad-r);
+      bottom: calc(var(--pad-b) + var(--at) + 66px);
+      display: flex;
+      flex-direction: row-reverse;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .tskill {
+      position: relative;
+      width: var(--sk);
+      height: var(--sk);
+      padding: 0;
+      border: 1.5px solid rgba(255, 255, 255, 0.26);
+      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(38, 52, 78, 0.86), rgba(8, 12, 20, 0.92));
+      color: #eaf2ff;
+      overflow: hidden;
+      pointer-events: auto;
+      touch-action: none;
+      transition: transform 0.08s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .tskill.pressed {
+      transform: scale(0.92);
+      border-color: rgba(255, 255, 255, 0.7);
+    }
+
+    .tskill.cooling {
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+
+    .tskill.ready-flash {
+      box-shadow: 0 0 18px rgba(255, 236, 180, 0.55);
+      border-color: rgba(255, 236, 180, 0.9);
+    }
+
+    .tskill .ticon {
+      position: absolute;
+      inset: 12% 12% 20% 12%;
+      display: block;
+    }
+
+    .tskill .ticon svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.55));
+    }
+
+    .tskill.cooling .ticon {
+      opacity: 0.42;
+    }
+
+    .tskill .tnum {
+      position: absolute;
+      left: 3px;
+      top: 1px;
+      font-size: 9px;
+      font-weight: 800;
+      color: rgba(255, 244, 214, 0.92);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+    }
+
+    .tskill .tcd {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 0%;
+      background: rgba(4, 8, 16, 0.72);
+      pointer-events: none;
+      transition: height 0.09s linear;
+    }
+
+    .tskill .tcdtext {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 1px;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 800;
+      color: #ffe9b8;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+      pointer-events: none;
+    }
+
+    /* ---------- 오른쪽: 공격 / 점프 / 대화 ---------- */
+    .taction {
+      position: absolute;
+      right: var(--pad-r);
+      bottom: var(--pad-b);
+      width: var(--at);
+      height: var(--at);
+      padding: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 190, 120, 0.55);
+      background: radial-gradient(circle at 42% 34%, rgba(255, 130, 90, 0.44), rgba(40, 12, 8, 0.86) 72%);
+      color: #fff1e0;
+      font: inherit;
+      pointer-events: auto;
+      touch-action: none;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.46), inset 0 0 18px rgba(255, 120, 80, 0.22);
+      transition: transform 0.07s ease, box-shadow 0.1s ease;
+    }
+
+    .taction .ticon {
+      position: absolute;
+      inset: 18% 18% 30% 18%;
+      display: block;
+    }
+
+    .taction .ticon svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .taction .tlabel {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 11%;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    }
+
+    .taction.pressed {
+      transform: scale(0.93);
+      box-shadow: 0 0 24px rgba(255, 150, 90, 0.6), inset 0 0 22px rgba(255, 170, 110, 0.4);
+    }
+
+    #touchJump {
+      right: calc(var(--pad-r) + var(--at) + 10px);
+      bottom: calc(var(--pad-b) + 4px);
+      width: calc(var(--at) * 0.72);
+      height: calc(var(--at) * 0.72);
+      border-color: rgba(150, 210, 255, 0.5);
+      background: radial-gradient(circle at 42% 34%, rgba(90, 170, 255, 0.36), rgba(8, 18, 34, 0.86) 72%);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 0 16px rgba(90, 170, 255, 0.2);
+    }
+
+    #touchInteract {
+      right: var(--pad-r);
+      bottom: calc(var(--pad-b) + var(--at) + 10px);
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(180, 240, 200, 0.45);
+      background: rgba(10, 26, 20, 0.72);
+      color: #dcffe9;
+      font: inherit;
+      font-size: 10px;
+      font-weight: 800;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    /* ---------- 오른쪽 위: 보조 버튼 ---------- */
+    #touchUtils {
+      position: absolute;
+      right: var(--pad-r);
+      top: calc(env(safe-area-inset-top, 0px) + 78px);
+      display: flex;
+      flex-direction: row;
+      gap: 5px;
+      pointer-events: none;
+    }
+
+    .tutil {
+      min-width: 38px;
+      height: 34px;
+      padding: 0 7px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 9px;
+      background: rgba(8, 12, 20, 0.68);
+      color: rgba(240, 247, 255, 0.92);
+      font: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .tutil.pressed {
+      background: rgba(60, 84, 120, 0.8);
+      transform: scale(0.95);
+    }
+
+    .tutil.on {
+      border-color: rgba(255, 214, 130, 0.9);
+      color: #fff3d4;
+    }
+
   </style>
 </head>
 <body class="menu-open">
@@ -1256,6 +1645,25 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     document.body.appendChild(renderer.domElement);
 
     const TEMPORARY_2D_MODE = false;
+
+    // ---- 모바일(터치) 환경 감지 -------------------------------------------
+    // 터치 UI 는 터치 기기에서만 켠다. URL 뒤에 ?touch=1 / ?touch=0 으로 강제 가능.
+    const TOUCH_FORCE = new URLSearchParams(window.location.search).get("touch");
+    const TOUCH_MODE =
+      TOUCH_FORCE === "1"
+        ? true
+        : TOUCH_FORCE === "0"
+        ? false
+        : Boolean(
+            (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) ||
+              ((window.matchMedia && window.matchMedia("(hover: none)").matches) &&
+                (navigator.maxTouchPoints || 0) > 0)
+          );
+    if (TOUCH_MODE) {
+      document.body.classList.add("touch-mode");
+    }
+    // ----------------------------------------------------------------------
+
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 260);
     camera.position.set(0, 2.35, 8);
     const renderCamera = TEMPORARY_2D_MODE
@@ -2268,7 +2676,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
               updateSaveStatus(`${message} (서버 저장됨)`);
             })
             .catch(() => {
-              updateSaveStatus(`${message} (브라우저 백업 저장)`);
+              // 서버가 없는 정적 호스팅이면 이후로는 서버 저장을 건너뛴다.
+              serverSaveDisabled = true;
+              updateSaveStatus(`${message} (이 브라우저에 저장됨)`);
             });
         } else {
           updateSaveStatus(`${message} (브라우저 저장)`);
@@ -2278,7 +2688,24 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       }
     }
 
+    // GitHub Pages 같은 정적 호스팅에는 server.js 백엔드가 없다.
+    // 서버 저장이 한 번이라도 실패하면 그 세션에서는 더 시도하지 않고
+    // localStorage 저장만 사용한다(콘솔/네트워크 오류 없이 진행 저장 유지).
+    const STATIC_HOST_ONLY = (() => {
+      const host = (window.location.hostname || "").toLowerCase();
+      return (
+        /(^|\.)github\.io$/.test(host) ||
+        /\.githubusercontent\.com$/.test(host) ||
+        /\.pages\.dev$/.test(host) ||
+        /\.netlify\.app$/.test(host) ||
+        /\.vercel\.app$/.test(host) ||
+        /\.web\.app$/.test(host)
+      );
+    })();
+    let serverSaveDisabled = STATIC_HOST_ONLY;
+
     function canUseServerSave() {
+      if (serverSaveDisabled) return false;
       return window.location.protocol === "http:" || window.location.protocol === "https:";
     }
 
@@ -2362,6 +2789,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
             const response = await fetch(`${SERVER_SAVE_ENDPOINT}?playerId=${encodeURIComponent(getOrCreatePlayerId())}`, {
               cache: "no-store"
             });
+            if (!response.ok) {
+              serverSaveDisabled = true;
+            }
             if (response.ok) {
               const serverData = await response.json();
               if (serverData && serverData.payload) {
@@ -2733,6 +3163,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       }
       fetch(`${SERVER_SAVE_ENDPOINT}?playerId=${encodeURIComponent(getOrCreatePlayerId())}`, {
         method: "DELETE"
+      }).catch(() => {
+        serverSaveDisabled = true;
       }).finally(() => {
         window.location.reload();
       });
@@ -2745,6 +3177,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     }
 
     renderer.domElement.addEventListener("click", (event) => {
+      if (TOUCH_MODE) return;
       if (!state.gameStarted) return;
       if (state.isDead) return;
       if (state.characterPanelOpen) return;
@@ -2767,6 +3200,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     });
 
     renderer.domElement.addEventListener("mousedown", (event) => {
+      if (TOUCH_MODE) return;
       if (event.button !== 0) return;
       if (state.currentCharacter !== "ishigori") return;
       if (!state.pointerLocked || !state.gameStarted || state.isDead || state.characterPanelOpen) return;
@@ -2775,6 +3209,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     });
 
     renderer.domElement.addEventListener("mouseup", (event) => {
+      if (TOUCH_MODE) return;
       if (event.button !== 0) return;
       if (state.currentCharacter !== "ishigori") return;
       if (!state.pointerLocked) return;
@@ -2804,6 +3239,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     });
 
     document.addEventListener("mousemove", (event) => {
+      if (TOUCH_MODE) return;
       if (TEMPORARY_2D_MODE) return;
       if (!state.pointerLocked) return;
       state.yaw -= event.movementX * state.lookSensitivity;
@@ -5037,6 +5473,20 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
 
       if (state.direction.lengthSq() > 0) {
         state.direction.normalize();
+      }
+
+      // 모바일 조이스틱 입력 (아날로그 속도)
+      if (TOUCH_MODE) {
+        const touchMagnitude = Math.min(1, Math.hypot(state.touchMoveX || 0, state.touchMoveY || 0));
+        if (touchMagnitude > 0.08) {
+          state.direction
+            .copy(forward)
+            .multiplyScalar(state.touchMoveY || 0)
+            .addScaledVector(right, state.touchMoveX || 0);
+          if (state.direction.lengthSq() > 0.000001) {
+            state.direction.normalize().multiplyScalar(touchMagnitude);
+          }
+        }
       }
 
       const isTryingToSprint = state.sprinting && state.direction.lengthSq() > 0;
@@ -9124,6 +9574,453 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       updateFingerBoss(delta);
 
       renderer.render(scene, TEMPORARY_2D_MODE ? renderCamera : camera);
+    }
+
+
+    /* =========================================================================
+       모바일 터치 조작 + 모바일 전용 스킬 UI
+       - 왼쪽 가상 조이스틱 = 이동, 화면 드래그 = 시점 회전
+       - 오른쪽 버튼 = 공격(이시고리는 눌러서 충전) / 점프 / 대화 / 스킬 1~5
+       - 스킬 1~5 는 캐릭터마다 다른 인라인 SVG 아이콘 + 쿨다운 표시
+       - 데스크톱 키보드·마우스 조작은 그대로 유지된다.
+       ========================================================================= */
+    const TOUCH_LOOK_SCALE = 1.9;
+
+    const TOUCH_ICON_ACCENT = {
+      itadori: "#ff7a63",
+      megumi: "#8fc4ff",
+      choso: "#ff6076",
+      gojo: "#b18cff",
+      ishigori: "#5fe6ff",
+      toji: "#cfd9e6",
+      sukuna: "#ff9a3c"
+    };
+
+    // 캐릭터별 스킬 1~5 아이콘 (24x24 좌표계, 인라인 SVG)
+    const TOUCH_ICON_BODY = {
+      itadori: [
+        '<path d="M8.4 13.2V9.6a1.4 1.4 0 0 1 2.8 0v2.2"/><path d="M11.2 11.8V8.6a1.4 1.4 0 0 1 2.8 0v3"/><path d="M14 11.8V9.4a1.4 1.4 0 0 1 2.8 0v4.8c0 3.2-2 5.4-4.9 5.4-2.7 0-4.3-2-4.3-4.6"/><path d="M4.4 7.2 2.2 5.8M4.8 10.6 2.4 10.2M4.2 14 2.2 14.6"/>',
+        '<circle cx="12.4" cy="12.4" r="6.4"/><path d="M12.4 9v3.6l2.4 1.6"/><path d="M12.4 4V2.2M18.6 5.6l1.3-1.3M20.6 12.4h1.8"/>',
+        '<path d="M12 3.6c3.4 4 5.4 6.5 5.4 9.2A5.4 5.4 0 0 1 6.6 12.8C6.6 10.1 8.6 7.6 12 3.6Z"/><path d="M12 10.2v4.6M9.7 12.5h4.6"/>',
+        '<path d="M4 20 19.2 4.8"/><path d="M19.2 4.8h-5.2M19.2 4.8v5.2"/><path d="M7.6 13.2c-1.8 1.6-2.8 2.8-2.8 4.2a2.8 2.8 0 0 0 5.6 0c0-1.4-1-2.6-2.8-4.2Z"/>',
+        '<path d="M12 20.4V8.2"/><path d="M7.4 12.6 12 7l4.6 5.6"/><path d="M5.2 18c-1-4.8 1.2-9 3-11M18.8 18c1-4.8-1.2-9-3-11"/><path d="M6 21h12"/>'
+      ],
+      megumi: [
+        '<path d="M6 5.4 8.7 8h6.6L18 5.4v5.3c0 4.4-2.7 7.7-6 9.4-3.3-1.7-6-5-6-9.4Z"/><path d="M9.6 11.4h.02M14.4 11.4h.02"/><path d="M10.3 15.2 12 16.4l1.7-1.2"/>',
+        '<path d="M3.4 15.6c2.9-.4 4.7-2 5.9-4.6 1 2.3 2.4 3.5 4.3 4.1"/><path d="M20.6 15.6c-2.9-.4-4.7-2-5.9-4.6"/><path d="M13.4 5.6 10.4 11.6h3.6l-2.6 6"/>',
+        '<ellipse cx="12" cy="17.6" rx="6.6" ry="2.4"/><path d="M7.8 8.8 11.2 12.2 7.8 15.6"/><path d="M12.6 12.2H19"/><path d="M16.4 9.2 19.2 12l-2.8 2.8"/>',
+        '<circle cx="12" cy="8.4" r="2"/><path d="M12 10.6v3.4"/><circle cx="6.4" cy="12.8" r="1.4"/><path d="M6.4 14.4V17"/><circle cx="17.6" cy="12.8" r="1.4"/><path d="M17.6 14.4V17"/><path d="M3.6 20.6c2-1.6 4-1.6 6 0M14.4 20.6c2-1.6 4-1.6 6 0"/>',
+        '<path d="M3.6 6.2h16.8M6 6.2v14.2M18 6.2v14.2"/><path d="M8.4 10.6h7.2"/><path d="M3.6 13.4c1.7 1.2 3.4 1.2 5.1 0M15.3 13.4c1.7 1.2 3.4 1.2 5.1 0"/>'
+      ],
+      choso: [
+        '<circle cx="12" cy="12" r="3.1"/><path d="M4.8 5.4c1.5 1.9 2.1 3.6 2.3 5.3M19.2 5.4c-1.5 1.9-2.1 3.6-2.3 5.3M4.8 18.6c1.5-1.9 2.1-3.6 2.3-5.3M19.2 18.6c-1.5-1.9-2.1-3.6-2.3-5.3"/>',
+        '<circle cx="12" cy="12" r="2.3"/><path d="M12 2.8v4.1M12 17.1v4.1M2.8 12h4.1M17.1 12h4.1M6.2 6.2l2.9 2.9M14.9 14.9l2.9 2.9M17.8 6.2l-2.9 2.9M9.1 14.9l-2.9 2.9"/>',
+        '<circle cx="15.4" cy="8.6" r="3.2"/><path d="M12 9.8 4.2 17.6M12.6 13.2 7 18.8M8.4 8.6 3.4 13.6"/>',
+        '<circle cx="14.8" cy="5.4" r="1.7"/><path d="M13.6 7.8 10.6 12l3 1.7-1.3 4.9"/><path d="M10.6 12 7.4 13.4"/><path d="M13.8 13.8 17 12.2"/><path d="M4 9.2h3M3 12.8h3.4"/>',
+        '<circle cx="14.8" cy="5.4" r="1.7"/><path d="M13.6 7.8 10.6 12l3 1.7-1.3 4.9"/><path d="M7.4 13.4 10.6 12"/><path d="M18.4 14.2v4.4M16.2 16.4h4.4"/><path d="M3.4 9.2h3"/>'
+      ],
+      gojo: [
+        '<circle cx="14.4" cy="12" r="4"/><circle cx="14.4" cy="12" r="1.3"/><path d="M8.4 8.4c-1.5 2.2-1.5 5 0 7.2M5 6.6c-2.3 3.4-2.3 7.4 0 10.8"/>',
+        '<path d="M12 3 14 8l4.7-1.5-2.3 4.3 4.3 2.2-4.5 1.5 1.2 4.5-4.3-2-2.6 3.7-1.9-4.3-4.5 1.2 2.1-4.5-3.7-2.9 4.5-1-1-4.5Z"/>',
+        '<circle cx="9" cy="12" r="3.3"/><circle cx="15" cy="12" r="3.3"/><path d="M12 5.2v-2M12 20.8v-2"/>',
+        '<circle cx="12" cy="12" r="8.4" stroke-dasharray="2 3"/><path d="M8.6 10.2c-1.6 0-2.8.8-2.8 1.8s1.2 1.8 2.8 1.8c2.2 0 3.4-3.6 5.6-3.6 1.6 0 2.8.8 2.8 1.8s-1.2 1.8-2.8 1.8c-2.2 0-3.4-3.6-5.6-3.6Z"/>',
+        '<circle cx="12" cy="12" r="1.9"/><path d="M12 5.6c3.5 0 6.4 2.9 6.4 6.4M12 2.6c5.2 0 9.4 4.2 9.4 9.4"/><path d="M12 18.4c-3.5 0-6.4-2.9-6.4-6.4M12 21.4c-5.2 0-9.4-4.2-9.4-9.4"/>'
+      ],
+      ishigori: [
+        '<path d="M2.6 12h6.2M2.6 8.4 6 12l-3.4 3.6"/><circle cx="13.4" cy="12" r="3.2"/><path d="M18 12h3.2M17.4 8.6 20.4 10.6M17.4 15.4 20.4 13.4"/>',
+        '<path d="M2.6 8.2h9.4M2.6 15.8h9.4"/><path d="M12 5.2 18 8.2 12 11.2M12 12.8 18 15.8 12 18.8"/>',
+        '<path d="M3.6 20.4h16.8"/><path d="M7 20.4v-4.6M11.4 20.4v-7.4M15.8 20.4v-10.2"/><path d="M19.4 20.4V6.4M16.8 9l2.6-2.6L22 9"/>',
+        '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.4v2.4M12 18.2v2.4M3.4 12h2.4M18.2 12h2.4M6 6l1.7 1.7M16.3 16.3 18 18M18 6l-1.7 1.7M7.7 16.3 6 18"/>',
+        '<path d="M3.6 20.4h16.8"/><path d="M7 20.4v-6M11.4 20.4v-9.2M15.8 20.4v-12.4M20 20.4V4.6"/><path d="M12.6 2.4 9.6 7.6h3.4l-2.6 5.2"/>'
+      ],
+      toji: [
+        '<path d="M3 8h7.4M3 12h5.4M3 16h7.4"/><path d="M14 20 20.4 5.4"/><path d="M17.6 4.2 20.6 5.4 19.4 8.4"/>',
+        '<path d="M4 6.4 15.2 17.6"/><path d="M7.6 4 18.6 15"/><path d="M3.4 10.4 14.6 21.6"/>',
+        '<path d="M3.4 20.6 19.4 4.6"/><path d="M20.8 3.2 15.6 4.2 19.8 8.4Z"/><path d="M6 18 8 20"/>',
+        '<ellipse cx="8" cy="9.2" rx="2" ry="3.2" transform="rotate(-18 8 9.2)"/><ellipse cx="15.6" cy="15.8" rx="2" ry="3.2" transform="rotate(-18 15.6 15.8)"/><path d="M3.2 15.4 6 15M17.8 6.2 20.6 5.8"/>',
+        '<path d="M5.4 16.4h4.2c1.6 0 2.5-1 3.1-2.4"/><path d="M6.6 10.2c1.4-2.1 3.7-2.7 5.7-1.6 2.4 1.3 3.4 3.5 3 6.3-.4 3-2.4 5.4-6 6.1"/><path d="M14.6 6.4c1.8-1 3.5-.8 4.8.6"/>'
+      ],
+      sukuna: [
+        '<path d="M4.4 4.4 19.6 19.6"/><path d="M19.6 4.4 4.4 19.6"/><path d="M12 2.6v2.2M12 19.2v2.2"/>',
+        '<path d="M3 16.4C5.8 8 12.4 3.6 21 3.4"/><path d="M4.4 19.8c2-1.4 3.8-2.2 5.6-2.6M14.2 17c2.2-.2 4 0 6 .6"/>',
+        '<path d="M2.8 7.2h14M5.2 12h14.4M2.8 16.8h14"/>',
+        '<path d="M3.2 20.8 20.8 3.2"/><path d="M20.8 3.2 15.4 3.8M20.8 3.2 20.2 8.6"/><path d="M9.4 14.6c-2.7.6-4.1 2-4.1 3.9a3.3 3.3 0 0 0 6.6 0c0-1.7-1-2.9-2.5-3.9Z"/>',
+        '<path d="M3.4 6.2h17.2M5.6 6.2v14.4M18.4 6.2v14.4"/><path d="M8.6 10.4h6.8"/><path d="M6.4 14.4 9.2 17.2M17.6 14.4 14.8 17.2"/>'
+      ]
+    };
+
+    const TOUCH_ATTACK_ICON =
+      '<path d="M9 14.4V9.8a1.6 1.6 0 0 1 3.2 0v2.6"/><path d="M12.2 12.4V9.2a1.6 1.6 0 0 1 3.2 0v3.2"/><path d="M15.4 12.4v-1a1.6 1.6 0 0 1 3.2 0v5.2c0 3.4-2.2 5.8-5.4 5.8-2.8 0-4.6-1.9-4.6-4.6 0-1.6.6-2.8 1.6-4"/><path d="M5 6.6 2.8 5M5.6 10.2 3 9.8M4.8 13.6 2.8 14.4"/>';
+    const TOUCH_JUMP_ICON =
+      '<path d="M12 20.4V6.2"/><path d="M6.6 11.6 12 6.2l5.4 5.4"/><path d="M4.6 21h14.8"/>';
+    const TOUCH_TALK_ICON =
+      '<path d="M3.4 5.4h17.2v11.2H11.4L6.6 20.6v-4H3.4Z"/><path d="M7.4 9.6h9.2M7.4 12.6h6"/>';
+
+    function touchSvgMarkup(body, accent) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="' + accent +
+        '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        body + '</svg>';
+    }
+
+    function initTouchControls() {
+      const hudEl = document.getElementById("hud");
+      if (!hudEl) return;
+
+      state.touchMoveX = 0;
+      state.touchMoveY = 0;
+
+      const layer = document.createElement("div");
+      layer.id = "touchControls";
+      layer.innerHTML =
+        '<div id="touchStick"><div id="touchStickKnob"></div></div>' +
+        '<button id="touchSprint" type="button">달리기</button>' +
+        '<div id="touchSkills"></div>' +
+        '<button id="touchAttack" class="taction" type="button">' +
+          '<span class="ticon">' + touchSvgMarkup(TOUCH_ATTACK_ICON, "#ffd9a8") + '</span>' +
+          '<span class="tlabel">공격</span>' +
+        '</button>' +
+        '<button id="touchJump" class="taction" type="button">' +
+          '<span class="ticon">' + touchSvgMarkup(TOUCH_JUMP_ICON, "#cfe9ff") + '</span>' +
+          '<span class="tlabel">점프</span>' +
+        '</button>' +
+        '<button id="touchInteract" type="button">대화</button>' +
+        '<div id="touchUtils">' +
+          '<button class="tutil" type="button" data-touch-act="quest">퀘스트</button>' +
+          '<button class="tutil" type="button" data-touch-act="character">캐릭터</button>' +
+          '<button class="tutil" type="button" data-touch-act="stat">스탯</button>' +
+          '<button class="tutil" type="button" data-touch-act="save">저장</button>' +
+        '</div>';
+      hudEl.appendChild(layer);
+
+      const stick = document.getElementById("touchStick");
+      const knob = document.getElementById("touchStickKnob");
+      const sprintButton = document.getElementById("touchSprint");
+      const attackButton = document.getElementById("touchAttack");
+      const jumpButton = document.getElementById("touchJump");
+      const interactButton = document.getElementById("touchInteract");
+      const skillsHost = document.getElementById("touchSkills");
+      const utilHost = document.getElementById("touchUtils");
+
+      /* ---------- 스킬 버튼 5개 ---------- */
+      const skillButtons = [];
+      for (let i = 0; i < 5; i++) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "tskill";
+        button.dataset.skillIndex = String(i);
+        button.innerHTML =
+          '<span class="ticon"></span>' +
+          '<span class="tnum">' + (i + 1) + '</span>' +
+          '<span class="tcd"></span>' +
+          '<span class="tcdtext"></span>';
+        skillsHost.appendChild(button);
+        skillButtons.push(button);
+      }
+
+      const cooldownMax = {};
+      let lastCharacterId = "";
+
+      function refreshSkillIcons() {
+        const characterId = state.currentCharacter;
+        const bodies = TOUCH_ICON_BODY[characterId] || TOUCH_ICON_BODY.itadori;
+        const accent = TOUCH_ICON_ACCENT[characterId] || TOUCH_ICON_ACCENT.itadori;
+        const metas = getSkillMetaForCharacter(characterId);
+        for (let i = 0; i < skillButtons.length; i++) {
+          const button = skillButtons[i];
+          const iconHost = button.querySelector(".ticon");
+          if (iconHost) iconHost.innerHTML = touchSvgMarkup(bodies[i] || "", accent);
+          const meta = metas[i];
+          if (meta) {
+            button.title = meta.name + " · " + meta.desc;
+            button.setAttribute("aria-label", meta.number + ". " + meta.name);
+          }
+        }
+        lastCharacterId = characterId;
+      }
+
+      function updateSkillCooldownMarks() {
+        if (state.currentCharacter !== lastCharacterId) {
+          refreshSkillIcons();
+        }
+        const metas = getSkillMetaForCharacter(state.currentCharacter);
+        for (let i = 0; i < skillButtons.length; i++) {
+          const button = skillButtons[i];
+          const meta = metas[i];
+          if (!meta) continue;
+          const remaining = Math.max(0, state.skillCooldowns[meta.key] || 0);
+          const cdLayerEl = button.querySelector(".tcd");
+          const cdTextEl = button.querySelector(".tcdtext");
+          if (remaining > 0) {
+            cooldownMax[meta.key] = Math.max(cooldownMax[meta.key] || 0, remaining);
+            const maxValue = cooldownMax[meta.key] || remaining;
+            const ratio = Math.max(0, Math.min(1, remaining / maxValue));
+            if (cdLayerEl) cdLayerEl.style.height = (ratio * 100).toFixed(1) + "%";
+            if (cdTextEl) cdTextEl.textContent = remaining >= 10 ? String(Math.ceil(remaining)) : remaining.toFixed(1);
+            button.classList.add("cooling");
+            button.classList.remove("ready-flash");
+          } else {
+            cooldownMax[meta.key] = 0;
+            if (cdLayerEl) cdLayerEl.style.height = "0%";
+            if (cdTextEl) cdTextEl.textContent = "";
+            if (button.classList.contains("cooling")) {
+              button.classList.remove("cooling");
+              button.classList.add("ready-flash");
+              window.setTimeout(() => button.classList.remove("ready-flash"), 420);
+            }
+          }
+        }
+      }
+
+      /* ---------- 조이스틱 ---------- */
+      let stickPointerId = null;
+      let stickRadius = 44;
+
+      function measureStick() {
+        const rect = stick.getBoundingClientRect();
+        stickRadius = Math.max(28, Math.min(rect.width, rect.height) / 2 - 10);
+      }
+
+      function applyStickPosition(clientX, clientY) {
+        const rect = stick.getBoundingClientRect();
+        let dx = clientX - (rect.left + rect.width / 2);
+        let dy = clientY - (rect.top + rect.height / 2);
+        const distance = Math.hypot(dx, dy);
+        if (distance > stickRadius) {
+          dx = (dx / distance) * stickRadius;
+          dy = (dy / distance) * stickRadius;
+        }
+        knob.style.transform = "translate(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px)";
+        state.touchMoveX = dx / stickRadius;
+        state.touchMoveY = -dy / stickRadius;
+      }
+
+      function resetStick() {
+        stickPointerId = null;
+        knob.style.transform = "translate(0px, 0px)";
+        state.touchMoveX = 0;
+        state.touchMoveY = 0;
+        stick.classList.remove("dragging");
+      }
+
+      stick.addEventListener("pointerdown", (event) => {
+        if (!state.gameStarted) return;
+        event.preventDefault();
+        stickPointerId = event.pointerId;
+        try { stick.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
+        measureStick();
+        stick.classList.add("dragging");
+        applyStickPosition(event.clientX, event.clientY);
+      });
+
+      stick.addEventListener("pointermove", (event) => {
+        if (event.pointerId !== stickPointerId) return;
+        event.preventDefault();
+        applyStickPosition(event.clientX, event.clientY);
+      });
+
+      stick.addEventListener("pointerup", (event) => {
+        if (event.pointerId !== stickPointerId) return;
+        resetStick();
+      });
+
+      stick.addEventListener("pointercancel", resetStick);
+      stick.addEventListener("lostpointercapture", resetStick);
+
+      /* ---------- 시점 회전 (화면 드래그) ---------- */
+      const canvasEl = renderer.domElement;
+      let lookPointerId = null;
+      let lookLastX = 0;
+      let lookLastY = 0;
+
+      canvasEl.addEventListener("pointerdown", (event) => {
+        if (!state.gameStarted || state.isDead) return;
+        if (lookPointerId !== null) return;
+        lookPointerId = event.pointerId;
+        lookLastX = event.clientX;
+        lookLastY = event.clientY;
+        try { canvasEl.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
+      });
+
+      canvasEl.addEventListener("pointermove", (event) => {
+        if (event.pointerId !== lookPointerId) return;
+        const sensitivity = Math.max(0.0012, state.lookSensitivity) * TOUCH_LOOK_SCALE;
+        state.yaw -= (event.clientX - lookLastX) * sensitivity;
+        state.pitch -= (event.clientY - lookLastY) * sensitivity;
+        state.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, state.pitch));
+        lookLastX = event.clientX;
+        lookLastY = event.clientY;
+      });
+
+      const endLook = (event) => {
+        if (event.pointerId === lookPointerId) {
+          lookPointerId = null;
+        }
+      };
+      canvasEl.addEventListener("pointerup", endLook);
+      canvasEl.addEventListener("pointercancel", endLook);
+      canvasEl.addEventListener("lostpointercapture", endLook);
+
+      /* ---------- 공격 / 점프 / 대화 ---------- */
+      attackButton.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        if (!state.gameStarted || state.isDead) return;
+        if (state.characterPanelOpen || state.statUpgradeOpen || state.questChoiceOpen || state.inventoryOpen) return;
+        initializeAudio();
+        initializeYouTubePlayer();
+        attackButton.classList.add("pressed");
+        if (state.currentCharacter === "ishigori") {
+          startIshigoriCharge();
+        } else {
+          basicAttack();
+        }
+      });
+
+      const releaseAttack = () => {
+        attackButton.classList.remove("pressed");
+        if (state.currentCharacter === "ishigori") {
+          releaseIshigoriCharge();
+        }
+      };
+      attackButton.addEventListener("pointerup", releaseAttack);
+      attackButton.addEventListener("pointercancel", releaseAttack);
+      attackButton.addEventListener("pointerleave", releaseAttack);
+      attackButton.addEventListener("contextmenu", (event) => event.preventDefault());
+
+      jumpButton.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        if (!state.gameStarted || state.isDead) return;
+        jumpButton.classList.add("pressed");
+        jump();
+      });
+      jumpButton.addEventListener("pointerup", () => jumpButton.classList.remove("pressed"));
+      jumpButton.addEventListener("pointercancel", () => jumpButton.classList.remove("pressed"));
+      jumpButton.addEventListener("pointerleave", () => jumpButton.classList.remove("pressed"));
+
+      interactButton.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        if (!state.gameStarted || state.isDead) return;
+        interactQuestNpc();
+      });
+
+      sprintButton.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        state.sprinting = !state.sprinting;
+        sprintButton.classList.toggle("on", state.sprinting);
+      });
+
+      for (let i = 0; i < skillButtons.length; i++) {
+        const button = skillButtons[i];
+        button.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          if (!state.gameStarted || state.isDead) return;
+          if (state.characterPanelOpen || state.statUpgradeOpen || state.questChoiceOpen || state.inventoryOpen) return;
+          initializeAudio();
+          initializeYouTubePlayer();
+          button.classList.add("pressed");
+          const skillIndex = Number(button.dataset.skillIndex);
+          if (skillIndex === 0) skillOne();
+          else if (skillIndex === 1) skillTwo();
+          else if (skillIndex === 2) skillThree();
+          else if (skillIndex === 3) skillFour();
+          else if (skillIndex === 4) skillFive();
+          updateSkillCooldownMarks();
+        });
+        const clearPressed = () => button.classList.remove("pressed");
+        button.addEventListener("pointerup", clearPressed);
+        button.addEventListener("pointercancel", clearPressed);
+        button.addEventListener("pointerleave", clearPressed);
+        button.addEventListener("contextmenu", (event) => event.preventDefault());
+      }
+
+      utilHost.addEventListener("pointerdown", (event) => {
+        const button = event.target.closest(".tutil");
+        if (!button) return;
+        event.preventDefault();
+        button.classList.add("pressed");
+        window.setTimeout(() => button.classList.remove("pressed"), 120);
+        const action = button.dataset.touchAct;
+        if (action === "quest") {
+          state.questArrowActive = !state.questArrowActive;
+          updateQuestUi();
+          button.classList.toggle("on", state.questArrowActive);
+        } else if (action === "character") {
+          toggleCharacterPanel();
+        } else if (action === "stat") {
+          toggleStatUpgradePanel();
+        } else if (action === "save") {
+          saveProgress("수동 저장 완료");
+          showCenterText("진행 상태 저장", 800);
+        }
+      });
+
+      /* ---------- 시작 직후 상태 정리 ---------- */
+      const startButton = document.getElementById("startGameButton");
+      if (startButton) {
+        startButton.addEventListener("click", () => {
+          // 모바일에는 포인터 락이 없으므로 전투 활성 상태를 직접 켠다.
+          state.pointerLocked = true;
+          state.combatActive = true;
+          window.setTimeout(() => {
+            setTutorialMessage(
+              "모바일 조작",
+              "왼쪽 원을 밀어 이동하고, 화면을 드래그해 시점을 돌립니다.\n오른쪽 버튼으로 공격·점프, 1~5 스킬을 사용하세요.\nNPC 앞에서는 '대화' 버튼을 누르세요."
+            );
+          }, 20);
+        });
+      }
+
+      // 전투 활성 상태를 계속 맞춰준다(패널 열기/죽음/부활 뒤에도 자동 복구).
+      window.setInterval(() => {
+        if (!state.gameStarted) return;
+        const blocked = Boolean(
+          state.isDead ||
+          state.characterPanelOpen ||
+          state.statUpgradeOpen ||
+          state.questChoiceOpen ||
+          state.inventoryOpen ||
+          state.sukunaUnlockCutsceneActive
+        );
+        state.pointerLocked = !blocked;
+        state.combatActive = !blocked;
+      }, 200);
+
+      window.setInterval(updateSkillCooldownMarks, 90);
+      refreshSkillIcons();
+      updateSkillCooldownMarks();
+      measureStick();
+
+      // 튜토리얼 패널은 모바일에서 자동으로 닫아 화면을 가리지 않게 한다.
+      const tutorialEl = document.getElementById("tutorialPanel");
+      if (tutorialEl) {
+        let hideTimer = 0;
+        const observer = new MutationObserver(() => {
+          if (!tutorialEl.classList.contains("hidden")) {
+            window.clearTimeout(hideTimer);
+            hideTimer = window.setTimeout(() => tutorialEl.classList.add("hidden"), 6500);
+          }
+        });
+        observer.observe(tutorialEl, { attributes: true, attributeFilter: ["class"] });
+      }
+
+      // "E : 대화" 처럼 키보드 키를 안내하는 문구에서 키 이름을 지운다.
+      const questPromptEl = document.getElementById("questPrompt");
+      if (questPromptEl) {
+        const stripKeyHint = () => {
+          const current = questPromptEl.textContent || "";
+          const cleaned = current.replace(/^[A-Z]\s*:\s*/, "");
+          if (cleaned !== current) questPromptEl.textContent = cleaned;
+        };
+        new MutationObserver(stripKeyHint).observe(questPromptEl, {
+          childList: true,
+          characterData: true,
+          subtree: true
+        });
+        stripKeyHint();
+      }
+    }
+
+    if (TOUCH_MODE) {
+      initTouchControls();
     }
 
     animate();
