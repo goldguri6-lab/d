@@ -840,10 +840,10 @@ export function createTokyoCity(THREE, options = {}) {
     roughnessMap: asphalt.roughnessMap,
     normalMap: asphalt.normalMap,
     normalScale: new THREE.Vector2(0.7, 0.7),
-    color: 0xb9c1cd,
-    roughness: 0.92,
-    metalness: 0.35,
-    envMapIntensity: 0.85
+    color: 0xc9cfd9,
+    roughness: 1.0,
+    metalness: 0.08,
+    envMapIntensity: 0.35
   });
 
   const sidewalk = buildSidewalk(THREE, 21, texSize, "#3c4046");
@@ -943,9 +943,10 @@ export function createTokyoCity(THREE, options = {}) {
       map: groundAsphalt.map,
       roughnessMap: groundAsphalt.roughnessMap,
       normalMap: groundAsphalt.normalMap,
-      color: 0x7a828f,
-      roughness: 0.95,
-      metalness: 0.18
+      color: 0x8b939f,
+      roughness: 1.0,
+      metalness: 0.06,
+      envMapIntensity: 0.3
     })
   );
   ground.rotation.x = -Math.PI / 2;
@@ -1386,7 +1387,10 @@ export function createTokyoCity(THREE, options = {}) {
       const x = x0 + rand() * (x1 - x0 - w) + w / 2;
       const z = z0 + rand() * (z1 - z0 - d) + d / 2;
       const variant = facadeVariants[Math.floor(rand() * facadeVariants.length)];
-      const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [variant, variant, roofMat, roofMat, variant, variant]);
+      const farMat = variant.clone();
+      farMat.color = new THREE.Color(0x6b7280);
+      farMat.emissiveIntensity = 0.55;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [farMat, farMat, roofMat, roofMat, farMat, farMat]);
       box.position.set(x, h / 2, z);
       group.add(box);
       staticTargets.push(box);

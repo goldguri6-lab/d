@@ -207,7 +207,7 @@ function buildLowGrade(THREE, seed) {
   }
 
   // 저주 오라 + 연기
-  const aura = new THREE.Mesh(new THREE.SphereGeometry(1.7, 18, 14), auraMaterial(THREE, 0xa020ff, 0.55));
+  const aura = new THREE.Mesh(new THREE.SphereGeometry(1.7, 18, 14), auraMaterial(THREE, 0x7a18ff, 0.3));
   aura.position.y = 2.6;
   group.add(aura);
   const miasma = createMiasma(THREE, 42, 1.5, 0x8a2bff, 0.9);
@@ -221,7 +221,7 @@ function buildLowGrade(THREE, seed) {
     core.rotation.x = Math.sin(t * 1.1) * 0.08;
     aura.material.uniforms.uTime.value = t;
     aura.scale.setScalar(1 + Math.sin(t * 3.4 + seed) * 0.06);
-    aura.material.uniforms.uOpacity.value = 0.42 + Math.sin(t * 2.6) * 0.12;
+    aura.material.uniforms.uOpacity.value = 0.24 + Math.sin(t * 2.6) * 0.08;
     miasma.material.uniforms.uTime.value = t;
     for (let i = 0; i < eyes.length; i++) {
       const e = eyes[i];
