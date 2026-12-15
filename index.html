@@ -1054,7 +1054,7 @@
     }
 
     body.touch-mode #questPrompt {
-      bottom: calc(var(--js) + 74px);
+      bottom: calc(var(--js) + 96px);
       font-size: 11px;
       padding: 5px 9px;
     }
@@ -1062,6 +1062,21 @@
     body.touch-mode #chargeStatus {
       bottom: calc(var(--js) + 118px);
       font-size: 11px;
+    }
+
+    /* 모바일에서는 메뉴·패널 내용이 길어도 스크롤해서 끝까지 볼 수 있게 한다 */
+    body.touch-mode #startScreen,
+    body.touch-mode #characterPanel,
+    body.touch-mode #statUpgradePanel,
+    body.touch-mode #questChoicePanel,
+    body.touch-mode #inventoryPanel,
+    body.touch-mode #shopPanel {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      align-items: flex-start;
+      padding-top: calc(env(safe-area-inset-top, 0px) + 18px);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
     }
 
     #touchControls {
@@ -1302,6 +1317,7 @@
     }
 
     #touchInteract {
+      position: absolute;
       right: var(--pad-r);
       bottom: calc(var(--pad-b) + var(--at) + 10px);
       width: 46px;
@@ -9954,6 +9970,14 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       });
 
       /* ---------- 시작 직후 상태 정리 ---------- */
+      const menuBodyEl = document.getElementById("menuPanelBody");
+      if (menuBodyEl) {
+        menuBodyEl.textContent =
+          "시작 버튼을 누르면 바로 전투 준비가 됩니다.\n" +
+          "왼쪽 조이스틱으로 이동하고, 화면을 드래그해 시점을 돌리세요.\n" +
+          "NPC에게 다가가 '대화' 버튼을 누르면 첫 퀘스트를 받을 수 있습니다.";
+      }
+
       const startButton = document.getElementById("startGameButton");
       if (startButton) {
         startButton.addEventListener("click", () => {
