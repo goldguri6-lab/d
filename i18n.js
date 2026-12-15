@@ -111,8 +111,8 @@ const EN = {
   "역사상 최고 수준의 주력 출력과 그라니테 블라스터를 사용하는 캐릭터입니다.": "Wields the highest cursed energy output in history and the Granite Blast.",
   "저주의 손가락 10개 필요": "Requires 10 Cursed Fingers",
   "해금은 가능하지만 실제 플레이 구현은 아직 준비 중입니다.": "Unlockable, though his playable build is still in progress.",
-  "현재 전투 스킬 세트는 이타도리 전용입니다.\nT 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만 선택 가능합니다.":
-    "The current combat skill set belongs to Itadori.\nPress T anytime to open the character panel; only Itadori is selectable here.",
+  "주력 강화형 근접 캐릭터입니다.\nT 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습니다.":
+    "A close-range fighter who raises his cursed energy output.\nPress T anytime to open the character panel and switch fighters.",
   "이타도리 유지 스킬:\n1. 주먹 연타\n2. 주력 전환\n3. 알겠습니다! 나나미!\n4. 푸가\n5. 각성":
     "Itadori's retained skills:\n1. Barrage\n2. Cursed Energy Shift\n3. Got it, Nanami!\n4. Fuga\n5. Awakening",
   "그림자 기반 술식 사용자입니다.\n화면 아래 손 대신 그림자 오라가 나타나고, 식신 소환 스킬을 사용할 수 있습니다.":

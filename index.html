@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Black Flash Arena</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0f18'/%3E%3Cpath d='M19 3 8 18h6l-2 11 12-16h-7z' fill='%23ffcf6b'/%3E%3C/svg%3E">
   <style>
     :root {
       --bg-top: #1a2230;
@@ -2576,6 +2577,38 @@
       pointer-events: auto;
     }
 
+    /* 패널 자체 닫기 버튼 — 데스크톱에서 패널을 열면 상점/인벤토리 버튼이
+       HUD와 함께 숨겨지므로, 마우스만으로 닫을 수 있게 패널 안에 둔다. */
+    .panelClose {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      border-radius: 8px;
+      background: rgba(8, 12, 20, 0.86);
+      color: #f2f5f7;
+      font: inherit;
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .panelClose:hover {
+      border-color: rgba(255, 190, 130, 0.55);
+    }
+
+    body.touch-mode .panelClose {
+      display: none;
+    }
+
     #hud::before {
       content: "";
       position: absolute;
@@ -3123,8 +3156,8 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
         <div class="characterDetail">
           <div id="characterPanelTag">Character</div>
           <div id="characterPanelTitle">이타도리</div>
-          <div id="characterPanelBody">현재 전투 스킬 세트는 이타도리 전용입니다.
-T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만 선택 가능합니다.</div>
+          <div id="characterPanelBody">주력 강화형 근접 캐릭터입니다.
+T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습니다.</div>
           <div id="characterSkillsNote" class="characterSkillsNote">이타도리 유지 스킬:
 1. 주먹 연타
 2. 주력 전환
@@ -3135,6 +3168,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       </div>
     </div>
     <div id="shopPanel">
+      <button id="shopClose" class="panelClose" type="button" aria-label="Close">×</button>
       <div><strong>주먹 스킨 상점</strong></div>
       <div id="coinText">코인: 0</div>
       <div class="shopItem">
@@ -3945,7 +3979,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       itadori: {
         name: "이타도리",
         tag: "Character",
-        body: "현재 전투 스킬 세트는 이타도리 전용입니다.\nT 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만 선택 가능합니다.",
+        body: "주력 강화형 근접 캐릭터입니다.\nT 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습니다.",
         skills: "이타도리 유지 스킬:\n1. 주먹 연타\n2. 주력 전환\n3. 알겠습니다! 나나미!\n4. 푸가\n5. 각성",
         locked: false
       },
@@ -10481,6 +10515,19 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       updateShopUi();
     }
 
+    function syncPanelOpenClass() {
+      document.body.classList.toggle(
+        "panel-open",
+        Boolean(
+          state.characterPanelOpen ||
+            state.statUpgradeOpen ||
+            state.inventoryOpen ||
+            state.questChoiceOpen ||
+            shopPanel.classList.contains("open")
+        )
+      );
+    }
+
     shopButton.addEventListener("click", () => {
       const willOpen = !shopPanel.classList.contains("open");
       closeCharacterPanel();
@@ -10489,7 +10536,17 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       closeQuestChoicePanel();
       shopPanel.classList.toggle("open", willOpen);
       updateShopUi();
+      syncPanelOpenClass();
     });
+
+    const shopCloseButton = document.getElementById("shopClose");
+    if (shopCloseButton) {
+      shopCloseButton.addEventListener("click", () => {
+        closeShopPanel();
+        updateShopUi();
+        syncPanelOpenClass();
+      });
+    }
 
     for (const button of shopSkinButtons) {
       button.addEventListener("click", () => {
