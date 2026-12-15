@@ -774,7 +774,7 @@ class FX {
       samples = 0;
     }
     this.rtScene = new THREE.WebGLRenderTarget(w, h, { ...opts, samples });
-    this.rtScene.texture.colorSpace = THREE.SRGBColorSpace;
+    this.rtScene.texture.colorSpace = THREE.NoColorSpace;
     const bw = Math.max(2, Math.floor(w / 4));
     const bh = Math.max(2, Math.floor(h / 4));
     this.rtA = new THREE.WebGLRenderTarget(bw, bh, { ...opts, depthBuffer: false });
@@ -792,8 +792,8 @@ class FX {
     this.brightMat = new THREE.ShaderMaterial({
       uniforms: {
         tScene: { value: null },
-        uThreshold: { value: 0.62 },
-        uKnee: { value: 0.42 }
+        uThreshold: { value: 0.40 },
+        uKnee: { value: 0.38 }
       },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: `
@@ -863,6 +863,12 @@ class FX {
         uniform float uTime;
         varying vec2 vUv;
 
+        vec3 toSRGB(vec3 c) {
+          vec3 lo = c * 12.92;
+          vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(0.4166667)) - 0.055;
+          return mix(lo, hi, step(vec3(0.0031308), c));
+        }
+
         void main() {
           vec2 d = vUv - 0.5;
           float r2 = dot(d, d);
@@ -885,7 +891,7 @@ class FX {
           // 플래시
           c += uFlashColor * uFlash * (1.0 - r2 * 1.1);
 
-          gl_FragColor = vec4(c, 1.0);
+          gl_FragColor = vec4(toSRGB(max(c, vec3(0.0))), 1.0);
         }
       `,
       depthTest: false,
