@@ -289,6 +289,52 @@ function makeCrackTexture() {
   return toTexture(c);
 }
 
+/* 절차적 화염 스프라이트 (프레임별) */
+function makeFlameTexture(seed) {
+  const S = 128;
+  const { c, ctx } = canvas2d(S, S);
+  let state = (seed * 2654435761) % 4294967296;
+  const rnd = () => {
+    state = (state * 1664525 + 1013904223) & 0xffffffff;
+    return (state >>> 0) / 4294967296;
+  };
+  for (let i = 0; i < 16; i++) {
+    const t = i / 16;
+    const x = 64 + (rnd() - 0.5) * 46 * (1 - t * 0.5);
+    const y = 108 - t * 84;
+    const r = 32 * (1 - t * 0.66) + 5;
+    const hot = t < 0.32;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    if (hot) {
+      g.addColorStop(0, "rgba(255,255,244,0.98)");
+      g.addColorStop(0.35, "rgba(255,226,150,0.78)");
+      g.addColorStop(0.7, "rgba(255,140,40,0.28)");
+      g.addColorStop(1, "rgba(120,20,0,0)");
+    } else {
+      g.addColorStop(0, "rgba(255,196,110,0.5)");
+      g.addColorStop(0.45, "rgba(240,110,20,0.32)");
+      g.addColorStop(1, "rgba(80,10,0,0)");
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+  for (let i = 0; i < 10; i++) {
+    const x = 64 + (rnd() - 0.5) * 60;
+    const y = rnd() * 46;
+    const r = rand(2, 7);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(255,230,170,0.7)");
+    g.addColorStop(1, "rgba(255,120,20,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+  return toTexture(c);
+}
+
 /* 연기 / 그림자 안개 (일반 블렌딩) */
 function makeSmokeTexture() {
   const S = 128;
@@ -471,16 +517,21 @@ class FX {
       rune: makeRuneTexture("ring"),
       runeHex: makeRuneTexture("hex"),
       crack: makeCrackTexture(),
-      smoke: makeSmokeTexture()
+      smoke: makeSmokeTexture(),
+      flame: [makeFlameTexture(3), makeFlameTexture(11), makeFlameTexture(27)]
     };
 
     this.sparks = new ParticleField(scene, 5200, this.tex.dot, THREE.AdditiveBlending, 2);
     this.streaks = new ParticleField(scene, 1400, this.tex.star, THREE.AdditiveBlending, 2);
     this.smoke = new ParticleField(scene, 900, this.tex.smoke, THREE.NormalBlending, 1);
+    this.fireFields = this.tex.flame.map(
+      (tex) => new ParticleField(scene, 700, tex, THREE.AdditiveBlending, 2)
+    );
     this.sparks.points.renderOrder = 3;
 
     this._buildPools();
     this._buildLights();
+    this._buildDebris();
     this._buildOverlays(hud || document.getElementById("hud") || document.body);
     this._buildPost();
 
@@ -652,6 +703,29 @@ class FX {
       light.position.set(0, -50, 0);
       this.scene.add(light);
       this.lights.push({ light, life: 0, maxLife: 1, peak: 0 });
+    }
+  }
+
+  _buildDebris() {
+    this.debris = [];
+    const geos = [
+      new THREE.TetrahedronGeometry(0.16, 0),
+      new THREE.BoxGeometry(0.2, 0.13, 0.16),
+      new THREE.IcosahedronGeometry(0.13, 0)
+    ];
+    for (let i = 0; i < 64; i++) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x6f675c,
+        roughness: 0.92,
+        metalness: 0.04,
+        transparent: true,
+        opacity: 1
+      });
+      const mesh = new THREE.Mesh(geos[i % geos.length], mat);
+      mesh.visible = false;
+      mesh.castShadow = false;
+      this.scene.add(mesh);
+      this.debris.push({ mesh, mat, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, spin: 0 });
     }
   }
 
@@ -1235,6 +1309,126 @@ class FX {
     item.expand = o.expand == null ? 1.25 : o.expand;
   }
 
+  /* ------------------------------------------------------- realistic */
+  /* 화염 폭발: 불티(flame sprite) + 잔불(ember) + 연기 + 조명 반짝임 */
+  fireBurst(position, opts = {}) {
+    if (!this.ready) return;
+    const power = opts.power == null ? 1 : opts.power;
+    const color = this.colorOf(opts.color == null ? 0xff7a18 : opts.color);
+    const count = Math.round((opts.count == null ? 46 : opts.count) * power);
+    const pos = position.clone();
+    for (let i = 0; i < count; i++) {
+      const field = this.fireFields[i % this.fireFields.length];
+      const theta = rand(0, TAU);
+      const spread = rand(0.25, 1) * (opts.spread == null ? 2.2 : opts.spread);
+      const bright = rand(0.75, 1.3);
+      field.spawn({
+        x: pos.x + rand(-0.4, 0.4) * power,
+        y: pos.y + rand(0, 0.5) * power,
+        z: pos.z + rand(-0.4, 0.4) * power,
+        vx: Math.cos(theta) * spread,
+        vy: rand(2.2, 6.5) * power * (opts.lift == null ? 1 : opts.lift),
+        vz: Math.sin(theta) * spread,
+        r: color.r * bright * 1.15,
+        g: color.g * bright,
+        b: color.b * bright * 0.8,
+        size0: rand(0.5, 1.0) * power,
+        size1: rand(1.0, 1.9) * power,
+        life: rand(0.5, 1.1) * (opts.life == null ? 1 : opts.life),
+        maxLife: 1.1,
+        gravity: -1.2,
+        drag: 1.1,
+        alpha: 0.9,
+        fadeIn: 0.05,
+        fadeOut: 0.5
+      });
+    }
+    // 잔불
+    this.burst({
+      position: pos,
+      color: 0xffb347,
+      count: Math.round(38 * power),
+      speed: 9 * power,
+      size: 0.13,
+      life: 0.9,
+      gravity: 5,
+      drag: 0.8,
+      lift: 3.5
+    });
+    // 연기
+    this.smokePlume(pos, { count: Math.round(14 * power), power });
+    this.light({ position: pos, color: 0xff8a30, intensity: 16 * power, life: 0.48, distance: 34 });
+    // 가세한 조명 반짝임
+    for (let i = 0; i < 3; i++) {
+      this.after(rand(0.02, 0.18), () =>
+        this.light({
+          position: pos.clone().add(new THREE.Vector3(rand(-1, 1), rand(0, 1.5), rand(-1, 1))),
+          color: 0xffa040,
+          intensity: (6 + rand(0, 8)) * power,
+          life: 0.16,
+          distance: 26
+        })
+      );
+    }
+  }
+
+  smokePlume(position, opts = {}) {
+    if (!this.ready) return;
+    const power = opts.power == null ? 1 : opts.power;
+    const count = Math.round(opts.count == null ? 10 : opts.count);
+    const color = this.colorOf(opts.color == null ? 0x1a1a1e : opts.color);
+    for (let i = 0; i < count; i++) {
+      this.smoke.spawn({
+        x: position.x + rand(-0.5, 0.5) * power,
+        y: position.y + rand(0, 0.4),
+        z: position.z + rand(-0.5, 0.5) * power,
+        vx: rand(-0.7, 0.7),
+        vy: rand(0.8, 2.4) * power,
+        vz: rand(-0.7, 0.7),
+        r: color.r,
+        g: color.g,
+        b: color.b,
+        size0: rand(0.8, 1.4) * power,
+        size1: rand(2.0, 3.4) * power,
+        life: rand(1.2, 2.2),
+        maxLife: 2.2,
+        gravity: -0.5,
+        drag: 0.7,
+        alpha: 0.42,
+        fadeIn: 0.3,
+        fadeOut: 0.9
+      });
+    }
+  }
+
+  /* 파편 비산 */
+  debrisBurst(position, opts = {}) {
+    if (!this.ready) return;
+    const power = opts.power == null ? 1 : opts.power;
+    const count = Math.round(opts.count == null ? 12 : opts.count);
+    const color = this.colorOf(opts.color == null ? 0x6f675c : opts.color);
+    let spawned = 0;
+    for (const item of this.debris) {
+      if (spawned >= count) break;
+      if (item.life > 0) continue;
+      item.life = rand(0.8, 1.6);
+      item.maxLife = item.life;
+      item.mesh.visible = true;
+      item.mesh.position.copy(position).add(new THREE.Vector3(rand(-0.3, 0.3), rand(0.1, 0.7), rand(-0.3, 0.3)));
+      const theta = rand(0, TAU);
+      const speed = rand(2.5, 8) * power;
+      item.vx = Math.cos(theta) * speed;
+      item.vz = Math.sin(theta) * speed;
+      item.vy = rand(2, 7) * power;
+      item.spin = rand(-8, 8);
+      item.mesh.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
+      item.mesh.scale.setScalar(rand(0.5, 1.3));
+      item.mat.color.copy(color);
+      item.mat.opacity = 1;
+      spawned++;
+    }
+  }
+
   light(o) {
     if (!this.ready) return;
     let best = null;
@@ -1365,6 +1559,8 @@ class FX {
       tilt: "camera"
     });
     this.light({ position: point, color: c, intensity: 9 * power, life: 0.18, distance: 22 });
+    this.debrisBurst(point, { power: 0.55 * power, count: Math.round(4 * power), color: 0x5e564c });
+    if (power > 1) this.smokePlume(point, { power: 0.7 * power, count: Math.round(4 * power) });
     this.shake(0.1 * power, 0.12);
     this.screenFlash(c, 0.1 * power, 6);
   }
@@ -1393,6 +1589,8 @@ class FX {
     this.bolt({ from: this.eye().add(this.forward().multiplyScalar(0.6)), to: p, color: 0xff1a1a, life: 0.22, segments: 12, amp: 0.5, radius: 0.09, branches: 3 });
     this.bolt({ from: p.clone().add(new THREE.Vector3(0, 14, 0)), to: p, color: 0xffffff, life: 0.18, segments: 9, amp: 1.2, radius: 0.07, branches: 2 });
     this.crack({ position: this.playerFeet().clone().setY(0.03), color: 0xff4a4a, radius: 4.2, life: 1.4 });
+    this.debrisBurst(p, { power: 1.2, count: 14, color: 0x4a4040 });
+    this.smokePlume(p, { power: 0.9, count: 8, color: 0x241a1a });
     this.tintScreen(0xff2222, 0.22, 1.6);
     window.setTimeout(() => { this.bloomBoost = 0; }, 220);
   }
@@ -1503,6 +1701,31 @@ class FX {
     this.sparks.update(delta);
     this.streaks.update(delta);
     this.smoke.update(delta);
+    for (const field of this.fireFields) field.update(delta);
+
+    // 파편
+    for (const item of this.debris) {
+      if (item.life <= 0) {
+        if (item.mesh.visible) item.mesh.visible = false;
+        continue;
+      }
+      item.life -= delta;
+      item.vy -= 16 * delta;
+      item.mesh.position.x += item.vx * delta;
+      item.mesh.position.y += item.vy * delta;
+      item.mesh.position.z += item.vz * delta;
+      if (item.mesh.position.y < 0.08) {
+        item.mesh.position.y = 0.08;
+        item.vy = Math.abs(item.vy) * 0.32;
+        item.vx *= 0.66;
+        item.vz *= 0.66;
+      }
+      item.mesh.rotation.x += item.spin * delta * 0.6;
+      item.mesh.rotation.y += item.spin * delta;
+      const t = 1 - item.life / item.maxLife;
+      item.mat.opacity = t > 0.6 ? Math.max(0, 1 - (t - 0.6) / 0.4) : 1;
+      if (item.life <= 0) item.mesh.visible = false;
+    }
 
     const cam = this.camera;
     const fovHeightScale = cam && this.renderer
@@ -1511,6 +1734,7 @@ class FX {
     this.sparks.uniforms.uScale.value = fovHeightScale;
     this.streaks.uniforms.uScale.value = fovHeightScale;
     this.smoke.uniforms.uScale.value = fovHeightScale;
+    for (const field of this.fireFields) field.uniforms.uScale.value = fovHeightScale;
 
     // 풀 업데이트
     for (const item of this.pool) {
@@ -1745,6 +1969,9 @@ function itadori4({ fx, feet, forward, eye, accent, aim }) {
   fx.after(0.55, () => {
     const p = aim.clone();
     fx.burst({ position: p, color: 0xff7a18, count: 120, speed: 20, size: 0.4, life: 0.8, jitter: 0.6, gravity: 5, drag: 1.8 });
+    fx.fireBurst(p.clone().setY(0.55), { power: 1.7, count: 74, spread: 3.0 });
+    fx.debrisBurst(p.clone().setY(0.35), { power: 1.5, count: 16, color: 0x7c6550 });
+    fx.smokePlume(p.clone().setY(1.0), { power: 1.5, count: 16 });
     fx.burst({ position: p.clone().setY(0.2), color: 0xffb347, count: 60, speed: 14, size: 0.34, life: 1.2, flat: true, lift: 12, gravity: 4, floor: 0.05 });
     fx.pillar({ position: p.clone().setY(0), color: 0xff6a10, radius: 2.2, height: 16, life: 1.1, opacity: 0.9, expand: 1.6 });
     fx.pillar({ position: p.clone().setY(0), color: 0xfff2c0, radius: 0.7, height: 18, life: 0.7, opacity: 1 });
@@ -1872,6 +2099,8 @@ function choso2({ fx, feet, forward, right, accent }) {
     fx.after(i * 0.07, () => {
       fx.dome({ position: p, color: 0x9c0c1a, radius: 0.5, radius1: 2.8, life: 0.35, opacity: 0.9, pow: 1.6 });
       fx.burst({ position: p, color: 0xff2b3c, count: 55, speed: 14, size: 0.26, life: 0.55, gravity: 6, drag: 2 });
+      fx.debrisBurst(p, { power: 0.55, count: 4, color: 0x5c1418 });
+      fx.smokePlume(p, { power: 0.5, count: 3, color: 0x3a0a10 });
       fx.ring({ position: p, color: 0xff4050, radius0: 0.4, radius1: 4, life: 0.4, tilt: "camera" });
       fx.ring({ position: p, color: 0x6b0410, radius0: 0.6, radius1: 2.6, life: 0.55, tilt: "camera", opacity: 0.7 });
     });
@@ -2206,6 +2435,9 @@ function sukuna4({ fx, feet, forward, eye, accent, aim }) {
   fx.after(0.55, () => {
     const p = aim.clone();
     fx.burst({ position: p, color: 0xff5a10, count: 130, speed: 22, size: 0.42, life: 0.9, jitter: 0.7, gravity: 5, drag: 1.6 });
+    fx.fireBurst(p.clone().setY(0.6), { power: 1.9, count: 80, spread: 3.2 });
+    fx.debrisBurst(p.clone().setY(0.4), { power: 1.7, count: 18, color: 0x6e5544 });
+    fx.smokePlume(p.clone().setY(1.1), { power: 1.6, count: 18 });
     fx.pillar({ position: p.clone().setY(0), color: 0xff4a08, radius: 2.6, height: 18, life: 1.2, opacity: 0.9, expand: 1.5 });
     fx.pillar({ position: p.clone().setY(0), color: 0xfff0c0, radius: 0.8, height: 20, life: 0.7, opacity: 1 });
     fx.ring({ position: p.clone().setY(0.04), color: 0xff5a10, radius0: 0.6, radius1: 14, life: 1.0, ground: true });

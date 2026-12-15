@@ -2504,6 +2504,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js";
     import { BFX, BFX_ACCENTS } from "./bfx.js";
+    import { createHand, decorateSkinMaterial } from "./hand.js";
 
     window.__BFA_ERRORS = [];
     window.addEventListener("error", (event) => window.__BFA_ERRORS.push(String((event && event.message) || event)));
@@ -2870,17 +2871,26 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     scene.add(camera);
 
     const fistMaterial = new THREE.MeshStandardMaterial({ color: 0xf0d4b1, roughness: 0.65 });
+    decorateSkinMaterial(fistMaterial);
     const armMaterial = new THREE.MeshStandardMaterial({ color: 0x2c313a, roughness: 0.9 });
+    const cuffMaterial = new THREE.MeshStandardMaterial({ color: 0x1b2028, roughness: 0.72, metalness: 0.08 });
 
-    const leftFist = buildFist(fistMaterial, armMaterial);
+    const leftFist = buildFist(fistMaterial, armMaterial, "left");
+    leftFist.scale.setScalar(1.08);
     leftFist.position.set(-0.55, -0.6, -1.15);
     leftFist.rotation.set(0.15, 0.1, 0.12);
     fistGroup.add(leftFist);
 
-    const rightFist = buildFist(fistMaterial, armMaterial);
+    const rightFist = buildFist(fistMaterial, armMaterial, "right");
+    rightFist.scale.setScalar(1.08);
     rightFist.position.set(0.55, -0.6, -1.15);
     rightFist.rotation.set(0.15, -0.1, -0.12);
     fistGroup.add(rightFist);
+
+    // 손을 비추는 카메라 라이트 — 어두운 전장에서도 손의 음영이 살아나게 한다.
+    const handLight = new THREE.PointLight(0xcfe0ff, 1.15, 3.2, 2);
+    handLight.position.set(0.1, 0.35, 0.15);
+    camera.add(handLight);
     const megumiShadowAura = buildMegumiShadowAura();
     camera.add(megumiShadowAura);
 
@@ -4393,18 +4403,16 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    function buildFist(handMat, sleeveMat) {
-      const root = new THREE.Group();
-
-      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.78), sleeveMat);
-      sleeve.position.z = 0.22;
-      root.add(sleeve);
-
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), handMat);
-      hand.position.z = -0.24;
-      root.add(hand);
-
-      return root;
+    function buildFist(handMat, sleeveMat, side = "right") {
+      const hand = createHand({
+        side,
+        skinMaterial: handMat,
+        sleeveMaterial: sleeveMat,
+        cuffMaterial
+      });
+      hand.group.userData.rig = hand;
+      hand.group.userData.side = side;
+      return hand.group;
     }
 
     function buildFoot(shoeMat, legMat) {
@@ -6642,6 +6650,49 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       enemyHpSprite.position.copy(enemy.position).add(new THREE.Vector3(0, 4.2, 0));
     }
 
+    /* ---------------------------------------------------------------
+       1인칭 손 포즈 — 기본/주먹/손바닥/움켜쥐기/조준/제스처
+       --------------------------------------------------------------- */
+    let handPoseName = "idle";
+    let handPoseTimer = 0;
+
+    const SKILL_HAND_POSE = {
+      itadori: ["fist", "claw", "open", "point", "fist"],
+      megumi: ["claw", "point", "open", "cast", "cast"],
+      choso: ["point", "open", "chop", "claw", "claw"],
+      gojo: ["point", "open", "snap", "cast", "cast"],
+      ishigori: ["point", "point", "claw", "open", "claw"],
+      toji: ["fist", "chop", "point", "claw", "fist"],
+      sukuna: ["chop", "chop", "chop", "point", "claw"]
+    };
+
+    function setHandSkillPose(characterId, index) {
+      const table = SKILL_HAND_POSE[characterId] || SKILL_HAND_POSE.itadori;
+      handPoseName = table[index] || "cast";
+      handPoseTimer = handPoseName === "fist" ? 0.34 : 0.62;
+      const rightRig = rightFist.userData.rig;
+      const leftRig = leftFist.userData.rig;
+      if (rightRig && (handPoseName === "point" || handPoseName === "snap")) rightRig.snapGesture();
+      if (leftRig && handPoseName === "cast") leftRig.snapGesture();
+    }
+
+    function updateHandRigs(delta) {
+      const time = performance.now() * 0.001;
+      if (handPoseTimer > 0) handPoseTimer = Math.max(0, handPoseTimer - delta);
+      let pose = "idle";
+      if (handPoseTimer > 0) pose = handPoseName;
+      if (state.blackFlashBuffTimer > 0) pose = "fist";
+      if (state.buffTimer > 0 || state.tojiPowerTimer > 0 || state.chosoFlowPlusTimer > 0) pose = "claw";
+      if (state.ishigoriChargeActive) pose = "claw";
+      if (Math.max(state.leftPunchWeight, state.rightPunchWeight) > 0.3) pose = "fist";
+      for (const fist of [leftFist, rightFist]) {
+        const hand = fist.userData.rig;
+        if (!hand) continue;
+        if (hand.rig.poseName !== pose) hand.setPose(pose, 0.3);
+        hand.update(delta, time);
+      }
+    }
+
     function updateFists(delta) {
       state.leftPunchWeight = Math.max(0, state.leftPunchWeight - delta * 8);
       state.rightPunchWeight = Math.max(0, state.rightPunchWeight - delta * 8);
@@ -6662,6 +6713,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       const swayY = Math.cos(time * 8) * 0.012;
       const jumpOffset = (camera.position.y - groundHeight) * 0.08;
       const flamePulse = 0.85 + Math.sin(time * 18) * 0.15;
+
+      updateHandRigs(delta);
 
       leftFlame.visible = state.blackFlashBuffTimer > 0;
       rightFlame.visible = state.blackFlashBuffTimer > 0;
@@ -7186,7 +7239,9 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       playTyphoonSound();
       if (BFX.ready) {
         BFX.impact(position.clone().setY(1.2), { color: 0xff7a18, power: 1.5 });
-        BFX.burst({ position: position.clone().setY(0.4), color: 0xff9a40, count: 40, speed: 9, size: 0.34, life: 1.1, lift: 9, gravity: 3, floor: 0.05, drag: 1.1 });
+        BFX.fireBurst(position.clone().setY(0.4), { power: 1.2, count: 54, spread: 2.8, life: 1.3 });
+        BFX.debrisBurst(position.clone().setY(0.3), { power: 1.1, count: 10, color: 0x6d5646 });
+        BFX.smokePlume(position.clone().setY(1.2), { power: 1.2, count: 12 });
       }
     }
 
@@ -11105,6 +11160,7 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
           if (after > before + 0.0001) {
             BFX.cast(state.currentCharacter, entry.index);
             pulseSkillPanel(entry.index);
+            setHandSkillPose(state.currentCharacter, entry.index);
           }
         };
       }
