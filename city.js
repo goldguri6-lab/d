@@ -88,7 +88,7 @@ function buildAsphalt(THREE, seed, size) {
   const r = rough.getContext("2d");
   const ht = height.getContext("2d");
 
-  c.fillStyle = "#0c0e12";
+  c.fillStyle = "#1b1e24";
   c.fillRect(0, 0, size, size);
   r.fillStyle = "#d0d0d0";
   r.fillRect(0, 0, size, size);
@@ -100,7 +100,7 @@ function buildAsphalt(THREE, seed, size) {
   for (let i = 0; i < grains; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const v = 8 + Math.floor(rand() * 52);
+    const v = 18 + Math.floor(rand() * 64);
     c.fillStyle = `rgba(${v},${v + 2},${v + 6},${0.1 + rand() * 0.4})`;
     const s = 1 + rand() * 2;
     c.fillRect(x, y, s, s);
@@ -116,7 +116,7 @@ function buildAsphalt(THREE, seed, size) {
     const h = size * (0.05 + rand() * 0.16);
     c.save();
     c.globalAlpha = 0.3 + rand() * 0.3;
-    c.fillStyle = rand() > 0.5 ? "#171a20" : "#06070a";
+    c.fillStyle = rand() > 0.5 ? "#262a31" : "#101216";
     c.beginPath();
     c.ellipse(x, y, w * 0.5, h * 0.5, rand() * TAU, 0, TAU);
     c.fill();
@@ -840,9 +840,10 @@ export function createTokyoCity(THREE, options = {}) {
     roughnessMap: asphalt.roughnessMap,
     normalMap: asphalt.normalMap,
     normalScale: new THREE.Vector2(0.7, 0.7),
-    color: 0x8d95a3,
-    roughness: 1,
-    metalness: 0.28
+    color: 0xb9c1cd,
+    roughness: 0.92,
+    metalness: 0.35,
+    envMapIntensity: 0.85
   });
 
   const sidewalk = buildSidewalk(THREE, 21, texSize, "#3c4046");
@@ -933,18 +934,18 @@ export function createTokyoCity(THREE, options = {}) {
 
   /* --------------------------------------------------------- 지면/도로 */
   const groundAsphalt = buildAsphalt(THREE, 99, Math.min(texSize, 512));
-  groundAsphalt.map.repeat.set(60, 60);
-  groundAsphalt.roughnessMap.repeat.set(60, 60);
-  groundAsphalt.normalMap.repeat.set(60, 60);
+  groundAsphalt.map.repeat.set(112, 112);
+  groundAsphalt.roughnessMap.repeat.set(112, 112);
+  groundAsphalt.normalMap.repeat.set(112, 112);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(CITY_LAYOUT.groundSize, CITY_LAYOUT.groundSize),
     new THREE.MeshStandardMaterial({
       map: groundAsphalt.map,
       roughnessMap: groundAsphalt.roughnessMap,
       normalMap: groundAsphalt.normalMap,
-      color: 0x555b66,
-      roughness: 1,
-      metalness: 0.15
+      color: 0x7a828f,
+      roughness: 0.95,
+      metalness: 0.18
     })
   );
   ground.rotation.x = -Math.PI / 2;
@@ -953,11 +954,18 @@ export function createTokyoCity(THREE, options = {}) {
   group.add(ground);
   staticTargets.push(ground);
 
-  const planeGeo = new THREE.PlaneGeometry(1, 1);
+  function makeTiledPlane(w, d, tileSize = 9) {
+    const geo = new THREE.PlaneGeometry(w, d, 1, 1);
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * (w / tileSize), uv.getY(i) * (d / tileSize));
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
   function addRoad(x, z, w, d) {
-    const mesh = new THREE.Mesh(planeGeo, roadMat);
+    const mesh = new THREE.Mesh(makeTiledPlane(w, d, 8), roadMat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.scale.set(w, d, 1);
     mesh.position.set(x, 0.012, z);
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -1913,7 +1921,7 @@ export function createTokyoCity(THREE, options = {}) {
       group.add(front);
       staticTargets.push(front);
       signHalos.push({ x, y: 1.4, z, color: new THREE.Color(0xbfe0ff), size: 3.2 });
-      reflectionTransforms.push({ x: x + Math.sin(rot) * 1.6, z: z + Math.cos(rot) * 1.6, rot, sx: 1.8, sz: 4.5, color: new THREE.Color(0x9fd0ff) });
+      reflectionTransforms.push({ x: x + Math.sin(rot) * 1.2, z: z + Math.cos(rot) * 1.2, rot, sx: 1.1, sz: 3.2, color: new THREE.Color(0x5f86b8) });
     });
   })();
 
@@ -2046,7 +2054,9 @@ export function createTokyoCity(THREE, options = {}) {
   (function buildSkylineRings() {
     const mat = new THREE.MeshBasicMaterial({
       map: buildSkyline(THREE, 61),
+      color: 0x5a6684,
       transparent: true,
+      opacity: 0.9,
       depthWrite: false,
       toneMapped: false,
       side: THREE.BackSide
@@ -2057,8 +2067,9 @@ export function createTokyoCity(THREE, options = {}) {
 
     const mat2 = new THREE.MeshBasicMaterial({
       map: buildSkyline(THREE, 62),
+      color: 0x4a5573,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.8,
       depthWrite: false,
       toneMapped: false,
       side: THREE.BackSide

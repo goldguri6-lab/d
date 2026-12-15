@@ -3133,8 +3133,8 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
     const supportSummons = [];
     const tojiEffects = [];
 
-    scene.add(new THREE.HemisphereLight(0x5468a0, 0x0c0a12, 0.75));
-    const sun = new THREE.DirectionalLight(0x9fb8ff, 0.85);
+    scene.add(new THREE.HemisphereLight(0x5c72ac, 0x14121c, 1.05));
+    const sun = new THREE.DirectionalLight(0xa8c0ff, 1.15);
     sun.position.set(-38, 66, -28);
     sun.castShadow = true;
     sun.shadow.mapSize.set(QUALITY_TIER === "medium" ? 1024 : 2048, QUALITY_TIER === "medium" ? 1024 : 2048);
