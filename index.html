@@ -9829,25 +9829,6 @@ T 키로 언제든 캐릭터 창을 열 수 있으며, 지금은 이타도리만
       });
     }
 
-    function getQuestArrowTarget() {
-      if (sukunaQuest.stage === "hunt") {
-        let nearest = null;
-        let best = Infinity;
-        for (const monster of questMonsters) {
-          if (!monster.alive) continue;
-          const d = camera.position.distanceTo(monster.group.position);
-          if (d < best) {
-            best = d;
-            nearest = monster.group.position;
-          }
-        }
-        return nearest || sukunaNpc.position;
-      }
-      if (sukunaQuest.stage === "boss") return fingerBossArenaCenter;
-      if (sukunaQuest.stage === "report") return sukunaNpc.position;
-      return questNpc.position;
-    }
-
     updateQuestUi = function() {
       if (sukunaQuest.stage === "hunt") {
         questText.textContent = `스쿠나 퀘스트: 주령 ${Math.min(sukunaQuest.kills, sukunaQuest.targetKills)} / ${sukunaQuest.targetKills} 토벌`;
