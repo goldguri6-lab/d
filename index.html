@@ -12895,6 +12895,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       PVP.setArenaVisible(true);
       document.body.classList.add("pvp-match");
       document.body.classList.remove("menu-open");
+      if (startScreen) startScreen.classList.add("hidden");
       pvpOverlayEl.classList.add("hidden");
       pvpRoomPanelEl.classList.add("hidden");
       pvpResultEl.classList.add("hidden");
@@ -13170,9 +13171,9 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       onLobby: (info) => {
         pvpOnlineEl.textContent = T("접속 {n}명").replace("{n}", String(info.online || info.players.length + 1));
         renderPvpRoomList(info);
-        if (info.waiting > 0) {
-          pvpQueueStateEl.hidden = false;
-          if (PVP.queue.active) {
+        if (!PVP.queue.active) {
+          pvpQueueStateEl.hidden = info.waiting <= 0;
+          if (info.waiting > 0) {
             pvpQueueStateEl.textContent = T("대기 중인 플레이어 {n}명 · 곧 매칭됩니다…").replace("{n}", String(info.waiting));
           }
         }

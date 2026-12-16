@@ -45,6 +45,13 @@ const AVATAR_HAIR = {
   toji: 0x14161d,
   sukuna: 0xe48ba6
 };
+const SKIN_ACCENTS = {
+  default: null,
+  crimson: 0xff3b2f,
+  azure: 0x3b8bff,
+  obsidian: 0xc2ccda,
+  tokyo_phantom: 0xffb066
+};
 const AVATAR_UNIFORM = {
   itadori: 0x1d2430,
   megumi: 0x141a26,
@@ -757,10 +764,11 @@ class PvPController {
         hp: prev ? prev.hp : PVP_CONFIG.maxHp
       });
     }
-    // 호스트가 끊기면 다음 사람이 방장을 이어받는다(빈 방이 되지 않게)
+    // 방장이 끊겨 아무도 호스트가 아닐 때만 다음 사람이 방장을 이어받는다
     if (!this.room.isHost) {
+      const hostPresent = Array.from(roster.values()).some((player) => player.host);
       const sorted = Array.from(roster.keys()).sort();
-      if (sorted.length && sorted[0] === this.identity.id) {
+      if (!hostPresent && sorted.length && sorted[0] === this.identity.id) {
         this.room.isHost = true;
         this._refreshPresenceMeta();
       }
@@ -1091,6 +1099,10 @@ class PvPController {
       remote.char = payload.c;
       this._applyAvatarTheme(remote);
     }
+    if (payload.s && payload.s !== remote.skin) {
+      remote.skin = payload.s;
+      this._applyAvatarTheme(remote);
+    }
   }
 
   _onRemoteHp(id, hp) {
@@ -1260,6 +1272,7 @@ class PvPController {
       few: 0
     };
     this._refreshPlate(remote);
+    this._applyAvatarTheme(remote);
     this.remotes.set(payload.i, remote);
     this.ui.onRemoteJoin({ id: payload.i, name });
     return remote;
@@ -1401,7 +1414,9 @@ class PvPController {
   }
 
   _applyAvatarTheme(remote) {
-    const accent = AVATAR_ACCENTS[remote.char] || AVATAR_ACCENTS.itadori;
+    const base = AVATAR_ACCENTS[remote.char] || AVATAR_ACCENTS.itadori;
+    const skinAccent = SKIN_ACCENTS[remote.skin];
+    const accent = skinAccent == null ? base : skinAccent;
     if (remote.parts) {
       remote.parts.accentMat.color.setHex(accent);
       remote.parts.accentMat.emissive.setHex(accent);
