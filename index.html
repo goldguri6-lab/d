@@ -7901,10 +7901,10 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         clearcoat: 0.12,
         clearcoatRoughness: 0.55
       }));
-      const clothMat = new THREE.MeshStandardMaterial({ color: 0x1a2030, roughness: 0.72, metalness: 0.12 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: 0xd32424, roughness: 0.52, metalness: 0.18 });
-      const pantMat = new THREE.MeshStandardMaterial({ color: 0x141720, roughness: 0.78, metalness: 0.08 });
-      const shoeMat = new THREE.MeshStandardMaterial({ color: 0x12141a, roughness: 0.42, metalness: 0.25 });
+      const clothMat = new THREE.MeshStandardMaterial({ color: 0x2e3b56, roughness: 0.58, metalness: 0.16, emissive: 0x101828, emissiveIntensity: 0.35 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xe03232, roughness: 0.48, metalness: 0.2, emissive: 0x3a0808, emissiveIntensity: 0.35 });
+      const pantMat = new THREE.MeshStandardMaterial({ color: 0x232a3b, roughness: 0.65, metalness: 0.12, emissive: 0x0c1018, emissiveIntensity: 0.3 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0x2a2d36, roughness: 0.38, metalness: 0.3, emissive: 0x0e1015, emissiveIntensity: 0.25 });
       const hairMat = new THREE.MeshStandardMaterial({ color: 0x1a151a, roughness: 0.62, metalness: 0.12 });
       const eyeMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
@@ -8148,8 +8148,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           d.hairMat.color.setHex(0xd9b66c);
         } else {
           // 이타도리
-          d.clothMat.color.setHex(0x1a2030);
-          d.trimMat.color.setHex(0xd32424);
+          d.clothMat.color.setHex(0x2e3b56);
+          d.trimMat.color.setHex(0xe03232);
           d.hairMat.color.setHex(0xf08ca4);
         }
 

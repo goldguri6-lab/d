@@ -1611,7 +1611,7 @@ export function createTokyoCity(THREE, options = {}) {
     const coneMat = new THREE.MeshBasicMaterial({
       map: coneTex,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide
