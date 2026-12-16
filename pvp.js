@@ -1347,22 +1347,23 @@ class PvPController {
     jacket.position.set(0, 1.66, 0.01);
     group.add(jacket);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 16), skinMat);
-    head.position.set(0, 2.06, 0.01);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 16), skinMat);
+    head.position.set(0, 2.04, 0.02);
     head.castShadow = true;
     group.add(head);
 
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.255, 14, 14), hairMat);
-    hair.scale.set(1.06, 0.82, 1.06);
-    hair.position.set(0, 2.13, -0.05);
+    // 머리카락은 뒤통수+정수리만 덮는 캡 형태로 얹어 얼굴이 드러나게 한다
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.262, 16, 16), hairMat);
+    hair.scale.set(1.04, 0.74, 1.0);
+    hair.position.set(0, 2.16, -0.07);
     group.add(hair);
 
-    const eyeGeo = new THREE.BoxGeometry(0.06, 0.05, 0.03);
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xf6fbff, emissive: accent, emissiveIntensity: 0.8, roughness: 0.4 });
+    const eyeGeo = new THREE.BoxGeometry(0.07, 0.055, 0.02);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xf6fbff, emissive: accent, emissiveIntensity: 0.9, roughness: 0.4 });
     const eyeLeft = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeLeft.position.set(-0.085, 2.06, 0.255);
+    eyeLeft.position.set(-0.088, 2.06, 0.243);
     const eyeRight = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeRight.position.set(0.085, 2.06, 0.255);
+    eyeRight.position.set(0.088, 2.06, 0.243);
     group.add(eyeLeft, eyeRight);
 
     if (charId === "gojo") {
