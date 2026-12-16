@@ -2433,6 +2433,28 @@
     }
     body.touch-mode #viewToggle { bottom: 282px; right: 14px; padding: 6px 10px; font-size: 10px; }
 
+    #botToggle {
+      position: absolute;
+      right: 20px;
+      bottom: 270px;
+      padding: 7px 12px;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: rgba(255, 228, 228, 0.92);
+      background: rgba(8, 12, 20, 0.78);
+      border: 1px solid rgba(255, 130, 145, 0.48);
+      border-radius: 3px;
+      cursor: pointer;
+      z-index: 6;
+    }
+    #botToggle.on {
+      color: #fff2f4;
+      border-color: rgba(255, 95, 125, 0.92);
+      background: rgba(110, 20, 38, 0.86);
+      box-shadow: 0 0 14px rgba(255, 70, 105, 0.42);
+    }
+    body.touch-mode #botToggle { bottom: 320px; right: 14px; padding: 6px 10px; font-size: 10px; }
+
     /* KR / EN 언어 전환 (게임 중 HUD 우측) */
     #langToggle {
       position: absolute;
@@ -3243,6 +3265,7 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
     <button id="inventoryButton" type="button">인벤토리</button>
     <button id="bgmToggle" type="button" aria-label="배경음악 켜기/끄기">BGM ON</button>
     <button id="viewToggle" type="button" aria-label="시점 전환 (1인칭/3인칭)">📷 1인칭 (V)</button>
+    <button id="botToggle" type="button" aria-label="AI 봇 대전 켜기/끄기">🤖 봇 대전 (B)</button>
     <div id="langToggle" role="group" aria-label="언어 전환">
       <button type="button" data-lang="ko" aria-label="한국어로 보기">KR</button>
       <button type="button" data-lang="en" aria-label="View in English">EN</button>
@@ -3595,6 +3618,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
     const state = {
       thirdPerson: new URLSearchParams(window.location.search).get("view") === "3rd",
+      botBattleActive: false,
       pointerLocked: false,
       moveForward: false,
       moveBackward: false,
@@ -3726,6 +3750,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     const battleBgm = document.getElementById("battleBgm");
     const bgmToggleButton = document.getElementById("bgmToggle");
     const viewToggleButton = document.getElementById("viewToggle");
+    const botToggleButton = document.getElementById("botToggle");
     let bgmMuted = false;
     let battleBgmWanted = false;
     const sukunaQuest = {
@@ -5653,6 +5678,9 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           break;
         case "KeyV":
           toggleViewMode();
+          break;
+        case "KeyB":
+          toggleBotBattle();
           break;
         case "KeyE":
           if (!interactNearestNpc()) interactQuestNpc();
@@ -8103,6 +8131,203 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       return root;
     }
 
+    /* ---------------- AI 봇 대전 (주술사 라이벌 봇) ---------------- */
+    const arenaBots = [];
+    const BOT_PRESETS = [
+      { id: "gojo", ko: "고죠 봇", en: "Gojo Bot", cloth: 0x1e273c, trim: 0x3b82f6, pant: 0x1a2234, hair: 0xeef6ff, eye: 0x62d6ff, blindfold: true, aura: 0x4fb4ff },
+      { id: "itadori", ko: "이타도리 봇", en: "Itadori Bot", cloth: 0x26324c, trim: 0xe03232, pant: 0x202736, hair: 0xf490a6, eye: 0xf87171, blindfold: false, aura: 0xff3b52 },
+      { id: "sukuna", ko: "스쿠나 봇", en: "Sukuna Bot", cloth: 0xd8cdb8, trim: 0x991b1b, pant: 0x1b191d, hair: 0xf08098, eye: 0xff2626, blindfold: false, aura: 0xff1e2d },
+      { id: "megumi", ko: "메구미 봇", en: "Megumi Bot", cloth: 0x1b2436, trim: 0x38bdf8, pant: 0x182030, hair: 0x161822, eye: 0x7dd3fc, blindfold: false, aura: 0x38bdf8 }
+    ];
+
+    function makeBotHpSprite(name, hp, maxHp) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 64;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.85, 0.46, 1);
+      sprite.position.set(0, 2.35, 0);
+      sprite.userData = { canvas, ctx: canvas.getContext("2d"), tex, name };
+      updateBotHpSprite(sprite, hp, maxHp);
+      return sprite;
+    }
+
+    function updateBotHpSprite(sprite, hp, maxHp) {
+      if (!sprite || !sprite.userData || !sprite.userData.ctx) return;
+      const { canvas, ctx, tex, name } = sprite.userData;
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "rgba(8, 12, 22, 0.78)";
+      ctx.fillRect(18, 8, w - 36, 44);
+      ctx.strokeStyle = "rgba(255, 110, 130, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(18, 8, w - 36, 44);
+      ctx.fillStyle = "#fff4f6";
+      ctx.font = "bold 18px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(name + "  " + Math.max(0, Math.round(hp)) + "/" + maxHp, w / 2, 29);
+      const ratio = Math.max(0, Math.min(1, hp / maxHp));
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.fillRect(30, 38, w - 60, 8);
+      ctx.fillStyle = ratio > 0.4 ? "#ff4d6d" : "#ff9f1c";
+      ctx.fillRect(30, 38, (w - 60) * ratio, 8);
+      tex.needsUpdate = true;
+    }
+
+    function spawnArenaBot(index = 0) {
+      const preset = BOT_PRESETS[Math.floor(Math.random() * BOT_PRESETS.length)];
+      const avatar = buildLocalTpAvatar();
+      const d = avatar.userData;
+      d.clothMat.color.setHex(preset.cloth);
+      d.trimMat.color.setHex(preset.trim);
+      d.pantMat.color.setHex(preset.pant);
+      d.hairMat.color.setHex(preset.hair);
+      d.eyeMat.emissive.setHex(preset.eye);
+      d.blindfold.visible = Boolean(preset.blindfold);
+      d.auraMat.color.setHex(preset.aura);
+      d.auraMat.opacity = 0.28;
+      avatar.visible = true;
+
+      const hitbox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 2.05, 1.15),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitbox.position.y = 1.05;
+      avatar.add(hitbox);
+
+      const label = state.lang === "en" ? preset.en : preset.ko;
+      const maxHp = 120;
+      const hpSprite = makeBotHpSprite(label, maxHp, maxHp);
+      avatar.add(hpSprite);
+
+      const fwd = getForwardVector();
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const sideOffset = index % 2 === 0 ? -2.6 : 2.6;
+      const spawnPos = camera.position.clone()
+        .addScaledVector(fwd, 7.5 + index * 1.4)
+        .addScaledVector(right, sideOffset);
+      avatar.position.set(spawnPos.x, 0, spawnPos.z);
+
+      scene.add(avatar);
+      return {
+        id: "bot-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+        preset,
+        group: avatar,
+        hitbox,
+        hpSprite,
+        hp: maxHp,
+        maxHp,
+        alive: true,
+        respawnTimer: 0,
+        attackCooldown: 1.0 + Math.random() * 0.8,
+        swingTimer: 0,
+        hitFlash: 0
+      };
+    }
+
+    function clearArenaBots() {
+      for (const bot of arenaBots) {
+        scene.remove(bot.group);
+      }
+      arenaBots.length = 0;
+    }
+
+    function syncBotToggleUi() {
+      if (!botToggleButton) return;
+      const isEn = state.lang === "en";
+      if (state.botBattleActive) {
+        botToggleButton.textContent = isEn ? "🤖 Bots ON (B)" : "🤖 봇 ON (B)";
+      } else {
+        botToggleButton.textContent = isEn ? "🤖 Bot Battle (B)" : "🤖 봇 대전 (B)";
+      }
+      botToggleButton.classList.toggle("on", state.botBattleActive);
+    }
+
+    function toggleBotBattle() {
+      state.botBattleActive = !state.botBattleActive;
+      syncBotToggleUi();
+      if (state.botBattleActive) {
+        clearArenaBots();
+        arenaBots.push(spawnArenaBot(0), spawnArenaBot(1));
+        showCenterText(state.lang === "en" ? "BOT BATTLE START!" : "봇 대전 시작! (2체)", 1400);
+      } else {
+        clearArenaBots();
+        showCenterText(state.lang === "en" ? "BOT BATTLE ENDED" : "봇 대전 종료", 1100);
+      }
+    }
+
+    if (botToggleButton) {
+      botToggleButton.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleBotBattle();
+      });
+      syncBotToggleUi();
+    }
+
+    function updateArenaBots(delta) {
+      if (!state.botBattleActive) return;
+      const now = performance.now() * 0.001;
+      for (let i = 0; i < arenaBots.length; i++) {
+        const bot = arenaBots[i];
+        if (!bot.alive) {
+          bot.respawnTimer -= delta;
+          if (bot.respawnTimer <= 0) {
+            scene.remove(bot.group);
+            arenaBots[i] = spawnArenaBot(i);
+          }
+          continue;
+        }
+        const d = bot.group.userData;
+        const toPlayer = new THREE.Vector3(
+          camera.position.x - bot.group.position.x,
+          0,
+          camera.position.z - bot.group.position.z
+        );
+        const dist = toPlayer.length() || 0.001;
+        const dir = toPlayer.clone().divideScalar(dist);
+        bot.group.rotation.y = Math.atan2(dir.x, dir.z);
+
+        let moving = false;
+        if (dist > 2.25) {
+          const speed = dist > 9 ? 6.2 : 4.5;
+          bot.group.position.addScaledVector(dir, speed * delta);
+          moving = true;
+        }
+
+        const stride = moving ? Math.sin(now * 9.5 + i * 1.7) * 0.6 : 0;
+        d.leftLeg.hip.rotation.x = stride;
+        d.rightLeg.hip.rotation.x = -stride;
+        d.leftArm.shoulder.rotation.x = -stride * 0.75;
+        d.rightArm.shoulder.rotation.x = stride * 0.75;
+
+        if (bot.swingTimer > 0) {
+          bot.swingTimer = Math.max(0, bot.swingTimer - delta);
+          const p = Math.sin((bot.swingTimer / 0.28) * Math.PI);
+          d.rightArm.shoulder.rotation.x = -1.6 * p;
+        }
+        if (bot.hitFlash > 0) {
+          bot.hitFlash = Math.max(0, bot.hitFlash - delta);
+          d.clothMat.emissive.setHex(bot.hitFlash > 0 ? 0xff4444 : 0x101828);
+          d.clothMat.emissiveIntensity = bot.hitFlash > 0 ? 1.1 : 0.35;
+        }
+
+        d.auraRing.rotation.z = now * 1.4;
+        bot.attackCooldown -= delta;
+        if (dist <= 2.95 && bot.attackCooldown <= 0 && !state.isDead) {
+          bot.attackCooldown = 1.65 + Math.random() * 0.65;
+          bot.swingTimer = 0.28;
+          const hitPos = bot.group.position.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(dir, 0.9);
+          if (BFX && BFX.ready) BFX.impact(hitPos, { color: bot.preset.aura, power: 0.75 });
+          state.playerHealth = Math.max(1, state.playerHealth - (4 + Math.floor(Math.random() * 4)));
+          updateHud();
+        }
+      }
+    }
+
     const localTpAvatar = buildLocalTpAvatar();
     const tpLookTarget = new THREE.Vector3();
     const tpDesiredPos = new THREE.Vector3();
@@ -9736,6 +9961,16 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           getCenter: () => monster.group.position.clone().add(new THREE.Vector3(0, 2.2, 0))
         });
       }
+      for (const bot of arenaBots) {
+        if (!bot.alive) continue;
+        targets.push({
+          type: "bot",
+          body: bot.group,
+          hitbox: bot.hitbox,
+          bot,
+          getCenter: () => bot.group.position.clone().add(new THREE.Vector3(0, 1.3, 0))
+        });
+      }
       return targets;
     }
 
@@ -9787,6 +10022,26 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           endFingerBossQuest("clear");
         } else {
           updateFingerBossUi();
+        }
+      } else if (target.type === "bot") {
+        const bot = target.bot;
+        if (!bot || !bot.alive) return false;
+        bot.hp = Math.max(0, bot.hp - dmg);
+        bot.hitFlash = 0.16;
+        showDamageNumber(center, dmg, { crit });
+        updateBotHpSprite(bot.hpSprite, bot.hp, bot.maxHp);
+        if (knockback > 0) {
+          const pushDir = getForwardVector();
+          bot.group.position.addScaledVector(pushDir, knockback * 0.75);
+        }
+        if (bot.hp <= 0) {
+          bot.alive = false;
+          bot.respawnTimer = 3.5;
+          bot.group.visible = false;
+          questState.coins += 3;
+          gainExperience(15);
+          showCenterText(state.lang === "en" ? "BOT KO! +3 COINS" : "봇 격파! +3 코인", 1100);
+          if (BFX && BFX.ready) BFX.impact(center, { color: bot.preset.aura, power: 1.4 });
         }
       } else {
         const monster = target.monster;
@@ -12975,6 +13230,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       updateMovement(delta);
       updatePlayerAvatar(delta);
       updateThirdPersonView(delta);
+      updateArenaBots(delta);
       updateSukunaUnlockCutscene(delta);
       updateEnemy(delta);
       updateDomain(delta);
