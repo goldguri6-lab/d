@@ -19,6 +19,19 @@ const EN = {
     "This is the title screen — combat only begins once you start. Check the menu on the left, then jump in.",
   "게임 시작": "Start Game",
   "시작 화면을 닫고 전투 준비 상태로 들어갑니다.": "Close the title screen and get combat-ready.",
+  "🆕 업데이트 내역": "🆕 Update Notes",
+  "새로 추가된 기능과 적용·사용 방법을 확인합니다.": "See what's new and how to use each feature.",
+  "🆕 업데이트 내역 & 사용법": "🆕 Update Notes & How to Play",
+  "■ v1.3 — 🤖 AI 봇 대전 모드\n• 변경: 고죠·이타도리·스쿠나·메구미 AI 봇과 언제든 1:2 대전 가능 (격파 시 +3 코인, +15 EXP)\n• 적용/사용법: 화면 오른쪽 '🤖 봇 대전 (B)' 버튼 클릭 또는 PC에서 B 키를 누르세요. 다시 누르면 종료됩니다.\n\n■ v1.2 — 🌧️ 시부야 실사화 리마스터 & 대형 조이스틱\n• 변경: 시부야 밤비 파티클, 거울 반사 물웅덩이, 건물 네온·아바타 림라이트 강화, 왼쪽 이동 조이스틱 대폭 확대\n• 적용/사용법: 접속 시 자동 적용되며 모바일은 왼쪽 큰 조이스틱으로 편하게 이동할 수 있습니다.\n\n■ v1.1 — 🎥 3인칭 시점 & 안전 구역 분리\n• 변경: 캐릭터 풀바디 3인칭 시점 추가, 안전 광장 몬스터 제거(결계 전용 사냥터)\n• 적용/사용법: 우측 '📷 1인칭 (V)' 버튼 클릭 또는 V 키로 시점 전환, 광장 남쪽 붉은 아치에서 결계 입장.\n\n■ v1.0 — 🌐 글로벌 실시간 PvP 멀티플레이\n• 변경: 전 세계 유저와 빠른 매칭 및 방 코드 대전 지원\n• 적용/사용법: 왼쪽 메뉴 '글로벌 멀티플레이' 버튼을 눌러 입장하세요.":
+    "■ v1.3 — 🤖 AI Bot Battle Mode\n• What's New: Fight 1v2 anytime against Gojo, Itadori, Sukuna & Megumi AI bots (+3 Coins, +15 EXP per KO).\n• How to Use: Click '🤖 Bot Battle (B)' on the right or press B on PC. Click again to turn off.\n\n■ v1.2 — 🌧️ Shibuya Realism Remaster & Larger Joystick\n• What's New: Shibuya night rain particles, mirror-reflective puddles, stronger neon & avatar rim lighting, and a much larger mobile stick.\n• How to Use: Applied automatically on load — mobile players can move easily with the enlarged left stick.\n\n■ v1.1 — 🎥 Third-Person Mode & Safe Plaza Split\n• What's New: Full-body 3rd-person camera added; monsters removed from Safe Plaza (now spawn only inside the Barrier).\n• How to Use: Click '📷 1st Person (V)' on the right or press V to toggle view; enter the Barrier via the southern red arch.\n\n■ v1.0 — 🌐 Global Real-Time PvP Multiplayer\n• What's New: Worldwide Quick Match and 4-digit Room Code duels.\n• How to Use: Select 'Global Multiplayer' from the left menu.",
+  "메인 화면을 닫으면 게임 월드는 그대로 유지되며 클릭 후 전투가 시작됩니다.\n\n[🆕 최신 업데이트 v1.3]\n• 🤖 AI 봇 대전: 우측 '🤖 봇 대전 (B)' 버튼 또는 B키로 봇 2명 소환\n• 🎥 3인칭 시점: 우측 '📷 1인칭 (V)' 버튼 또는 V키로 전환\n• 🌧️ 시부야 밤비 · 거울 물웅덩이 실사화 & 대형 모바일 조이스틱 적용\n→ 자세한 변경점과 사용법은 왼쪽 '🆕 업데이트 내역'에서 확인하세요!":
+    "Closing this screen keeps the world running, and combat begins once you click.\n\n[🆕 Latest Update v1.3]\n• 🤖 AI Bot Battle: Click '🤖 Bot Battle (B)' on the right or press B to spawn 2 rival bots.\n• 🎥 3rd-Person View: Click '📷 1st Person (V)' on the right or press V to switch camera.\n• 🌧️ Shibuya Night Rain, Mirror Puddles & Larger Mobile Stick active.\n→ Check '🆕 Update Notes' on the left for full details & controls!",
+  "시작을 누르면 바로 전투 준비 상태가 됩니다.\n왼쪽 큰 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 공격/점프/스킬 1~5 버튼으로 전투하세요.\n\n[🆕 최신 업데이트 v1.3]\n• 🤖 AI 봇 대전: 우측 '🤖 봇 대전 (B)' 버튼으로 봇 소환!\n• 🎥 3인칭 시점: 우측 '📷 1인칭 (V)' 버튼으로 전환!\n→ 자세한 내역은 왼쪽 '🆕 업데이트 내역'을 눌러 확인하세요.":
+    "Tap Start to get combat-ready right away.\nUse the larger left stick to move, drag to look, and tap Attack / Jump / Skills 1–5 on the right.\n\n[🆕 Latest Update v1.3]\n• 🤖 AI Bot Battle: Tap '🤖 Bot Battle (B)' on the right to spawn bots!\n• 🎥 3rd-Person View: Tap '📷 1st Person (V)' on the right to switch!\n→ Tap '🆕 Update Notes' on the left for full details.",
+  "📷 1인칭 (V)": "📷 1st Person (V)",
+  "🤖 봇 대전 (B)": "🤖 Bot Battle (B)",
+  "시점 전환 (1인칭/3인칭)": "Toggle camera view (1st/3rd person)",
+  "AI 봇 대전 켜기/끄기": "Toggle AI Bot Battle",
   "제작자 보기": "About the Creator",
   "이 게임을 만든 사람의 정보를 확인합니다.": "See who made this game.",
   "튜토리얼": "Tutorial",

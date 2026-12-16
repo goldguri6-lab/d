@@ -14602,6 +14602,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         renderSkillBar(true);
         setStartMenuPage(currentStartMenuPage);
         syncBgmToggle();
+        syncViewToggle();
+        syncBotToggle();
         shopButton.textContent = T("상점");
         updateHintText();
         if (lastSaveMessage) updateSaveStatus(lastSaveMessage);
