@@ -153,33 +153,33 @@ function buildAsphalt(THREE, seed, size) {
   }
 
   // 젖은 노면: 러프니스 낮은 물웅덩이 + 반사 하이라이트
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 42; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const w = size * (0.05 + rand() * 0.22);
-    const h = size * (0.02 + rand() * 0.1);
+    const w = size * (0.06 + rand() * 0.24);
+    const h = size * (0.03 + rand() * 0.12);
     const rot = rand() * TAU;
     r.save();
-    r.globalAlpha = 0.6 + rand() * 0.4;
-    r.fillStyle = "#0b0b0b";
+    r.globalAlpha = 0.75 + rand() * 0.25;
+    r.fillStyle = "#040404";
     r.beginPath();
     r.ellipse(x, y, w * 0.5, h * 0.5, rot, 0, TAU);
     r.fill();
     r.restore();
     const grad = c.createRadialGradient(x, y, 1, x, y, w * 0.5);
-    grad.addColorStop(0, "rgba(118,150,210,0.22)");
-    grad.addColorStop(0.7, "rgba(80,110,170,0.08)");
+    grad.addColorStop(0, i % 3 === 0 ? "rgba(130,195,255,0.34)" : i % 3 === 1 ? "rgba(255,140,190,0.26)" : "rgba(165,195,245,0.3)");
+    grad.addColorStop(0.65, "rgba(85,120,185,0.12)");
     grad.addColorStop(1, "rgba(80,110,170,0)");
     c.save();
-    c.globalAlpha = 0.7;
+    c.globalAlpha = 0.85;
     c.fillStyle = grad;
     c.beginPath();
     c.ellipse(x, y, w * 0.5, h * 0.5, rot, 0, TAU);
     c.fill();
     c.restore();
     ht.save();
-    ht.globalAlpha = 0.8;
-    ht.fillStyle = "#6e6e6e";
+    ht.globalAlpha = 0.85;
+    ht.fillStyle = "#626262";
     ht.beginPath();
     ht.ellipse(x, y, w * 0.5, h * 0.5, rot, 0, TAU);
     ht.fill();
@@ -713,12 +713,12 @@ function buildSky(THREE) {
   glow.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = glow;
   g.fillRect(0, 0, W, H);
-  const neonPalette = ["rgba(255,70,130,0.45)", "rgba(70,220,255,0.42)", "rgba(255,180,90,0.48)", "rgba(170,100,255,0.4)"];
-  for (let i = 0; i < 42; i++) {
+  const neonPalette = ["rgba(255,70,130,0.68)", "rgba(70,220,255,0.65)", "rgba(255,180,90,0.68)", "rgba(170,100,255,0.62)"];
+  for (let i = 0; i < 64; i++) {
     const nx = rand() * W;
-    const ny = H * (0.56 + rand() * 0.34);
-    const nw = 18 + rand() * 76;
-    const nh = 10 + rand() * 34;
+    const ny = H * (0.54 + rand() * 0.36);
+    const nw = 20 + rand() * 82;
+    const nh = 12 + rand() * 38;
     const ng = g.createRadialGradient(nx, ny, 2, nx, ny, nw);
     ng.addColorStop(0, neonPalette[i % neonPalette.length]);
     ng.addColorStop(1, "rgba(0,0,0,0)");
@@ -851,14 +851,14 @@ export function createTokyoCity(THREE, options = {}) {
     map: asphalt.map,
     roughnessMap: asphalt.roughnessMap,
     normalMap: asphalt.normalMap,
-    normalScale: new THREE.Vector2(1.35, 1.35),
-    color: 0xc9cfd9,
-    roughness: 0.88,
-    metalness: 0.12,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.16,
+    normalScale: new THREE.Vector2(1.55, 1.55),
+    color: 0xd0d7e2,
+    roughness: 0.86,
+    metalness: 0.16,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.1,
     clearcoatRoughnessMap: asphalt.roughnessMap,
-    envMapIntensity: 2.15
+    envMapIntensity: 2.65
   });
 
   const sidewalk = buildSidewalk(THREE, 21, texSize, "#3c4046");
@@ -869,13 +869,13 @@ export function createTokyoCity(THREE, options = {}) {
     map: sidewalk.map,
     roughnessMap: sidewalk.roughnessMap,
     normalMap: sidewalk.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    color: 0x9aa2af,
-    roughness: 0.86,
-    metalness: 0.1,
-    clearcoat: 0.48,
-    clearcoatRoughness: 0.34,
-    envMapIntensity: 1.35
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    color: 0xa4acb9,
+    roughness: 0.82,
+    metalness: 0.12,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 1.65
   });
 
   const concreteTex = buildSidewalk(THREE, 33, Math.min(texSize, 512), "#5b5f66");
@@ -912,12 +912,12 @@ export function createTokyoCity(THREE, options = {}) {
       map: tex.map,
       emissiveMap: tex.emissiveMap,
       normalMap: tex.normalMap,
-      normalScale: new THREE.Vector2(1.2, 1.2),
+      normalScale: new THREE.Vector2(1.4, 1.4),
       emissive: 0xffffff,
-      emissiveIntensity: 1.22,
-      roughness: 0.68,
-      metalness: 0.22,
-      envMapIntensity: 1.15
+      emissiveIntensity: 1.45,
+      roughness: 0.48,
+      metalness: 0.36,
+      envMapIntensity: 1.75
     }));
   }
 
@@ -2089,32 +2089,56 @@ export function createTokyoCity(THREE, options = {}) {
 
   /* ------------------------------------------------------ 물웅덩이 데칼 */
   (function buildPuddles() {
-    if (tier < 2) return;
-    const geo = new THREE.PlaneGeometry(1, 1);
-    const mat = new THREE.MeshBasicMaterial({
-      map: glowMap,
+    const geo = new THREE.CircleGeometry(0.5, 22);
+    const mirrorMat = new THREE.MeshPhysicalMaterial({
+      color: 0x101826,
+      roughness: 0.03,
+      metalness: 0.94,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 3.4,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.72,
+      depthWrite: false
+    });
+    const neonColors = [0x66ccff, 0xff5e99, 0xffb86c];
+    const glowMats = neonColors.map((col) => new THREE.MeshBasicMaterial({
+      map: glowMap,
+      color: col,
+      transparent: true,
+      opacity: 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false
-    });
-    const count = tier >= 3 ? 30 : 18;
+    }));
+    const count = tier >= 3 ? 42 : 28;
     for (let i = 0; i < count; i++) {
-      const puddle = new THREE.Mesh(geo, mat);
       const alongX = rand() > 0.5;
       const road = alongX
         ? CITY_LAYOUT.roadZ[Math.floor(rand() * CITY_LAYOUT.roadZ.length)]
         : CITY_LAYOUT.roadX[Math.floor(rand() * CITY_LAYOUT.roadX.length)];
-      const t = (rand() - 0.5) * 240;
-      if (alongX) puddle.position.set(road.z + (rand() - 0.5) * 9, 0.04, t);
-      else puddle.position.set(t, 0.04, road.x + (rand() - 0.5) * 9);
+      const t = (rand() - 0.5) * 230;
+      const px = alongX ? road.z + (rand() - 0.5) * 9 : t;
+      const pz = alongX ? t : road.x + (rand() - 0.5) * 9;
+      const rotZ = rand() * TAU;
+      const sx = 3.0 + rand() * 6.5;
+      const sy = sx * (0.48 + rand() * 0.55);
+
+      const puddle = new THREE.Mesh(geo, mirrorMat);
+      puddle.position.set(px, 0.035, pz);
       puddle.rotation.x = -Math.PI / 2;
-      puddle.rotation.z = rand() * TAU;
-      const s = 2.5 + rand() * 6;
-      puddle.scale.set(s, s * (0.5 + rand() * 0.6), 1);
+      puddle.rotation.z = rotZ;
+      puddle.scale.set(sx, sy, 1);
       group.add(puddle);
       staticTargets.push(puddle);
+
+      const neonGlow = new THREE.Mesh(geo, glowMats[i % glowMats.length]);
+      neonGlow.position.set(px, 0.042, pz);
+      neonGlow.rotation.x = -Math.PI / 2;
+      neonGlow.rotation.z = rotZ;
+      neonGlow.scale.set(sx * 1.12, sy * 1.12, 1);
+      group.add(neonGlow);
+      staticTargets.push(neonGlow);
     }
   })();
 
