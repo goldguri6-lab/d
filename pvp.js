@@ -1364,8 +1364,8 @@ class PvPController {
 
     // 머리카락은 뒤통수+정수리만 덮는 캡 형태로 얹어 얼굴이 드러나게 한다
     const hair = new THREE.Mesh(new THREE.SphereGeometry(0.262, 16, 16), hairMat);
-    hair.scale.set(1.04, 0.74, 1.0);
-    hair.position.set(0, 2.16, -0.07);
+    hair.scale.set(1.03, 0.6, 1.0);
+    hair.position.set(0, 2.2, -0.06);
     group.add(hair);
 
     const eyeGeo = new THREE.BoxGeometry(0.07, 0.055, 0.02);
@@ -1414,8 +1414,9 @@ class PvPController {
     rightLeg.position.set(0.16, 0.47, 0);
     group.add(leftLeg, rightLeg);
 
-    const glow = new THREE.PointLight(accent, 6, 7, 2);
-    glow.position.set(0, 1.9, 0.5);
+    // 얼굴·몸이 밤에도 읽히도록 앞쪽에 약한 중성광을 둔다(색광은 얼굴을 물들여서 사용하지 않음)
+    const glow = new THREE.PointLight(0xffe6c8, 2.2, 5.5, 2);
+    glow.position.set(0, 2.0, 0.85);
     group.add(glow);
 
     const aura = new THREE.Mesh(
