@@ -8174,13 +8174,13 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         const shoulderOffset = 0.68;
         const avatarBaseY = Math.max(0, camera.position.y - groundHeight);
 
-        // 스프링 암: 카메라가 건물 내부로 들어가지 않도록 단계적 검사
+        // 스프링 암: 카메라가 건물 내부로 들어가지 않도록 단계적 검사 (최소 거리 2.1m 보장)
         let safeDist = maxDist;
-        for (let step = 0.4; step <= maxDist; step += 0.35) {
+        for (let step = 2.1; step <= maxDist; step += 0.35) {
           const px = camera.position.x - forwardX * step + rightX * shoulderOffset;
           const pz = camera.position.z - forwardZ * step + rightZ * shoulderOffset;
-          if (!PVP.active && city.isInsideBuilding(px, pz, 0.35)) {
-            safeDist = Math.max(0.65, step - 0.35);
+          if (!PVP.active && city.isInsideBuilding(px, pz, 0.12)) {
+            safeDist = Math.max(2.1, step - 0.35);
             break;
           }
         }
