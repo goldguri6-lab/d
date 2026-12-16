@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Black Flash Arena</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0f18'/%3E%3Cpath d='M19 3 8 18h6l-2 11 12-16h-7z' fill='%23ffcf6b'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./pvp.css?v=1">
   <style>
     :root {
       --bg-top: #1a2230;
@@ -2967,6 +2968,10 @@
             <strong>게임 시작</strong>
             <span>시작 화면을 닫고 전투 준비 상태로 들어갑니다.</span>
           </button>
+          <button id="pvpButton" class="menuButton" type="button">
+            <strong>글로벌 멀티플레이</strong>
+            <span>전 세계 플레이어와 실시간 PvP 결투 · 빠른 매칭 / 방 코드</span>
+          </button>
           <button id="creatorButton" class="menuButton" type="button">
             <strong>제작자 보기</strong>
             <span>이 게임을 만든 사람의 정보를 확인합니다.</span>
@@ -3034,6 +3039,96 @@
         </div>
       </div>
     </div>
+    <div id="pvpOverlay" class="hidden" aria-hidden="true">
+      <div class="pvpShell">
+        <div class="pvpHeader">
+          <div>
+            <div class="pvpEyebrow">Global Multiplayer</div>
+            <h2 class="pvpTitle">글로벌 멀티플레이 · PvP 결투</h2>
+          </div>
+          <div class="pvpHeaderRight">
+            <span id="pvpStatusDot" class="pvpDot"></span>
+            <span id="pvpStatusText" class="pvpStatus">연결 대기 중</span>
+            <span id="pvpOnline" class="pvpOnline">접속 0명</span>
+            <button id="pvpCloseButton" class="pvpIconButton" type="button" aria-label="멀티플레이 닫기">×</button>
+          </div>
+        </div>
+        <div class="pvpBody">
+          <section class="pvpCard">
+            <h3>내 프로필</h3>
+            <label class="pvpLabel" for="pvpNameInput">닉네임</label>
+            <input id="pvpNameInput" class="pvpInput" type="text" maxlength="12" autocomplete="off" placeholder="닉네임을 입력하세요">
+            <div class="pvpCharRow">
+              <span class="pvpLabel" style="margin:0">캐릭터</span>
+              <span id="pvpCharPreview" class="pvpCharPreview">이타도리 · 기본 스킨</span>
+            </div>
+            <p class="pvpNote">캐릭터와 스킨은 메인 화면에서 T 키로 바꿀 수 있고, 그대로 상대에게 보입니다.</p>
+          </section>
+          <section class="pvpCard">
+            <h3>빠른 매칭</h3>
+            <p>지금 대기 중인 플레이어와 자동으로 매칭됩니다. 먼저 3번 KO 시키면 승리합니다.</p>
+            <button id="pvpQuickButton" class="pvpPrimary" type="button">빠른 매칭 시작</button>
+            <div id="pvpQueueState" class="pvpQueueState" hidden>다른 플레이어를 찾는 중입니다…</div>
+          </section>
+          <section class="pvpCard">
+            <h3>방 코드로 대결</h3>
+            <p>방을 만들고 4자리 코드를 친구에게 알려 주세요. 2~4인 자유 대전이 가능합니다.</p>
+            <div class="pvpRoomRow">
+              <button id="pvpCreateButton" class="pvpSecondary" type="button">방 만들기</button>
+              <input id="pvpCodeInput" class="pvpInput pvpCodeInput" type="text" maxlength="6" autocomplete="off" inputmode="latin" placeholder="코드">
+              <button id="pvpJoinButton" class="pvpSecondary" type="button">참가</button>
+            </div>
+            <div id="pvpMyCode" class="pvpMyCode" hidden></div>
+          </section>
+          <section class="pvpCard">
+            <h3>열린 방 <span id="pvpRoomCount" class="pvpBadge">0</span></h3>
+            <div id="pvpRoomList" class="pvpRoomList">
+              <div class="pvpEmpty">아직 열린 방이 없습니다.</div>
+            </div>
+          </section>
+        </div>
+        <div class="pvpFooter">
+          <span>Supabase Realtime 기반 글로벌 서버 · 친구는 같은 방 코드를 입력하면 됩니다.</span>
+          <span>도쿄 리전 · 자동 재연결</span>
+        </div>
+      </div>
+    </div>
+    <div id="pvpRoomPanel" class="hidden" aria-hidden="true">
+      <div class="pvpRoomShell">
+        <div class="pvpEyebrow">Room Code</div>
+        <div id="pvpRoomCodeText" class="pvpRoomCode">----</div>
+        <div id="pvpRoomMetaText" class="pvpRoomMeta">친구에게 이 코드를 알려 주세요. 상대가 들어오면 자동으로 시작됩니다.</div>
+        <div id="pvpRoster" class="pvpRoster"></div>
+        <div class="pvpRoomActions">
+          <button id="pvpLeaveRoomButton" class="pvpSecondary" type="button">방 나가기</button>
+          <button id="pvpCopyCodeButton" class="pvpSecondary" type="button">코드 복사</button>
+        </div>
+      </div>
+    </div>
+    <div id="pvpMatchHud" class="hidden">
+      <div id="pvpScoreBar" class="pvpScoreBar">
+        <span class="score" id="pvpScoreMine">0</span>
+        <span class="vs">KO</span>
+        <span class="score" id="pvpScoreBest">0</span>
+      </div>
+      <div id="pvpFoes"></div>
+    </div>
+    <div id="pvpMatchButtons" class="hidden">
+      <button id="pvpMatchExitButton" class="pvpSmallButton" type="button">나가기</button>
+    </div>
+    <div id="pvpResult" class="hidden">
+      <div class="pvpResultShell">
+        <div class="pvpEyebrow">Match Result</div>
+        <div id="pvpResultTitle" class="pvpResultTitle">승리</div>
+        <div id="pvpResultSub" class="pvpRoomMeta"></div>
+        <div id="pvpResultScores" class="pvpResultScores"></div>
+        <div class="pvpResultActions">
+          <button id="pvpRematchButton" class="pvpPrimary" type="button" style="width:auto;padding:11px 20px">다시 대결</button>
+          <button id="pvpResultLobbyButton" class="pvpSecondary" type="button">로비로 돌아가기</button>
+        </div>
+      </div>
+    </div>
+    <div id="pvpToast"></div>
     <div id="hint">WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · E 대화</div>
     <div id="tutorialPanel">
       <div class="tutHead">
@@ -3279,6 +3374,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     import { createCursedSpirit, createSpecialGradeBoss, CURSE_GRADES } from "./curses.js?v=12";
     import { createSukunaCutscene } from "./sukuna.js?v=12";
     import { T, L, getLang, setLang, initLang, applyDomTranslations } from "./i18n.js?v=12";
+    import { PVP, PVP_CONFIG } from "./pvp.js?v=1";
 
     // ---- 언어(KR/EN) -------------------------------------------------------
     initLang(document.body);
@@ -5430,6 +5526,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       if (state.isDead) return;
       if (event.code === "Escape") {
         event.preventDefault();
+        if (PVP.active) return;
         toggleStatUpgradePanel();
         return;
       }
@@ -7230,6 +7327,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
       playPunch(state.activeHand === "right" ? "left" : "right");
       playPunchSound();
+      PVP.notifyAttack();
       if (TEMPORARY_2D_MODE && state.lastClickPoint && state.lastClickPointTimer > 0) {
         spawnClickAttackTrail(state.lastClickPoint.clone(), state.currentCharacter);
       }
@@ -7456,6 +7554,10 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     }
 
     function hitEnemy({ damage, critChance, knockback, source = "punch" }) {
+      if (PVP.active) {
+        PVP.tryMeleeHit({ damage, critChance, knockback });
+        return;
+      }
       if (!state.enemyAlive) return;
 
       const enemyCenter = new THREE.Vector3();
@@ -7637,6 +7739,18 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     }
 
     function updateMovement(delta) {
+      if (PVP.active && PVP.isInputBlocked) {
+        state.velocity.set(0, 0, 0);
+        const lookDampBlocked = 1 - Math.exp(-19 * delta);
+        state.yaw += (state.yawTarget - state.yaw) * lookDampBlocked;
+        state.pitch += (state.pitchTarget - state.pitch) * lookDampBlocked;
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = state.yaw;
+        camera.rotation.x = state.pitch;
+        camera.position.y = groundHeight;
+        updateHud();
+        return;
+      }
       if (state.isDead) {
         updateHud();
         return;
@@ -7741,7 +7855,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       }
       camera.position.addScaledVector(state.velocity, delta);
       // 건물/차량 충돌
-      city.resolveCollision(camera.position, 0.55);
+      if (!PVP.active) city.resolveCollision(camera.position, 0.55);
 
       if (isSprintActive && state.buffTimer <= 0) {
         state.energy = Math.max(0, state.energy - delta * 22);
@@ -7766,10 +7880,19 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
       camera.position.x = THREE.MathUtils.clamp(camera.position.x, -230, 230);
       camera.position.z = THREE.MathUtils.clamp(camera.position.z, -230, 230);
+      if (PVP.active) {
+        const arenaDist = Math.hypot(camera.position.x, camera.position.z);
+        const arenaLimit = 23.2;
+        if (arenaDist > arenaLimit) {
+          camera.position.x = (camera.position.x / arenaDist) * arenaLimit;
+          camera.position.z = (camera.position.z / arenaDist) * arenaLimit;
+        }
+      }
       updateHud();
     }
 
     function damagePlayer(amount) {
+      if (PVP.active) return;
       if (state.isDead) return;
       state.playerHealth = Math.max(0, state.playerHealth - amount);
       showDamageNumber(camera.position.clone().addScaledVector(getForwardVector(), 1.6).setY(camera.position.y - 0.4), amount, { hurt: true });
@@ -8769,6 +8892,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     }
 
     function getCombatTargets() {
+      if (PVP.active) return PVP.getTargets();
       const targets = [];
       if (state.enemyAlive) {
         targets.push({
@@ -8813,6 +8937,14 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
     function damageTargetEntity(target, amount, options = {}) {
       if (!target) return false;
+      if (target.type === "player") {
+        const ok = PVP.hitRemote(target.id, amount, { crit: Boolean(options.crit), knockback: options.knockback || 0 });
+        if (ok) {
+          playHitConfirmSound(options.feedback || "light");
+          triggerRumble([12]);
+        }
+        return ok;
+      }
       const dmg = Math.max(1, Math.round(amount));
       const knockback = options.knockback || 0;
       const crit = Boolean(options.crit);
@@ -10781,6 +10913,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     }
 
     function triggerPlayerDeath(message = "당신은 죽었다") {
+      if (PVP.active) return;
       if (state.isDead) return;
       state.isDead = true;
       state.respawnTimer = 3;
@@ -10962,6 +11095,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     }
 
     function resolveAttackTarget(maxRange = state.attackRange) {
+      if (PVP.active) return findAimTarget(maxRange, 0.2);
       if (TEMPORARY_2D_MODE) {
         const targets = [];
         if (state.enemyAlive) targets.push({ type: "boss", body: enemy, getCenter: () => enemy.position.clone().add(new THREE.Vector3(0, 2.2, 0)) });
@@ -11959,6 +12093,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       const delta = Math.min(clock.getDelta(), 0.033) * BFX.timeScale();
       const nowSec = performance.now() * 0.001;
 
+      PVP.update(delta);
+
       city.update(delta, nowSec, camera);
 
       // 가로등/달빛이 플레이어를 따라가 그림자 품질 유지
@@ -12485,6 +12621,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           const after = state.skillCooldowns[entry.key] || 0;
           if (after > before + 0.0001) {
             BFX.cast(state.currentCharacter, entry.index);
+            PVP.notifySkill(state.currentCharacter, entry.index);
             pulseSkillPanel(entry.index);
             setHandSkillPose(state.currentCharacter, entry.index);
           }
@@ -12615,8 +12752,569 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     installSkillVfx();
     renderSkillBar(true);
 
+    /* =========================================================================
+       글로벌 멀티플레이(PvP) 연동
+       - pvp.js 가 네트워크·아바타·전투 판정을 맡고, 여기서는 화면과 월드를 다룬다.
+       ========================================================================= */
+    const pvpOverlayEl = document.getElementById("pvpOverlay");
+    const pvpRoomPanelEl = document.getElementById("pvpRoomPanel");
+    const pvpMatchHudEl = document.getElementById("pvpMatchHud");
+    const pvpMatchButtonsEl = document.getElementById("pvpMatchButtons");
+    const pvpResultEl = document.getElementById("pvpResult");
+    const pvpToastEl = document.getElementById("pvpToast");
+    const pvpStatusDotEl = document.getElementById("pvpStatusDot");
+    const pvpStatusTextEl = document.getElementById("pvpStatusText");
+    const pvpOnlineEl = document.getElementById("pvpOnline");
+    const pvpNameInputEl = document.getElementById("pvpNameInput");
+    const pvpCharPreviewEl = document.getElementById("pvpCharPreview");
+    const pvpQuickButtonEl = document.getElementById("pvpQuickButton");
+    const pvpQueueStateEl = document.getElementById("pvpQueueState");
+    const pvpCodeInputEl = document.getElementById("pvpCodeInput");
+    const pvpMyCodeEl = document.getElementById("pvpMyCode");
+    const pvpRoomListEl = document.getElementById("pvpRoomList");
+    const pvpRoomCountEl = document.getElementById("pvpRoomCount");
+    const pvpRoomCodeTextEl = document.getElementById("pvpRoomCodeText");
+    const pvpRoomMetaTextEl = document.getElementById("pvpRoomMetaText");
+    const pvpRosterEl = document.getElementById("pvpRoster");
+    const pvpFoesEl = document.getElementById("pvpFoes");
+    const pvpScoreMineEl = document.getElementById("pvpScoreMine");
+    const pvpScoreBestEl = document.getElementById("pvpScoreBest");
+    const pvpResultTitleEl = document.getElementById("pvpResultTitle");
+    const pvpResultSubEl = document.getElementById("pvpResultSub");
+    const pvpResultScoresEl = document.getElementById("pvpResultScores");
+    const pvpRematchButtonEl = document.getElementById("pvpRematchButton");
+    const PVPHiddenProps = [];
+    let pvpToastTimer = 0;
+    let pvpPrevEnemyAlive = true;
+
+    function getPvpPlayerId() {
+      try {
+        let id = window.sessionStorage.getItem("bfa-pvp-id");
+        if (!id) {
+          id = "p" + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
+          window.sessionStorage.setItem("bfa-pvp-id", id);
+        }
+        return id;
+      } catch (err) {
+        return "p" + Math.random().toString(36).slice(2, 10);
+      }
+    }
+
+    function getPvpName() {
+      try {
+        const saved = window.localStorage.getItem("bfa-pvp-name");
+        if (saved) return saved;
+      } catch (err) {
+        /* ignore */
+      }
+      return "Player" + String(Math.floor(Math.random() * 9000) + 1000);
+    }
+
+    function savePvpName(name) {
+      try {
+        window.localStorage.setItem("bfa-pvp-name", name);
+      } catch (err) {
+        /* ignore */
+      }
+    }
+
+    function pvpToast(message) {
+      if (!pvpToastEl) return;
+      pvpToastEl.textContent = T(message);
+      pvpToastEl.classList.add("show");
+      window.clearTimeout(pvpToastTimer);
+      pvpToastTimer = window.setTimeout(() => pvpToastEl.classList.remove("show"), 3200);
+    }
+
+    function pvpHideWorldProps() {
+      PVPHiddenProps.length = 0;
+      const props = [questNpc, sukunaNpc, sukunaNpcMarker, safeZone, battleStage, hiddenQuestRelic, fingerBossDungeon, sukunaFingerBundle, fingerBoss, playerAvatar, enemy, enemyHpSprite];
+      for (const object of props) {
+        if (!object) continue;
+        PVPHiddenProps.push({ object, visible: object.visible });
+        object.visible = false;
+      }
+      for (const monster of questMonsters) {
+        if (!monster || !monster.group) continue;
+        PVPHiddenProps.push({ object: monster.group, visible: monster.group.visible });
+        monster.group.visible = false;
+      }
+    }
+
+    function pvpRestoreWorldProps() {
+      for (const entry of PVPHiddenProps) {
+        if (entry && entry.object) entry.object.visible = entry.visible;
+      }
+      PVPHiddenProps.length = 0;
+    }
+
+    function playRemoteSkillFx(position, characterId, index) {
+      if (!BFX || !BFX.ready) return;
+      const accent = (BFX_ACCENTS && BFX_ACCENTS[characterId]) || 0x8fd8ff;
+      const base = position.clone();
+      BFX.ring({ position: base.clone(), color: accent, radius0: 0.7, radius1: 5.4, life: 0.5, opacity: 0.9, tilt: "ground" });
+      BFX.burst({
+        position: base.clone().add(new THREE.Vector3(0, 1.3, 0)),
+        color: accent,
+        count: 22 + index * 4,
+        speed: 12 + index * 1.6,
+        size: 0.26,
+        life: 0.5,
+        jitter: 0.22,
+        gravity: 3,
+        drag: 2.4
+      });
+      if (index >= 2) {
+        BFX.streaksBurst(base.clone().add(new THREE.Vector3(0, 2, 0)), accent, 18, 24, 0.4, 0.45);
+      }
+      BFX.light({ position: base.clone().add(new THREE.Vector3(0, 2.2, 0)), color: accent, intensity: 7 + index, life: 0.28, distance: 18 });
+    }
+
+    function pvpApplyLocalDamage(amount, info) {
+      state.playerHealth = Math.max(0, state.playerHealth - amount);
+      showDamageNumber(
+        camera.position.clone().addScaledVector(getForwardVector(), 1.6).setY(camera.position.y - 0.4),
+        amount,
+        { hurt: true }
+      );
+      if (BFX && BFX.ready) BFX.tintScreen(0xff2020, 0.24, 5);
+      playHitConfirmSound("enemy");
+      screenShake(0.14, 0.18);
+      triggerRumble([40, 30, 55]);
+      updateHud();
+    }
+
+    function pvpStartFight(info) {
+      const spawn = (info && info.spawn) || { x: 0, z: 12, yaw: 0 };
+      const maxHp = (info && info.maxHp) || PVP_CONFIG.maxHp;
+      if (!document.body.classList.contains("pvp-match")) {
+        pvpPrevEnemyAlive = state.enemyAlive;
+        pvpHideWorldProps();
+      }
+      state.enemyAlive = false;
+      PVP.setArenaVisible(true);
+      document.body.classList.add("pvp-match");
+      document.body.classList.remove("menu-open");
+      pvpOverlayEl.classList.add("hidden");
+      pvpRoomPanelEl.classList.add("hidden");
+      pvpResultEl.classList.add("hidden");
+      pvpMatchHudEl.classList.remove("hidden");
+      pvpMatchButtonsEl.classList.remove("hidden");
+      state.gameStarted = true;
+      state.isDead = false;
+      state.respawnTimer = 0;
+      state.combatActive = false;
+      state.playerMaxHealth = maxHp;
+      state.playerHealth = maxHp;
+      state.energy = state.maxEnergy;
+      state.verticalVelocity = 0;
+      state.velocity.set(0, 0, 0);
+      state.moveForward = false;
+      state.moveBackward = false;
+      state.moveLeft = false;
+      state.moveRight = false;
+      state.sprinting = false;
+      camera.position.set(spawn.x, groundHeight, spawn.z);
+      state.yaw = spawn.yaw || 0;
+      state.yawTarget = state.yaw;
+      state.pitch = 0;
+      state.pitchTarget = 0;
+      crosshair.style.opacity = "1";
+      renderer.domElement.style.cursor = "none";
+      updateHud();
+      renderPvpFoes();
+      showCenterText(T("준비"), 700);
+    }
+
+    function pvpFightGo(info) {
+      const spawn = (info && info.spawn) || { x: 0, z: 12, yaw: 0 };
+      camera.position.set(spawn.x, groundHeight, spawn.z);
+      state.yaw = spawn.yaw || 0;
+      state.yawTarget = state.yaw;
+      state.velocity.set(0, 0, 0);
+      showCenterText("FIGHT!", 900);
+    }
+
+    function pvpEndMatch() {
+      document.body.classList.remove("pvp-match");
+      PVP.setArenaVisible(false);
+      pvpRestoreWorldProps();
+      pvpMatchHudEl.classList.add("hidden");
+      pvpMatchButtonsEl.classList.add("hidden");
+      pvpResultEl.classList.add("hidden");
+      pvpFoesEl.innerHTML = "";
+      state.playerMaxHealth = state.basePlayerMaxHealth;
+      state.playerHealth = state.playerMaxHealth;
+      state.enemyAlive = pvpPrevEnemyAlive;
+      state.isDead = false;
+      state.combatActive = false;
+      camera.position.set(-18, groundHeight, -8);
+      state.yaw = 0;
+      state.yawTarget = 0;
+      state.pitch = 0;
+      state.pitchTarget = 0;
+      state.velocity.set(0, 0, 0);
+      applyPlayerStatBonuses();
+      updateHud();
+      pvpOverlayEl.classList.remove("hidden");
+      renderPvpCharPreview();
+    }
+
+    function pvpRespawn(spawn, maxHp) {
+      camera.position.set(spawn.x, groundHeight, spawn.z);
+      state.playerHealth = maxHp;
+      state.isDead = false;
+      state.verticalVelocity = 0;
+      state.velocity.set(0, 0, 0);
+      state.yaw = spawn.yaw || 0;
+      state.yawTarget = state.yaw;
+      state.pitch = 0;
+      state.pitchTarget = 0;
+      updateHud();
+      showCenterText("RESPAWN", 700);
+    }
+
+    function pvpShowResult(info) {
+      const iWon = Boolean(info && info.iWon);
+      const players = (info && info.players) || [];
+      const scores = (info && info.scores) || {};
+      pvpResultTitleEl.textContent = iWon ? T("승리") : T("패배");
+      pvpResultTitleEl.className = "pvpResultTitle " + (iWon ? "win" : "lose");
+      pvpResultSubEl.textContent = iWon
+        ? T("먼저 3 KO 를 달성했습니다. 다시 대결해 보세요.")
+        : T("상대가 먼저 3 KO 를 달성했습니다. 다시 도전해 보세요.");
+      pvpResultScoresEl.innerHTML = "";
+      const sorted = players.slice().sort((a, b) => (scores[b.id] || 0) - (scores[a.id] || 0));
+      for (const player of sorted) {
+        if (!player) continue;
+        const row = document.createElement("div");
+        row.className = "pvpResultScoreRow";
+        const name = document.createElement("span");
+        name.textContent = player.id === PVP.identity.id ? `${player.name} (${T("나")})` : player.name;
+        const score = document.createElement("strong");
+        score.textContent = `${scores[player.id] || 0} KO`;
+        row.appendChild(name);
+        row.appendChild(score);
+        pvpResultScoresEl.appendChild(row);
+      }
+      pvpResultEl.classList.remove("hidden");
+      pvpRematchButtonEl.style.display = PVP.room && PVP.room.isHost ? "" : "none";
+    }
+
+    function renderPvpCharPreview() {
+      if (!pvpCharPreviewEl) return;
+      const charName = (characterRoster[state.currentCharacter] && characterRoster[state.currentCharacter].name) || state.currentCharacter;
+      const skinName = formatSkinName(questState.equippedSkin || "default");
+      pvpCharPreviewEl.textContent = `${T(charName)} · ${skinName}`;
+    }
+
+    function renderPvpFoes() {
+      if (!pvpFoesEl) return;
+      const myId = PVP.identity.id;
+      const players = PVP.getPlayers();
+      const scores = PVP.getScores();
+      const existing = new Map();
+      for (const node of Array.from(pvpFoesEl.children)) existing.set(node.dataset.id, node);
+      const keep = new Set();
+      for (const player of players) {
+        if (player.id === myId) continue;
+        keep.add(player.id);
+        let row = existing.get(player.id);
+        if (!row) {
+          row = document.createElement("div");
+          row.className = "pvpFoe";
+          row.dataset.id = player.id;
+          row.innerHTML = '<span class="name"></span><span class="bar"><span class="fill"></span></span>';
+          pvpFoesEl.appendChild(row);
+        }
+        const nameEl = row.querySelector(".name");
+        const fillEl = row.querySelector(".fill");
+        const remote = PVP.remotes.get ? PVP.remotes.get(player.id) : null;
+        const hp = remote ? remote.hp : PVP_CONFIG.maxHp;
+        nameEl.textContent = `${player.name} ${scores[player.id] || 0}`;
+        fillEl.style.width = `${Math.max(0, Math.min(100, (hp / PVP_CONFIG.maxHp) * 100))}%`;
+        row.classList.toggle("ko", Boolean(remote && remote.dead));
+      }
+      for (const [id, node] of existing) {
+        if (!keep.has(id)) node.remove();
+      }
+      const mine = scores[myId] || 0;
+      let best = 0;
+      for (const player of players) {
+        if (player.id === myId) continue;
+        best = Math.max(best, scores[player.id] || 0);
+      }
+      pvpScoreMineEl.textContent = String(mine);
+      pvpScoreBestEl.textContent = String(best);
+    }
+
+    function renderPvpRoomList(info) {
+      if (!pvpRoomListEl) return;
+      const rooms = (info && info.rooms) || [];
+      pvpRoomCountEl.textContent = String(rooms.length);
+      pvpRoomListEl.innerHTML = "";
+      if (!rooms.length) {
+        const empty = document.createElement("div");
+        empty.className = "pvpEmpty";
+        empty.textContent = T("아직 열린 방이 없습니다.");
+        pvpRoomListEl.appendChild(empty);
+        return;
+      }
+      for (const room of rooms) {
+        const row = document.createElement("div");
+        row.className = "pvpRoomItem";
+        const code = document.createElement("strong");
+        code.textContent = room.code;
+        const meta = document.createElement("span");
+        meta.textContent = `${room.host} · ${room.count}/${room.max}`;
+        const join = document.createElement("button");
+        join.type = "button";
+        join.textContent = T("참가");
+        join.addEventListener("click", () => {
+          PVP.joinRoom(room.code).catch(() => pvpToast("방에 들어가지 못했습니다."));
+        });
+        row.appendChild(code);
+        row.appendChild(meta);
+        row.appendChild(join);
+        pvpRoomListEl.appendChild(row);
+      }
+    }
+
+    function renderPvpRoster(snapshot) {
+      if (!pvpRosterEl) return;
+      pvpRosterEl.innerHTML = "";
+      if (!snapshot) return;
+      for (const player of snapshot.players) {
+        const row = document.createElement("div");
+        row.className = "pvpRosterRow" + (player.id === snapshot.myId ? " me" : "");
+        const left = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = player.name;
+        left.appendChild(name);
+        if (player.host) {
+          const tag = document.createElement("span");
+          tag.className = "tag";
+          tag.textContent = " HOST";
+          left.appendChild(tag);
+        }
+        const right = document.createElement("span");
+        right.className = "tag";
+        right.textContent = T(characterRoster[player.char] ? characterRoster[player.char].name : player.char);
+        row.appendChild(left);
+        row.appendChild(right);
+        pvpRosterEl.appendChild(row);
+      }
+      const waitingNote = document.createElement("div");
+      waitingNote.className = "pvpRoomMeta";
+      waitingNote.style.marginTop = "4px";
+      waitingNote.textContent = snapshot.players.length < 2
+        ? T("친구를 기다리는 중입니다. 코드를 알려 주세요.")
+        : T("곧 대결이 시작됩니다.");
+      pvpRosterEl.appendChild(waitingNote);
+    }
+
+    PVP.attach({
+      THREE,
+      scene,
+      camera,
+      state,
+      BFX,
+      getMyId: () => getPvpPlayerId(),
+      getDefaultName: () => pvpNameInputEl.value.trim() || getPvpName(),
+      getLocalCharacter: () => state.currentCharacter,
+      getLocalSkin: () => questState.equippedSkin || "default",
+      getForward: () => getForwardVector(),
+      getLocalPose: () => ({
+        x: camera.position.x,
+        y: 0,
+        z: camera.position.z,
+        yaw: state.yaw,
+        char: state.currentCharacter,
+        skin: questState.equippedSkin || "default",
+        moving: state.direction.lengthSq() > 0.0001 || state.velocity.lengthSq() > 0.5,
+        hp: state.playerHealth
+      }),
+      showDamageNumber: (position, amount, options) => showDamageNumber(position, amount, options),
+      onHitFx: (position, crit) => {
+        if (BFX && BFX.ready) {
+          BFX.impact(position, { color: crit ? 0xff2a2a : 0xffb06a, power: crit ? 1.4 : 0.8 });
+          if (crit) BFX.blackFlash(position);
+        }
+        playHitConfirmSound(crit ? "crit" : "light");
+      },
+      playRemoteSkill: (position, characterId, index) => playRemoteSkillFx(position, characterId, index),
+      onLocalDamaged: (amount, info) => pvpApplyLocalDamage(amount, info),
+      onFightStart: (info) => pvpStartFight(info),
+      onFightGo: (info) => pvpFightGo(info),
+      onMatchEnd: () => pvpEndMatch(),
+      onMatchOver: (info) => pvpShowResult(info),
+      onLocalKO: () => {
+        showCenterText("KO", 1600);
+        screenShake(0.3, 0.4);
+      },
+      onRemoteKO: () => {
+        pvpToast("상대를 KO 시켰습니다!");
+        renderPvpFoes();
+      },
+      respawnLocal: (spawn, maxHp) => pvpRespawn(spawn, maxHp),
+      saveName: (name) => savePvpName(name),
+      toast: (message) => pvpToast(message)
+    });
+
+    PVP.setUI({
+      onStatus: (status) => {
+        const label = status === "online" ? T("연결됨") : status === "connecting" ? T("연결 중…") : status === "error" ? T("재연결 중…") : T("오프라인");
+        pvpStatusTextEl.textContent = label;
+        pvpStatusDotEl.className = "pvpDot" + (status === "online" ? " online" : status === "offline" ? "" : " connecting");
+      },
+      onLobby: (info) => {
+        pvpOnlineEl.textContent = T("접속 {n}명").replace("{n}", String(info.online || info.players.length + 1));
+        renderPvpRoomList(info);
+        if (info.waiting > 0) {
+          pvpQueueStateEl.hidden = false;
+          if (PVP.queue.active) {
+            pvpQueueStateEl.textContent = T("대기 중인 플레이어 {n}명 · 곧 매칭됩니다…").replace("{n}", String(info.waiting));
+          }
+        }
+      },
+      onQueue: (info) => {
+        pvpQuickButtonEl.classList.toggle("running", info.active);
+        pvpQuickButtonEl.textContent = info.active ? T("매칭 취소") : T("빠른 매칭 시작");
+        pvpQueueStateEl.hidden = !info.active;
+        if (info.active) {
+          const seconds = Math.floor((Date.now() - info.since) / 1000);
+          pvpQueueStateEl.textContent = T("다른 플레이어를 찾는 중입니다… ({s}초)").replace("{s}", String(seconds));
+        }
+      },
+      onRoom: (snapshot) => {
+        if (!snapshot) {
+          pvpRoomPanelEl.classList.add("hidden");
+          pvpMyCodeEl.hidden = true;
+          return;
+        }
+        if (snapshot.started && PVP.active) {
+          pvpRoomPanelEl.classList.add("hidden");
+          return;
+        }
+        pvpOverlayEl.classList.add("hidden");
+        pvpRoomPanelEl.classList.remove("hidden");
+        pvpRoomCodeTextEl.textContent = snapshot.code;
+        pvpRoomMetaTextEl.textContent = snapshot.isHost
+          ? T("친구에게 이 코드를 알려 주세요. 상대가 들어오면 자동으로 시작됩니다.")
+          : T("방장이 시작을 준비하고 있습니다.");
+        pvpMyCodeEl.hidden = false;
+        pvpMyCodeEl.textContent = T("내 방 코드: {code}").replace("{code}", snapshot.code);
+        renderPvpRoster(snapshot);
+      },
+      onCountdown: (info) => {
+        showCenterText(String(info.seconds), 700);
+      },
+      onFight: () => {
+        pvpRoomPanelEl.classList.add("hidden");
+        renderPvpFoes();
+      },
+      onScore: () => renderPvpFoes(),
+      onResult: (info) => pvpShowResult(info),
+      onRemoteJoin: () => renderPvpFoes(),
+      onRemoteLeave: () => renderPvpFoes(),
+      onLocalHp: (hp, maxHp) => {
+        state.playerHealth = hp;
+        state.playerMaxHealth = maxHp;
+        updateHud();
+      },
+      onLocalKO: () => renderPvpFoes(),
+      onToast: (message) => pvpToast(message)
+    });
+
+    function openPvpLobby() {
+      renderPvpCharPreview();
+      if (pvpNameInputEl && !pvpNameInputEl.value) pvpNameInputEl.value = getPvpName();
+      pvpOverlayEl.classList.remove("hidden");
+      pvpResultEl.classList.add("hidden");
+      PVP.setName(pvpNicknameValue());
+      PVP.ensureNet().catch(() => pvpToast("서버에 연결하지 못했습니다. 네트워크를 확인해 주세요."));
+      renderPvpRoomList({ rooms: [] });
+    }
+
+    function pvpNicknameValue() {
+      const raw = (pvpNameInputEl && pvpNameInputEl.value ? pvpNameInputEl.value : "").trim();
+      return (raw || getPvpName()).slice(0, 12);
+    }
+
+    function closePvpLobby() {
+      pvpOverlayEl.classList.add("hidden");
+    }
+
+    const pvpButtonEl = document.getElementById("pvpButton");
+    if (pvpButtonEl) {
+      pvpButtonEl.addEventListener("click", openPvpLobby);
+    }
+    document.getElementById("pvpCloseButton").addEventListener("click", closePvpLobby);
+    pvpNameInputEl.addEventListener("change", () => {
+      PVP.setName(pvpNicknameValue());
+    });
+    pvpQuickButtonEl.addEventListener("click", () => {
+      PVP.setName(pvpNicknameValue());
+      PVP.quickMatch().catch(() => pvpToast("서버에 연결하지 못했습니다."));
+    });
+    document.getElementById("pvpCreateButton").addEventListener("click", () => {
+      PVP.setName(pvpNicknameValue());
+      PVP.createRoom().catch(() => pvpToast("방을 만들지 못했습니다."));
+    });
+    document.getElementById("pvpJoinButton").addEventListener("click", () => {
+      PVP.setName(pvpNicknameValue());
+      const code = (pvpCodeInputEl.value || "").trim();
+      if (!code) {
+        pvpToast("방 코드를 입력해 주세요.");
+        return;
+      }
+      PVP.joinRoom(code).catch(() => pvpToast("방에 들어가지 못했습니다."));
+    });
+    pvpCodeInputEl.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        document.getElementById("pvpJoinButton").click();
+      }
+    });
+    document.getElementById("pvpLeaveRoomButton").addEventListener("click", () => {
+      PVP.leaveRoom();
+      openPvpLobby();
+    });
+    document.getElementById("pvpCopyCodeButton").addEventListener("click", () => {
+      const code = PVP.getRoomCode();
+      if (!code) return;
+      const done = () => pvpToast("방 코드를 복사했습니다: " + code);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(done).catch(() => pvpToast("방 코드: " + code));
+      } else {
+        pvpToast("방 코드: " + code);
+      }
+    });
+    document.getElementById("pvpMatchExitButton").addEventListener("click", () => {
+      PVP.leaveRoom();
+      openPvpLobby();
+    });
+    document.getElementById("pvpResultLobbyButton").addEventListener("click", () => {
+      PVP.leaveRoom();
+      openPvpLobby();
+    });
+    pvpRematchButtonEl.addEventListener("click", () => {
+      pvpResultEl.classList.add("hidden");
+      PVP.requestRematch();
+    });
+
+    document.addEventListener("bfa:langchange", () => {
+      renderPvpCharPreview();
+      renderPvpFoes();
+      PVP.ui.onQueue({ active: PVP.queue.active, since: PVP.queue.since, waiting: 0 });
+      if (PVP.room) renderPvpRoster(PVP._roomSnapshot());
+      pvpQuickButtonEl.textContent = PVP.queue.active ? T("매칭 취소") : T("빠른 매칭 시작");
+    });
+
     window.__BFA = {
       BFX,
+      pvp: PVP,
+      pvpConfig: PVP_CONFIG,
       setLang: (value) => setLang(value),
       getLang: () => getLang(),
       state,
