@@ -1595,11 +1595,23 @@ export function createTokyoCity(THREE, options = {}) {
       }
     }
 
-    // 광장 가로등 4기(따뜻한 나트륨 + 볼류메트릭 빛기둥 + 지면 반사 글로우)
+    // 광장 가로등 4기(따뜻한 나트륨 + 부드러운 볼류메트릭 빛기둥 + 지면 반사 글로우)
+    const coneCanvas = makeCanvas(64, 256);
+    const cg = coneCanvas.getContext("2d");
+    const cGrad = cg.createLinearGradient(0, 0, 0, 256);
+    cGrad.addColorStop(0, "rgba(255, 224, 165, 0.42)");
+    cGrad.addColorStop(0.35, "rgba(255, 200, 130, 0.14)");
+    cGrad.addColorStop(0.85, "rgba(255, 180, 100, 0.03)");
+    cGrad.addColorStop(1, "rgba(255, 180, 100, 0)");
+    cg.fillStyle = cGrad;
+    cg.fillRect(0, 0, 64, 256);
+    const coneTex = canvasTexture(THREE, coneCanvas, { aniso: 2 });
+    coneTex.wrapS = THREE.ClampToEdgeWrapping;
+    coneTex.wrapT = THREE.ClampToEdgeWrapping;
     const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xffcf88,
+      map: coneTex,
       transparent: true,
-      opacity: 0.075,
+      opacity: 0.55,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide

@@ -8078,7 +8078,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     function updateThirdPersonView(delta) {
       const showTp = state.thirdPerson && !TEMPORARY_2D_MODE && !state.sukunaUnlockCutsceneActive;
       fistGroup.visible = !showTp && !TEMPORARY_2D_MODE && state.currentCharacter !== "megumi";
-      localTpAvatar.visible = showTp && state.gameStarted && !state.isDead;
+      localTpAvatar.visible = showTp && !state.isDead;
 
       if (localTpAvatar.visible) {
         const d = localTpAvatar.userData;
