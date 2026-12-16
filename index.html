@@ -3155,7 +3155,7 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
         <span id="energyText" class="vitalValue">100 / 100</span>
       </div>
       <div class="hudGrid">
-        <div class="hudCell"><span>적 HP</span><strong id="enemyText">300 / 300</strong></div>
+        <div class="hudCell"><span>결계 주령</span><strong id="enemyText">11 / 11</strong></div>
         <div class="hudCell"><span>경험치</span><strong id="xpText">0 / 100</strong></div>
         <div class="hudCell"><span>스탯 포인트</span><strong id="statPointText">0</strong></div>
       </div>
@@ -3198,7 +3198,7 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
     <div id="crosshair"></div>
     <div id="questPanel">
       <div><strong>퀘스트</strong></div>
-      <div id="questText">안전구역 NPC에게 가서 퀘스트를 받으세요.</div>
+      <div id="questText">안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요. 주령 결계 입구는 광장 남쪽의 붉은 아치(E)입니다.</div>
     </div>
     <div id="questPrompt">E : 대화</div>
     <div id="questArrow"></div>
@@ -3316,9 +3316,9 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       <div class="panelBody">일반 퀘스트를 진행하거나, 한정 퀘스트인 손가락 회수 작전에 들어갈 수 있습니다.</div>
       <div class="questChoiceActions">
         <button id="normalQuestButton" class="questChoiceButton" type="button">일반 퀘스트
-안전구역 주변 토벌 임무를 시작합니다.</button>
+주령 결계에서 주령 토벌 임무를 시작합니다.</button>
         <button id="fingerQuestButton" class="questChoiceButton danger" type="button">손가락 퀘스트
-무서운 괴물을 불러내고 별도의 보스 던전으로 이동합니다.</button>
+주령 결계 중앙에 특급 주령을 불러냅니다.</button>
       </div>
       <div id="questChoiceMeta" class="inventoryMeta">손가락 퀘스트는 플레이어가 쓰러지거나 괴물을 처치하면 종료되며, 결과와 상관없이 저주의 손가락 1개를 획득합니다.</div>
     </div>
@@ -3373,7 +3373,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     import { createTokyoCity, CITY_LAYOUT } from "./city.js?v=12";
     import { createCursedSpirit, createSpecialGradeBoss, CURSE_GRADES } from "./curses.js?v=12";
     import { createSukunaCutscene } from "./sukuna.js?v=12";
-    import { T, L, getLang, setLang, initLang, applyDomTranslations } from "./i18n.js?v=13";
+    import { T, L, getLang, setLang, initLang, applyDomTranslations } from "./i18n.js?v=14";
     import { PVP, PVP_CONFIG } from "./pvp.js?v=9";
 
     // ---- 언어(KR/EN) -------------------------------------------------------
@@ -3737,27 +3737,41 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     const SAVE_KEY = "black-flash-arena-save-v3";
     const PLAYER_ID_KEY = "black-flash-arena-player-id-v1";
     const SERVER_SAVE_ENDPOINT = "/api/save";
+    /* -------------------------------------------------------------
+       주령 결계 (Cursed Hunting Zone)
+       - 도쿄 거리/안전 광장의 주령 스폰을 전부 없애고, 모든 주령(하급·준1급·특급)은
+         오직 이 결계 안에서만 스폰·활동한다.
+       - 안전 광장 남쪽의 붉은 아치(portal)에서 E로 입장/귀환한다.
+       ------------------------------------------------------------- */
+    const HUNTING_ZONE = {
+      id: "hunting",
+      name: "주령 결계",
+      color: 0xff4a5e,
+      center: new THREE.Vector3(188, 0, 188),
+      radius: 25,                 // 주령이 절대 넘을 수 없는 경계 반경
+      arenaRadius: 34,            // 결계터 바닥 반경
+      barrierRadius: 26.5,        // 결계 장막 반경
+      gate: new THREE.Vector3(-18, 0, -40),          // 안전 광장 남쪽의 붉은 아치
+      entry: new THREE.Vector3(188, 0, 220),          // 결계터 입구(귀환 포탈) 위치
+      returnPoint: new THREE.Vector3(-21.5, 0, -31.5) // 안전 광장 귀환 지점(관리인 앞)
+    };
+    const HUNTING_ZONE_SPAWN_OFFSETS = [
+      [-16, -8], [-7, -17], [5, -18], [15, -10], [18, 2],
+      [13, 13], [2, 17], [-10, 15], [-17, 7], [-12, -2], [10, -3]
+    ];
     const questZones = [
       {
-        id: "west",
-        name: "시부야 스크램블",
-        color: 0x63d1ff,
-        center: new THREE.Vector3(-38, 0, -8),
-        radius: 50,
-        spawnPoints: [[-28, 4], [-40, -18], [-52, 6], [-18, -34], [-6, -24]]
-      },
-      {
-        id: "east",
-        name: "신주쿠 타워라인",
-        color: 0xff8f68,
-        center: new THREE.Vector3(44, 0, 12),
-        radius: 54,
-        spawnPoints: [[26, 4], [52, 8], [40, -6], [52, -34], [8, 30], [70, 2]]
+        id: HUNTING_ZONE.id,
+        name: HUNTING_ZONE.name,
+        color: HUNTING_ZONE.color,
+        center: HUNTING_ZONE.center,
+        radius: HUNTING_ZONE.arenaRadius,
+        spawnPoints: HUNTING_ZONE_SPAWN_OFFSETS.map(([dx, dz]) => [HUNTING_ZONE.center.x + dx, HUNTING_ZONE.center.z + dz])
       }
     ];
     const questZoneMarkers = [];
     const hiddenQuestLocation = new THREE.Vector3(118, 0, -126);
-    const fingerBossArenaCenter = new THREE.Vector3(188, 0, 188);
+    const fingerBossArenaCenter = HUNTING_ZONE.center;
     const sukunaSealTowerTop = new THREE.Vector3(28, 36, 28);
     let hiddenQuestRelic = null;
     const shadowParticles = [];
@@ -3807,6 +3821,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
     const enemy = buildMonster();
     enemy.position.set(0, 0, -5);
+    // 안전 구역·도쿄 거리에서 중앙 몬스터 제거 — 모든 주령은 '주령 결계' 안에만 존재한다.
+    enemy.visible = false;
     scene.add(enemy);
 
     const enemyHitbox = new THREE.Mesh(
@@ -3818,7 +3834,10 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
     const enemyHpSprite = makeTextSprite("ENEMY");
     enemyHpSprite.position.set(0, 4.2, -5);
+    enemyHpSprite.visible = false;
     scene.add(enemyHpSprite);
+    state.enemyAlive = false;
+    state.enemyRespawnTimer = 0;
 
     const fistGroup = new THREE.Group();
     camera.add(fistGroup);
@@ -3963,6 +3982,10 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     scene.add(sukunaNpcMarker);
     const safeZone = buildSafeZone();
     scene.add(safeZone);
+    const huntingGate = buildHuntingZoneGate();
+    scene.add(huntingGate);
+    const huntingReturnGate = buildHuntingZoneReturnGate();
+    scene.add(huntingReturnGate);
     const battleStage = buildBattleStage();
     scene.add(battleStage);
     const playerAvatar = buildPlayerAvatar();
@@ -4363,7 +4386,10 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         showCenterText("스쿠나 퀘스트 수락", 1600);
         setTutorialMessage(
           "봉인의 관리인",
-          "\"이 도시에 료멘 스쿠나의 손가락 열 개가 흩어졌다.\n주령 6체를 토벌해 재액을 끌어모아라. 그대가 준비되면 특급 주령을 깨우마.\""
+          L(
+            "\"이 도시에 료멘 스쿠나의 손가락 열 개가 흩어졌다.\n주령 6체를 토벌해 재액을 끌어모아라. 그대가 준비되면 특급 주령을 깨우마.\"\n\n주령 결계 입구: 안전 광장 남쪽의 붉은 아치 (E)",
+            "\"Ten of Ryomen Sukuna's fingers are scattered through this city.\nPurge 6 curses to gather the calamity. When you are ready, I will wake the special grade.\"\n\nCursed Hunting Zone gate: red arch on the south side of the safe plaza (E)"
+          )
         );
         if (BFX && BFX.ready) BFX.castAura(0xff3020, { radius: 4.4, rings: 2 });
       } else if (sukunaQuest.stage === "hunt") {
@@ -4395,6 +4421,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     }
 
     function interactNearestNpc() {
+      if (interactHuntingPortal()) return true;
       const sukunaDistance = camera.position.distanceTo(sukunaNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0)));
       const questDistance = camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0)));
       if (sukunaDistance <= 5.5 && sukunaDistance <= questDistance) {
@@ -6044,6 +6071,265 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       return group;
     }
 
+    function makeZoneSignSprite(koTitle, enTitle, width = 512, height = 128) {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "rgba(12, 4, 8, 0.82)";
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = "rgba(255, 110, 90, 0.9)";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(4, 4, width - 8, height - 8);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fff1ea";
+      ctx.font = "bold 44px 'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif";
+      ctx.fillText(koTitle, width / 2, height * 0.34);
+      ctx.fillStyle = "#ffb09e";
+      ctx.font = "bold 28px 'Trebuchet MS',sans-serif";
+      ctx.fillText(enTitle, width / 2, height * 0.72);
+      const texture = new THREE.CanvasTexture(canvas);
+      const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set((width / height) * 3.4, 3.4, 1);
+      return sprite;
+    }
+
+    function buildHuntingZoneGate() {
+      const group = new THREE.Group();
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x241016, roughness: 0.7, metalness: 0.25, emissive: 0x26060c, emissiveIntensity: 0.8 });
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xe22a3e, emissive: 0xff1d35, emissiveIntensity: 2.2, roughness: 0.35 });
+      const portalMat = new THREE.MeshBasicMaterial({ color: 0xff2840, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xff6876, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+
+      for (const side of [-1, 1]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.85, 7.4, 0.85), frameMat);
+        pillar.position.set(side * 3.1, 3.7, 0);
+        pillar.castShadow = true;
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 6.4, 0.2), redMat);
+        stripe.position.set(side * 3.1, 3.7, 0.5);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.7, 1.5), frameMat);
+        base.position.set(side * 3.1, 0.35, 0);
+        group.add(pillar, stripe, base);
+      }
+      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.7, 1.1), frameMat);
+      topBeam.position.set(0, 7.25, 0);
+      const topCap = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.28, 1.35), redMat);
+      topCap.position.set(0, 7.78, 0);
+      const midBeam = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.34, 0.7), redMat);
+      midBeam.position.set(0, 6.35, 0);
+      group.add(topBeam, topCap, midBeam);
+
+      const portal = new THREE.Mesh(new THREE.CircleGeometry(2.35, 36), portalMat);
+      portal.position.set(0, 3.1, 0.06);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.38, 0.13, 8, 44), ringMat);
+      ring.position.set(0, 3.1, 0.08);
+      const innerRing = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.06, 6, 36), ringMat);
+      innerRing.position.set(0, 3.1, 0.1);
+      group.add(portal, ring, innerRing);
+
+      const groundRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.8, 3.9, 40),
+        new THREE.MeshBasicMaterial({ color: 0xff3b50, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+      );
+      groundRing.rotation.x = -Math.PI / 2;
+      groundRing.position.y = 0.07;
+      group.add(groundRing);
+
+      const light = new THREE.PointLight(0xff2a44, 14, 24, 2);
+      light.position.set(0, 3.4, 1.2);
+      group.add(light);
+
+      const sign = makeZoneSignSprite("주령 결계", "CURSED HUNTING ZONE");
+      sign.position.set(0, 9.4, 0.2);
+      group.add(sign);
+
+      group.position.copy(HUNTING_ZONE.gate);
+      group.userData = { portalMat, ring, innerRing, groundRing, light };
+      return group;
+    }
+
+    function buildHuntingZoneReturnGate() {
+      const group = new THREE.Group();
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x101c24, roughness: 0.7, metalness: 0.3, emissive: 0x061822, emissiveIntensity: 0.7 });
+      const tealMat = new THREE.MeshStandardMaterial({ color: 0x4ad8ff, emissive: 0x1fa8ff, emissiveIntensity: 2.0, roughness: 0.35 });
+      const portalMat = new THREE.MeshBasicMaterial({ color: 0x56d4ff, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+      for (const side of [-1, 1]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 5.6, 0.7), frameMat);
+        pillar.position.set(side * 2.6, 2.8, 0);
+        const glow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.8, 0.16), tealMat);
+        glow.position.set(side * 2.6, 2.8, -0.45);
+        group.add(pillar, glow);
+      }
+      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.6, 0.9), frameMat);
+      topBeam.position.set(0, 5.55, 0);
+      const topCap = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.24, 1.1), tealMat);
+      topCap.position.set(0, 6.0, 0);
+      const portal = new THREE.Mesh(new THREE.CircleGeometry(1.9, 32), portalMat);
+      portal.position.set(0, 2.5, -0.05);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.95, 0.1, 8, 40),
+        new THREE.MeshBasicMaterial({ color: 0x9ae8ff, transparent: true, opacity: 0.85, toneMapped: false })
+      );
+      ring.position.set(0, 2.5, -0.08);
+      const groundRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.4, 3.3, 36),
+        new THREE.MeshBasicMaterial({ color: 0x56d4ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })
+      );
+      groundRing.rotation.x = -Math.PI / 2;
+      groundRing.position.y = 0.08;
+      const light = new THREE.PointLight(0x58c8ff, 10, 20, 2);
+      light.position.set(0, 2.8, -1.0);
+      const sign = makeZoneSignSprite("안전 광장 귀환", "RETURN TO SAFE PLAZA");
+      sign.position.set(0, 7.7, -0.1);
+      group.add(topBeam, topCap, portal, ring, groundRing, light, sign);
+      group.position.set(HUNTING_ZONE.entry.x, 0, HUNTING_ZONE.entry.z + 2.2);
+      group.rotation.y = Math.PI;
+      group.userData = { portalMat, ring, groundRing, light };
+      return group;
+    }
+
+    function updateHuntingZoneVisuals(delta, nowSec) {
+      const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.2);
+      if (huntingGate && huntingGate.userData) {
+        const g = huntingGate.userData;
+        g.portalMat.opacity = 0.24 + pulse * 0.18;
+        g.ring.rotation.z += delta * 0.9;
+        g.innerRing.rotation.z -= delta * 1.4;
+        g.groundRing.rotation.z += delta * 0.4;
+        g.light.intensity = 11 + pulse * 6;
+      }
+      if (huntingReturnGate && huntingReturnGate.userData) {
+        const g = huntingReturnGate.userData;
+        g.portalMat.opacity = 0.22 + pulse * 0.16;
+        g.ring.rotation.z -= delta * 0.8;
+        g.groundRing.rotation.z -= delta * 0.35;
+        g.light.intensity = 8 + pulse * 5;
+      }
+      if (fingerBossDungeon && fingerBossDungeon.userData) {
+        const d = fingerBossDungeon.userData;
+        if (d.barrierMat) d.barrierMat.opacity = 0.1 + pulse * 0.06;
+        if (d.ringMat) d.ringMat.emissiveIntensity = 1.2 + pulse * 0.8;
+      }
+    }
+
+    function isPlayerInHuntingZone() {
+      const dx = camera.position.x - HUNTING_ZONE.center.x;
+      const dz = camera.position.z - HUNTING_ZONE.center.z;
+      return dx * dx + dz * dz <= HUNTING_ZONE.radius * HUNTING_ZONE.radius;
+    }
+
+    function isNearHuntingGate() {
+      if (typeof PVP !== "undefined" && PVP.active) return false;
+      const dx = camera.position.x - HUNTING_ZONE.gate.x;
+      const dz = camera.position.z - HUNTING_ZONE.gate.z;
+      return dx * dx + dz * dz <= 4.8 * 4.8;
+    }
+
+    function isNearHuntingReturnPortal() {
+      if (typeof PVP !== "undefined" && PVP.active) return false;
+      const dx = camera.position.x - HUNTING_ZONE.entry.x;
+      const dz = camera.position.z - HUNTING_ZONE.entry.z;
+      return dx * dx + dz * dz <= 4.8 * 4.8;
+    }
+
+    function clampPositionToHuntingZone(pos, radius = HUNTING_ZONE.radius) {
+      const dx = pos.x - HUNTING_ZONE.center.x;
+      const dz = pos.z - HUNTING_ZONE.center.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq <= radius * radius) return false;
+      const dist = Math.sqrt(distSq) || 1;
+      pos.x = HUNTING_ZONE.center.x + (dx / dist) * radius;
+      pos.z = HUNTING_ZONE.center.z + (dz / dist) * radius;
+      return true;
+    }
+
+    function clampMonsterToHuntingZone(monster) {
+      if (!monster || !monster.group) return;
+      clampPositionToHuntingZone(monster.group.position, HUNTING_ZONE.radius);
+    }
+
+    function teleportToHuntingZone() {
+      if (state.isDead || state.sukunaUnlockCutsceneActive) return;
+      if (typeof PVP !== "undefined" && PVP.active) return;
+      camera.position.set(HUNTING_ZONE.entry.x, groundHeight, HUNTING_ZONE.entry.z);
+      state.yaw = 0;
+      state.yawTarget = 0;
+      state.pitch = 0;
+      state.pitchTarget = 0;
+      state.velocity.set(0, 0, 0);
+      state.verticalVelocity = 0;
+      if (BFX && BFX.ready) {
+        BFX.ring({ position: camera.position.clone().setY(1.2), color: 0xff4058, radius0: 0.6, radius1: 6.5, life: 0.6, opacity: 0.9, tilt: "ground" });
+        BFX.tintScreen(0xff2030, 0.2, 4);
+      }
+      showCenterText(L("주령 결계", "Cursed Hunting Zone"), 1500);
+      setTutorialMessage(
+        L("주령 결계", "Cursed Hunting Zone"),
+        L(
+          "결계 안의 주령만 쓰러뜨릴 수 있습니다. 주령은 결계 밖으로 나오지 못합니다.\n결계 안으로 걸어 들어가면 전투가 시작되고, 입구의 귀환 포탈에서 E를 누르면 안전 광장으로 돌아갑니다.",
+          "Only the curses inside the barrier can be fought here. They cannot cross outside the barrier.\nStep inside the barrier to engage, and press E at the return portal to go back to the safe plaza."
+        )
+      );
+      window.setTimeout(() => tutorialPanel.classList.add("hidden"), 6500);
+    }
+
+    function teleportToSafePlaza() {
+      if (state.isDead || state.sukunaUnlockCutsceneActive) return;
+      if (typeof PVP !== "undefined" && PVP.active) return;
+      camera.position.set(HUNTING_ZONE.returnPoint.x, groundHeight, HUNTING_ZONE.returnPoint.z);
+      state.yaw = Math.PI;
+      state.yawTarget = Math.PI;
+      state.pitch = 0;
+      state.pitchTarget = 0;
+      state.velocity.set(0, 0, 0);
+      state.verticalVelocity = 0;
+      if (BFX && BFX.ready) BFX.tintScreen(0x60d0ff, 0.14, 4);
+      showCenterText(L("안전 광장", "Safe Plaza"), 1200);
+      setTutorialMessage(
+        L("안전 광장", "Safe Plaza"),
+        L(
+          "주령이 없는 안전 구역입니다. 관리인에게 E로 대화하고, 광장 남쪽 붉은 아치에서 다시 주령 결계로 들어갈 수 있습니다.",
+          "This is the safe zone — no curses can reach here. Press E to talk to the keeper, and use the red arch on the south side of the plaza to enter the Cursed Hunting Zone again."
+        )
+      );
+      window.setTimeout(() => tutorialPanel.classList.add("hidden"), 5500);
+    }
+
+    function interactHuntingPortal() {
+      if (state.isDead || state.sukunaUnlockCutsceneActive) return false;
+      if (typeof PVP !== "undefined" && PVP.active) return false;
+      if (isNearHuntingGate()) {
+        teleportToHuntingZone();
+        return true;
+      }
+      if (isNearHuntingReturnPortal()) {
+        teleportToSafePlaza();
+        return true;
+      }
+      return false;
+    }
+
+    function suppressQuestMonstersForBoss() {
+      for (const monster of questMonsters) {
+        monster.alive = false;
+        monster.dying = 0;
+        monster.respawnTimer = 0;
+        monster.hitStun = 0;
+        monster.counted = true;
+        if (monster.bar) monster.bar.visible = false;
+        monster.group.visible = false;
+        if (monster.group.parent) scene.remove(monster.group);
+      }
+    }
+
+    function restoreQuestMonstersAfterBoss() {
+      for (const monster of questMonsters) {
+        respawnQuestMonster(monster);
+      }
+    }
+
     function buildHiddenQuestRelic() {
       const group = new THREE.Group();
       const base = new THREE.Mesh(
@@ -6151,46 +6437,81 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
     function buildFingerBossDungeon() {
       const group = new THREE.Group();
-      const floorMat = new THREE.MeshStandardMaterial({ color: 0x0d1017, roughness: 0.92, emissive: 0x05070b, emissiveIntensity: 0.35 });
-      const ringMat = new THREE.MeshStandardMaterial({ color: 0x3e1018, roughness: 0.45, emissive: 0x6e0d1f, emissiveIntensity: 1.25 });
-      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x2b313d, roughness: 0.85 });
-      const whiteInkMat = new THREE.MeshStandardMaterial({ color: 0xe5e8ee, roughness: 0.34, emissive: 0x434850, emissiveIntensity: 0.3 });
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0x140a10, roughness: 0.92, emissive: 0x1b0409, emissiveIntensity: 0.55 });
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0x52101c, roughness: 0.42, emissive: 0xb21832, emissiveIntensity: 1.5 });
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x241a26, roughness: 0.86, emissive: 0x150610, emissiveIntensity: 0.5 });
+      const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xff3b52, emissive: 0xff1d35, emissiveIntensity: 2.1, roughness: 0.35 });
+      const barrierMat = new THREE.MeshBasicMaterial({ color: 0xff2d4a, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
 
-      const platform = new THREE.Mesh(new THREE.CylinderGeometry(32, 38, 1.4, 48), floorMat);
-      platform.position.y = 0.7;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(25, 0.45, 12, 64), ringMat);
+      // 결계터 바닥 (지면과 거의 같은 높이 — 주령이 바닥 위에 정상적으로 서게)
+      const platform = new THREE.Mesh(new THREE.CylinderGeometry(HUNTING_ZONE.arenaRadius, HUNTING_ZONE.arenaRadius + 1.4, 0.12, 64), floorMat);
+      platform.position.y = 0.06;
+      platform.receiveShadow = true;
+      group.add(platform);
+
+      // 주령 경계선(반경 25) — 이 선을 넘지 못한다
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(HUNTING_ZONE.radius + 0.25, 0.24, 8, 84), ringMat);
       ring.rotation.x = Math.PI / 2;
-      ring.position.y = 1.15;
-      group.add(platform, ring);
+      ring.position.y = 0.2;
+      group.add(ring);
 
+      // 결계 장막(반경 26.5) — +Z(입구) 쪽은 문으로 열어 둔다
+      const gap = 0.7;
+      const barrier = new THREE.Mesh(
+        new THREE.CylinderGeometry(HUNTING_ZONE.barrierRadius, HUNTING_ZONE.barrierRadius, 9.5, 64, 1, true, gap / 2, Math.PI * 2 - gap),
+        barrierMat
+      );
+      barrier.position.y = 4.75;
+      barrier.renderOrder = 4;
+      group.add(barrier);
+
+      const glowMat = new THREE.MeshBasicMaterial({ color: 0xff4c62, transparent: true, opacity: 0.7, toneMapped: false });
+      for (const y of [0.24, 9.5]) {
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(HUNTING_ZONE.barrierRadius, 0.11, 6, 72), glowMat);
+        hoop.rotation.x = Math.PI / 2;
+        hoop.position.y = y;
+        group.add(hoop);
+      }
+
+      // 결계 기둥 — 경계 밖(반경 30)에 세워 장막을 지탱한다
       for (let i = 0; i < 10; i++) {
-        const angle = (i / 10) * Math.PI * 2;
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(3.4, 14 + (i % 3) * 4, 3.4), pillarMat);
-        pillar.position.set(Math.cos(angle) * 24, pillar.geometry.parameters.height / 2, Math.sin(angle) * 24);
-        pillar.rotation.y = angle * 0.5;
+        const angle = gap / 2 + ((i + 0.5) / 10) * (Math.PI * 2 - gap);
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 9 + (i % 2) * 3, 1.9), pillarMat);
+        const r = 30.2;
+        pillar.position.set(Math.sin(angle) * r, pillar.geometry.parameters.height / 2, Math.cos(angle) * r);
+        pillar.rotation.y = angle;
         pillar.castShadow = true;
-        group.add(pillar);
-
-        const ink = new THREE.Mesh(new THREE.CircleGeometry(1.8 + (i % 2) * 0.9, 18), whiteInkMat);
-        ink.rotation.x = -Math.PI / 2;
-        ink.position.set(Math.cos(angle) * 16, 1.12, Math.sin(angle) * 16);
-        group.add(ink);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 1.1), crimsonMat);
+        cap.position.set(Math.sin(angle) * r, pillar.geometry.parameters.height + 0.35, Math.cos(angle) * r);
+        group.add(pillar, cap);
       }
 
-      for (let i = 0; i < 18; i++) {
-        const shard = new THREE.Mesh(
-          new THREE.BoxGeometry(1.2 + Math.random() * 1.8, 6 + Math.random() * 10, 1.1 + Math.random() * 1.6),
-          pillarMat
-        );
-        const angle = (i / 18) * Math.PI * 2;
-        const radius = 12 + Math.random() * 14;
-        shard.position.set(Math.cos(angle) * radius, shard.geometry.parameters.height / 2, Math.sin(angle) * radius);
-        shard.rotation.set(Math.random() * 0.25, Math.random() * Math.PI, Math.random() * 0.18);
-        shard.castShadow = true;
-        group.add(shard);
+      // 입구 쪽을 지키는 붉은 기둥 두 개
+      for (const side of [-1, 1]) {
+        const gatePost = new THREE.Mesh(new THREE.BoxGeometry(1.2, 7.5, 1.2), pillarMat);
+        gatePost.position.set(side * 4.6, 3.75, HUNTING_ZONE.entry.z - HUNTING_ZONE.center.z - 1.8);
+        const gateGlow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 6.2, 0.28), crimsonMat);
+        gateGlow.position.set(side * 4.6, 3.8, HUNTING_ZONE.entry.z - HUNTING_ZONE.center.z - 2.45);
+        group.add(gatePost, gateGlow);
       }
 
-      group.position.copy(fingerBossArenaCenter);
+      // 중앙 특급 주령 봉인진
+      const seal = new THREE.Mesh(
+        new THREE.RingGeometry(3.2, 4.4, 36),
+        new THREE.MeshBasicMaterial({ color: 0xff3148, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })
+      );
+      seal.rotation.x = -Math.PI / 2;
+      seal.position.set(0, 0.14, -10);
+      const sealCore = new THREE.Mesh(
+        new THREE.CircleGeometry(3.1, 30),
+        new THREE.MeshBasicMaterial({ color: 0x3a0912, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+      );
+      sealCore.rotation.x = -Math.PI / 2;
+      sealCore.position.set(0, 0.13, -10);
+      group.add(seal, sealCore);
+
+      group.position.copy(HUNTING_ZONE.center);
+      group.userData = { barrierMat, ringMat };
       return group;
     }
 
@@ -6264,9 +6585,9 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         fill.position.y = 0.03;
         scene.add(fill);
 
-        const label = makeTextSprite(zone.name);
-        label.position.copy(zone.center).add(new THREE.Vector3(0, 28, 0));
-        label.scale.multiplyScalar(2.2);
+        const label = makeZoneSignSprite(L("주령 결계", "Cursed Hunting Zone"), "CURSED HUNTING ZONE");
+        label.position.copy(zone.center).add(new THREE.Vector3(0, 27, 0));
+        label.scale.set(18, 4.5, 1);
         scene.add(label);
 
         questZoneMarkers.push({ zoneId: zone.id, ring, fill, label });
@@ -7708,6 +8029,9 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         enemyText.textContent = `${Math.max(0, Math.round(questState.fingerQuest.hp || 0))} / ${questState.fingerQuest.maxHp || 0}`;
       } else if (state.enemyAlive) {
         enemyText.textContent = `${Math.round(state.enemyHealth)} / ${state.enemyMaxHealth}`;
+      } else {
+        const aliveCurses = questMonsters.filter((m) => m.alive).length;
+        enemyText.textContent = `${aliveCurses} / ${questMonsters.length}`;
       }
     }
 
@@ -8360,9 +8684,10 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           monster.group.lookAt(monster.group.position.x + toPlayer.x, monster.group.position.y + 1.6, monster.group.position.z + toPlayer.z);
         }
         const reach = monster.grade >= 2 ? 4.2 : 3.4;
-        if (distance > reach && distance < 34) {
+        const playerInZone = isPlayerInHuntingZone();
+        if (playerInZone && distance > reach && distance < 34) {
           monster.group.position.addScaledVector(toPlayer, monster.speed * delta);
-        } else if (distance <= reach + 0.6) {
+        } else if (playerInZone && distance <= reach + 0.6) {
           monster.attackCooldown -= delta;
           if (monster.attackCooldown <= 0 && state.combatActive && !state.isDead) {
             monster.attackCooldown = monster.grade >= 2 ? 1.6 : 2.1;
@@ -8374,8 +8699,19 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
             }
             damagePlayer(dmg);
           }
+        } else if (!playerInZone) {
+          // 결계 밖(안전 구역)으로는 추격·공격하지 않고 제자리로 복귀한다.
+          const homeX = monster.spawnX - monster.group.position.x;
+          const homeZ = monster.spawnZ - monster.group.position.z;
+          const homeDist = Math.hypot(homeX, homeZ);
+          if (homeDist > 0.6) {
+            monster.group.position.x += (homeX / homeDist) * monster.speed * delta;
+            monster.group.position.z += (homeZ / homeDist) * monster.speed * delta;
+          }
+          monster.attackCooldown = Math.max(monster.attackCooldown, 0.8);
         }
         city.resolveCollision(monster.group.position, 1.1);
+        clampMonsterToHuntingZone(monster);
       }
       if (state.questArrowActive) {
         const arrowTarget = getQuestArrowTarget();
@@ -8829,10 +9165,27 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         hiddenQuestRelic.visible = !questState.hiddenQuestCompleted;
       }
 
+      updateInteractionPrompt();
+    }
+
+    function updateInteractionPrompt() {
+      if (typeof PVP !== "undefined" && PVP.active) {
+        questPrompt.style.opacity = "0";
+        return;
+      }
       const nearNpc = camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5;
       const nearHiddenRelic = !questState.hiddenQuestCompleted && getHiddenQuestDistance() <= 5.2;
-      questPrompt.textContent = T(nearHiddenRelic ? "E : 숨은 유물 조사" : "E : 대화");
-      questPrompt.style.opacity = nearNpc || nearHiddenRelic ? "1" : "0";
+      const nearSukuna = camera.position.distanceTo(sukunaNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5.5;
+      const nearGate = isNearHuntingGate();
+      const nearReturn = isNearHuntingReturnPortal();
+      if (nearGate) {
+        questPrompt.textContent = L("E : 주령 결계 입장", "E : Enter Cursed Hunting Zone");
+      } else if (nearReturn) {
+        questPrompt.textContent = L("E : 안전 광장으로 귀환", "E : Return to Safe Plaza");
+      } else {
+        questPrompt.textContent = T(nearHiddenRelic ? "E : 숨은 유물 조사" : "E : 대화");
+      }
+      questPrompt.style.opacity = (nearNpc || nearHiddenRelic || nearSukuna || nearGate || nearReturn) && !(questState.fingerQuest && questState.fingerQuest.active) ? "1" : "0";
     }
 
     // Megumi-specific helpers: shadow particles and summons run on top of the shared combat loop.
@@ -10854,7 +11207,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
             ["공격", "기본 공격", "오른쪽 공격 버튼 (이시고리는 길게 눌러 충전)"],
             ["1~5", "스킬", "오른쪽 스킬 버튼 · 쿨타임은 원형 게이지"],
             ["달리기", "스프린트", "왼쪽 위 달리기 버튼 토글"],
-            ["대화", "상호작용", "NPC 앞에서 '대화' 버튼을 누르기"]
+            ["대화", "상호작용", "NPC 앞에서 '대화' 버튼을 누르기"],
+            ["결계", "주령 결계 입장", "안전 광장 남쪽 붉은 아치에서 '대화' 버튼"]
           ]
         : [
             ["W A S D", "이동", "앞·뒤·좌·우 이동, Shift 달리기"],
@@ -10862,7 +11216,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
             ["클릭", "기본 공격", "3연타마다 강한 마무리 공격"],
             ["1 ~ 5", "스킬", "쿨타임은 하단 스킬 바에 표시"],
             ["Space", "점프", "점프 후에도 이동 가능"],
-            ["E / T / Q", "대화·캐릭터·퀘스트", "NPC 대화, 캐릭터 교체, 퀘스트 화살표"]
+            ["E / T / Q", "대화·캐릭터·퀘스트", "NPC 대화, 캐릭터 교체, 퀘스트 화살표"],
+            ["결계", "주령 결계 입장", "안전 광장 남쪽 붉은 아치에서 E로 입장"]
           ];
       const items = rows
         .map(
@@ -10958,12 +11313,16 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         awardCursedFinger();
       }
 
+      restoreQuestMonstersAfterBoss();
       if (result === "death") {
         setTutorialMessage("손가락 퀘스트 종료", "괴물에게 쓰러졌지만 손가락은 확보했습니다.\n3초 후 원점에서 다시 깨어납니다.");
       } else {
-        camera.position.set(-18, groundHeight, -10);
+        camera.position.set(HUNTING_ZONE.returnPoint.x, groundHeight, HUNTING_ZONE.returnPoint.z);
         state.yaw = Math.PI;
+        state.yawTarget = Math.PI;
         state.pitch = 0;
+        state.pitchTarget = 0;
+        state.velocity.set(0, 0, 0);
         applyCharacterLoadout(state.currentCharacter);
         showCenterText("재액 토벌 완료", 1300);
         setTutorialMessage("손가락 퀘스트 성공", "손가락의 재액을 쓰러뜨렸습니다.\n보상으로 저주의 손가락 1개를 획득했습니다.");
@@ -10994,13 +11353,18 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       questState.fingerQuest.maxHp = 1500;
       state.playerHealth = state.playerMaxHealth;
       state.energy = state.maxEnergy;
+      suppressQuestMonstersForBoss();
       fingerBoss.visible = true;
       fingerBoss.position.copy(fingerBossArenaCenter).add(new THREE.Vector3(0, 0, -10));
       fingerBoss.rotation.set(0, 0, 0);
       fingerBossHpSprite.visible = true;
+      // 특급 주령도 '주령 결계' 안에서만 싸운다 — 결계터 중앙을 바라보고 선다.
       camera.position.copy(fingerBossArenaCenter).add(new THREE.Vector3(0, groundHeight, 22));
-      state.yaw = Math.PI;
+      state.yaw = 0;
+      state.yawTarget = 0;
       state.pitch = 0;
+      state.pitchTarget = 0;
+      state.velocity.set(0, 0, 0);
       startFingerBossMusic();
       showCenterText("손가락의 재액 출현", 1600);
       setTutorialMessage(
@@ -11041,7 +11405,18 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         toPlayer.normalize();
         fingerBoss.lookAt(fingerBoss.position.x + toPlayer.x, fingerBoss.position.y + 5.2, fingerBoss.position.z + toPlayer.z);
       }
-      if (distance > 4.4) {
+      const playerInZone = isPlayerInHuntingZone();
+      if (!playerInZone) {
+        // 결계 밖으로는 추격·공격하지 않고 소환 위치로 복귀한다.
+        const homeX = HUNTING_ZONE.center.x - fingerBoss.position.x;
+        const homeZ = (HUNTING_ZONE.center.z - 10) - fingerBoss.position.z;
+        const homeDist = Math.hypot(homeX, homeZ);
+        if (homeDist > 0.5) {
+          fingerBoss.position.x += (homeX / homeDist) * 4.6 * delta;
+          fingerBoss.position.z += (homeZ / homeDist) * 4.6 * delta;
+        }
+        state.enemyAttackCooldown = Math.max(state.enemyAttackCooldown, 0.8);
+      } else if (distance > 4.4) {
         fingerBoss.position.addScaledVector(toPlayer, 4.6 * delta);
       } else if (state.enemyAttackCooldown <= 0) {
         state.enemyAttackCooldown = 1.4;
@@ -11049,6 +11424,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         damagePlayer(28);
         spawnShadowBurst(camera.position.clone().add(new THREE.Vector3(0, 0.3, 0)), 12, 0x14070b);
       }
+      clampPositionToHuntingZone(fingerBoss.position, HUNTING_ZONE.radius - 1);
       updateFingerBossUi();
     }
 
@@ -11066,7 +11442,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     }
 
     function respawnQuestMonster(monster) {
-      monster.maxHp = worldMonsterHpBase();
+      const gradeStats = CURSE_GRADES[monster.grade || 1] || CURSE_GRADES[1];
+      monster.maxHp = Math.round(gradeStats.hp * (1 + (questState.worldTier - 1) * 0.6));
       monster.hp = monster.maxHp;
       monster.alive = true;
       monster.respawnTimer = 0;
@@ -11084,6 +11461,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       if (!monster.group.parent) {
         scene.add(monster.group);
       }
+      clampMonsterToHuntingZone(monster);
     }
 
     function prepareQuestZone(zoneId) {
@@ -11290,8 +11668,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       setTutorialMessage(
         "전투 튜토리얼",
         L(
-          `현재 퀘스트 구역: ${nextZone.name}\n현재 세계: ${getWorldLabel()}\nQ로 화살표를 켜고 구역으로 이동하세요.\n몬스터를 모두 처치한 뒤 NPC에게 돌아가 보상을 받으세요.`,
-          `Quest zone: ${T(nextZone.name)}\nCurrent world: ${getWorldLabel()}\nPress Q to show the arrow and head to the zone.\nClear every monster, then return to the NPC for your reward.`
+          `현재 퀘스트 구역: ${nextZone.name}\n현재 세계: ${getWorldLabel()}\nQ로 화살표를 켜고, 안전 광장 남쪽의 붉은 아치에서 E로 주령 결계에 입장하세요.\n결계 안 몬스터를 모두 처치한 뒤 NPC에게 돌아가 보상을 받으세요.`,
+          `Quest zone: ${T(nextZone.name)}\nCurrent world: ${getWorldLabel()}\nPress Q to show the arrow, then press E at the red arch south of the safe plaza to enter the Cursed Hunting Zone.\nClear every monster inside the barrier, then return to the NPC for your reward.`
         )
       );
       showCenterText(L(`${nextZone.name} 퀘스트 시작`, `${T(nextZone.name)} quest started`), 1500);
@@ -11299,23 +11677,61 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     }
 
     function getQuestTargetPosition() {
+      if (questState.fingerQuest.active && questState.fingerQuest.bossAlive) {
+        return fingerBoss.position.clone().add(new THREE.Vector3(0, 2.2, 0));
+      }
+      if (sukunaQuest.stage === "hunt") {
+        if (!isPlayerInHuntingZone()) return HUNTING_ZONE.gate.clone().add(new THREE.Vector3(0, 2, 0));
+        let nearest = null;
+        let best = Infinity;
+        for (const monster of questMonsters) {
+          if (!monster.alive) continue;
+          const d = camera.position.distanceTo(monster.group.position);
+          if (d < best) {
+            best = d;
+            nearest = monster.group.position;
+          }
+        }
+        return nearest ? nearest.clone().add(new THREE.Vector3(0, 2.2, 0)) : HUNTING_ZONE.center.clone().add(new THREE.Vector3(0, 2, 0));
+      }
+      if (sukunaQuest.stage === "boss" || sukunaQuest.stage === "report") {
+        return sukunaNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0));
+      }
       if (!questState.started || questState.completed || !questState.activeZoneId) {
         return questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0));
       }
+      if (!isPlayerInHuntingZone()) return HUNTING_ZONE.gate.clone().add(new THREE.Vector3(0, 2, 0));
       const activeZone = getQuestZoneById(questState.activeZoneId);
       return activeZone ? activeZone.center.clone().add(new THREE.Vector3(0, 2, 0)) : questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0));
     }
 
     updateQuestUi = function() {
+      const inZone = isPlayerInHuntingZone();
       if (questState.fingerQuest.active) {
         questText.textContent = L(`${T(questState.fingerQuest.bossName)}: ${Math.max(0, Math.round(questState.fingerQuest.hp || 0))} / ${questState.fingerQuest.maxHp || 0}`, `${T(questState.fingerQuest.bossName)}: ${Math.max(0, Math.round(questState.fingerQuest.hp || 0))} / ${questState.fingerQuest.maxHp || 0}`);
-      } else if (!questState.hiddenQuestCompleted && !questState.hiddenQuestHintSeen) {
+      } else if (sukunaQuest.stage === "hunt") {
+        const kills = Math.min(sukunaQuest.kills, sukunaQuest.targetKills);
+        questText.textContent = inZone
+          ? L(`스쿠나 퀘스트: 주령 ${kills} / ${sukunaQuest.targetKills} 토벌 — 결계 안 주령을 처치하세요`, `Sukuna quest: curses purged ${kills} / ${sukunaQuest.targetKills} — purge the curses inside the barrier`)
+          : L(`스쿠나 퀘스트: 주령 ${kills} / ${sukunaQuest.targetKills} 토벌 — 광장 남쪽 붉은 아치에서 E로 입장`, `Sukuna quest: curses purged ${kills} / ${sukunaQuest.targetKills} — press E at the red arch south of the plaza`);
+      } else if (sukunaQuest.stage === "boss") {
+        questText.textContent = inZone
+          ? L("사당 관리인에게 돌아가 특급 주령 강림 의식을 시작하세요. (입구 귀환 포탈에서 E)", "Return to the shrine keeper to begin the special grade descent. (Press E at the return portal)")
+          : T("사당 관리인에게 돌아가 특급 주령 강림 의식을 시작하세요.");
+      } else if (sukunaQuest.stage === "report") {
+        questText.textContent = T("특급 주령 토벌 완료 — 사당 관리인에게 보고하세요.");
+      } else if (!questState.started && !questState.hiddenQuestCompleted && !questState.hiddenQuestHintSeen) {
         questText.textContent = T("히든 퀘스트 힌트: 도쿄 타워 뒤편 골목을 수상한 빛이 감싸고 있습니다.");
         questState.hiddenQuestHintSeen = true;
       } else if (!questState.started) {
-        questText.textContent = T("안전구역 NPC에게 가서 퀘스트 종류를 선택하세요.");
+        questText.textContent = L(
+          "안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요. 주령 결계 입구는 광장 남쪽의 붉은 아치(E)입니다.",
+          "Meet the keeper in the safe plaza and press E for a quest. The Cursed Hunting Zone gate is the red arch at the south end of the plaza (E)."
+        );
       } else if (!questState.completed) {
-        questText.textContent = L(`${T(questState.activeZoneName)} 토벌: ${questState.kills} / ${questState.targetKills}`, `${T(questState.activeZoneName)} purge: ${questState.kills} / ${questState.targetKills}`);
+        questText.textContent = inZone
+          ? L(`${T(questState.activeZoneName)} 토벌: ${questState.kills} / ${questState.targetKills}`, `${T(questState.activeZoneName)} purge: ${questState.kills} / ${questState.targetKills}`)
+          : L(`${T(questState.activeZoneName)} 토벌: ${questState.kills} / ${questState.targetKills} — 광장 남쪽 붉은 아치에서 E로 입장`, `${T(questState.activeZoneName)} purge: ${questState.kills} / ${questState.targetKills} — press E at the red arch south of the plaza`);
       } else if (!questState.rewardClaimed) {
         questText.textContent = L(`퀘스트 완료. NPC에게 돌아가 코인 ${questState.rewardCoins}개를 받으세요. 현재 ${getWorldLabel()}`, `Quest complete. Return to the NPC for ${questState.rewardCoins} coins. Now in ${getWorldLabel()}`);
       } else {
@@ -11323,10 +11739,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           ? T("보상을 받았습니다. 히든 스킨 Tokyo Phantom도 해금되었습니다.")
           : T("보상을 받았습니다. NPC와 다시 대화하면 다음 퀘스트가 시작됩니다. 도쿄 타워 뒤편도 살펴보세요.");
       }
-      const nearNpc = camera.position.distanceTo(questNpc.position.clone().add(new THREE.Vector3(0, 1.6, 0))) <= 5;
-      const nearHiddenRelic = !questState.hiddenQuestCompleted && getHiddenQuestDistance() <= 5.2;
-      questPrompt.textContent = T(nearHiddenRelic ? "E : 숨은 유물 조사" : "E : 대화");
-      questPrompt.style.opacity = (nearNpc || nearHiddenRelic) && !questState.fingerQuest.active ? "1" : "0";
+      updateInteractionPrompt();
       questArrow.style.opacity = state.questArrowActive ? "1" : "0";
       updateQuestZoneMarkers();
       updateShopUi();
@@ -11430,11 +11843,12 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         const playerPos = new THREE.Vector3(camera.position.x, 0, camera.position.z);
         const monsterPos = new THREE.Vector3(monster.group.position.x, 0, monster.group.position.z);
         const distance = playerPos.distanceTo(monsterPos);
-        if (distance <= 2.85 && monster.attackCooldown <= 0) {
+        if (isPlayerInHuntingZone() && distance <= 2.85 && monster.attackCooldown <= 0) {
           monster.attackCooldown = 1.35;
           showCenterText("적의 공격!", 280);
           damagePlayer(16);
         }
+        clampMonsterToHuntingZone(monster);
       }
 
       if (state.questArrowActive) {
@@ -11988,26 +12402,15 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
     updateEnemy = ((baseUpdateEnemyMegumi) => function(delta) {
       baseUpdateEnemyMegumi(delta);
-      const useCubeEnemy = (state.currentCharacter === "megumi" || state.currentCharacter === "gojo" || state.currentCharacter === "choso" || state.currentCharacter === "ishigori" || state.currentCharacter === "toji" || state.currentCharacter === "sukuna") && state.enemyAlive;
-      enemyCube.visible = useCubeEnemy;
-      enemy.visible = !(state.currentCharacter === "megumi" || state.currentCharacter === "gojo" || state.currentCharacter === "choso" || state.currentCharacter === "ishigori" || state.currentCharacter === "sukuna");
-      if (state.currentCharacter === "toji") {
-        enemy.visible = false;
-      }
-      if (enemyCube.visible) {
-        enemyCube.position.set(enemy.position.x, enemy.position.y + 1.35, enemy.position.z);
-        enemyCube.rotation.y += delta * 1.2;
-      }
+      // 중앙 몬스터는 제거되어 항상 숨김 — 모든 주령은 주령 결계 안에만 표시된다.
+      enemyCube.visible = false;
+      enemy.visible = false;
     })(updateEnemy);
 
     updateEnemy = ((baseUpdateEnemyGojoFreeze) => function(delta) {
       if (state.currentCharacter === "gojo" && state.domainActive) {
-        enemyCube.visible = state.enemyAlive;
+        enemyCube.visible = false;
         enemy.visible = false;
-        if (state.enemyAlive) {
-          enemyCube.position.set(enemy.position.x, enemy.position.y + 1.35, enemy.position.z);
-          enemyHpSprite.position.copy(enemy.position).add(new THREE.Vector3(0, 4.2, 0));
-        }
         return;
       }
       baseUpdateEnemyGojoFreeze(delta);
@@ -12102,24 +12505,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       moonTarget.position.set(camera.position.x, 0, camera.position.z);
       playerFillLight.position.set(camera.position.x, camera.position.y + 1.6, camera.position.z);
 
-      // 처치된 중앙 주령 리스폰
-      if (!state.enemyAlive && state.enemyRespawnTimer > 0) {
-        state.enemyRespawnTimer -= delta;
-        if (state.enemyRespawnTimer <= 0) {
-          state.enemyHealth = state.enemyMaxHealth;
-          state.enemyAlive = true;
-          enemy.visible = true;
-          enemyHpSprite.visible = true;
-          enemy.position.set(0, 0, -5);
-          const enemyCurse = enemy.userData.curse;
-          if (enemyCurse && enemyCurse.tickFlash) enemyCurse.tickFlash(99);
-          updateEnemyHpUi();
-        }
-      }
-      if (enemy.visible && enemy.userData.curse) {
-        enemy.userData.curse.update(nowSec);
-        if (enemy.userData.curse.tickFlash) enemy.userData.curse.tickFlash(delta);
-      }
+      // 중앙 주령은 제거됨 — 모든 주령은 '주령 결계' 안에서만 스폰·활동한다.
+      if (enemyHpSprite) enemyHpSprite.visible = false;
 
       updateMovement(delta);
       updatePlayerAvatar(delta);
@@ -12145,6 +12532,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       updateTojiEffects(delta);
       updateSukunaProjectiles(delta);
       updateFingerBoss(delta);
+      updateHuntingZoneVisuals(delta, nowSec);
 
       // 주령 NPC 연출
       if (sukunaNpc && sukunaNpc.userData) {
@@ -12828,7 +13216,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
     function pvpHideWorldProps() {
       PVPHiddenProps.length = 0;
-      const props = [questNpc, sukunaNpc, sukunaNpcMarker, safeZone, battleStage, hiddenQuestRelic, fingerBossDungeon, sukunaFingerBundle, fingerBoss, playerAvatar, enemy, enemyHpSprite];
+      const props = [questNpc, sukunaNpc, sukunaNpcMarker, safeZone, huntingGate, huntingReturnGate, battleStage, hiddenQuestRelic, fingerBossDungeon, sukunaFingerBundle, fingerBoss, playerAvatar, enemy, enemyHpSprite];
       for (const object of props) {
         if (!object) continue;
         PVPHiddenProps.push({ object, visible: object.visible });
@@ -13362,6 +13750,16 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         state.yawTarget = yawValue;
       },
       hurtPlayer: (n) => damagePlayer(n),
+      huntingZone: () => ({
+        inZone: isPlayerInHuntingZone(),
+        nearGate: isNearHuntingGate(),
+        nearReturn: isNearHuntingReturnPortal(),
+        center: { x: HUNTING_ZONE.center.x, z: HUNTING_ZONE.center.z },
+        radius: HUNTING_ZONE.radius,
+        gate: { x: HUNTING_ZONE.gate.x, z: HUNTING_ZONE.gate.z },
+        entry: { x: HUNTING_ZONE.entry.x, z: HUNTING_ZONE.entry.z },
+        returnPoint: { x: HUNTING_ZONE.returnPoint.x, z: HUNTING_ZONE.returnPoint.z }
+      }),
       melee: () => hitEnemy({ damage: currentDamage(state.baseDamage), critChance: 0, knockback: 0, source: "punch" }),
       basicAttack: () => basicAttack(),
       triggerCutscene: () => startSukunaUnlockCutscene(),

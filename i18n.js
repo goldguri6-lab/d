@@ -270,6 +270,9 @@ const EN = {
   "퀘스트 선택": "Choose a Quest",
   "일반 퀘스트를 진행하거나, 한정 퀘스트인 손가락 회수 작전에 들어갈 수 있습니다.":
     "Take a normal quest, or start the limited Finger Recovery operation.",
+  "일반 퀘스트\n주령 결계에서 주령 토벌 임무를 시작합니다.": "Normal Quest\nStart a purge job inside the Cursed Hunting Zone.",
+  "손가락 퀘스트\n주령 결계 중앙에 특급 주령을 불러냅니다.":
+    "Finger Quest\nSummon the special grade curse at the center of the Cursed Hunting Zone.",
   "일반 퀘스트\n안전구역 주변 토벌 임무를 시작합니다.": "Normal Quest\nStart a purge job around the safe zone.",
   "손가락 퀘스트\n무서운 괴물을 불러내고 별도의 보스 던전으로 이동합니다.":
     "Finger Quest\nSummon a terrifying monster and enter its boss dungeon.",
@@ -364,6 +367,12 @@ const EN = {
     "Special grade purged — report to the shrine keeper.",
   "안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요.":
     "Go to the keeper in the safe plaza and press E to take the quest.",
+  "주령 결계": "Cursed Hunting Zone",
+  "결계": "Zone",
+  "결계 주령": "Curses",
+  "주령 결계 입장": "Enter Cursed Hunting Zone",
+  "안전 광장 남쪽 붉은 아치에서 E로 입장": "Press E at the red arch on the south side of the safe plaza",
+  "안전 광장 남쪽 붉은 아치에서 '대화' 버튼": "Talk button at the red arch on the south side of the safe plaza",
   "퀘스트 완료. NPC에게 돌아가 코인 10개를 받으세요.": "Quest complete. Return to the NPC for 10 coins.",
   "보상을 받았습니다. 상점에서 주먹 스킨을 구매하세요.": "Reward claimed. Buy a fist skin in the shop.",
   "코인 +10": "+10 Coins",
