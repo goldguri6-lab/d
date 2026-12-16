@@ -66,6 +66,8 @@ const EN = {
   /* ---- HUD ---- */
   "WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · E 대화":
     "WASD move · Space jump · Click attack · 1-5 skills · Q quest · T character · E talk",
+  "WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · V 시점 · E 대화":
+    "WASD move · Space jump · Click attack · 1-5 skills · Q quest · T character · V view · E talk",
   "왼쪽 스틱 이동 · 화면 드래그 시점 · 공격 / 점프 / 스킬 1~5 버튼":
     "Left stick to move · drag to look · attack / jump / skill 1-5 buttons",
   "화면을 클릭하면 전투가 시작됩니다.\nWASD로 이동하고 클릭으로 공격하세요.":
