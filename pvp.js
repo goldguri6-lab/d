@@ -1326,7 +1326,7 @@ class PvPController {
     const group = new THREE.Group();
 
     const uniformMat = new THREE.MeshStandardMaterial({ color: uniformColor, roughness: 0.82, metalness: 0.06 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.42, roughness: 0.42 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.28, roughness: 0.42 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0d2b4, roughness: 0.72 });
     const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.7 });
 
@@ -1352,10 +1352,18 @@ class PvPController {
     head.castShadow = true;
     group.add(head);
 
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 14), hairMat);
-    hair.scale.set(1.04, 0.86, 1.08);
-    hair.position.set(0, 2.16, -0.03);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.255, 14, 14), hairMat);
+    hair.scale.set(1.06, 0.82, 1.06);
+    hair.position.set(0, 2.13, -0.05);
     group.add(hair);
+
+    const eyeGeo = new THREE.BoxGeometry(0.06, 0.05, 0.03);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xf6fbff, emissive: accent, emissiveIntensity: 0.8, roughness: 0.4 });
+    const eyeLeft = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeLeft.position.set(-0.085, 2.06, 0.255);
+    const eyeRight = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeRight.position.set(0.085, 2.06, 0.255);
+    group.add(eyeLeft, eyeRight);
 
     if (charId === "gojo") {
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.09, 0.24), new THREE.MeshStandardMaterial({ color: 0x11131a, roughness: 0.5 }));
@@ -1672,7 +1680,7 @@ class PvPController {
           parts.accentMat.emissiveIntensity = 1.6;
           remote.plate.sprite.scale.set(2.8, 0.8, 1);
         } else {
-          parts.accentMat.emissiveIntensity = 0.42;
+          parts.accentMat.emissiveIntensity = 0.28;
           remote.plate.sprite.scale.set(2.6, 0.75, 1);
         }
       }
