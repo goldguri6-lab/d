@@ -768,7 +768,7 @@ class PvPController {
     if (!this.room.isHost) {
       const hostPresent = Array.from(roster.values()).some((player) => player.host);
       const sorted = Array.from(roster.keys()).sort();
-      if (!hostPresent && sorted.length && sorted[0] === this.identity.id) {
+      if (!hostPresent && roster.size >= 2 && sorted[0] === this.identity.id) {
         this.room.isHost = true;
         this._refreshPresenceMeta();
       }
@@ -1033,8 +1033,9 @@ class PvPController {
       this.net.broadcast(this.room.topic, "over", { winner, scores });
     }
     const iWon = winner === this.identity.id;
-    this.ui.onResult({ winner, scores, players: this._playerList(), iWon, myId: this.identity.id });
-    if (this.ctx && this.ctx.onMatchOver) this.ctx.onMatchOver({ winner, scores, iWon });
+    const players = this._playerList();
+    this.ui.onResult({ winner, scores, players, iWon, myId: this.identity.id });
+    if (this.ctx && this.ctx.onMatchOver) this.ctx.onMatchOver({ winner, scores, players, iWon });
   }
 
   _onOver(winner, scores) {
