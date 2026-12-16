@@ -42,7 +42,7 @@
       pointer-events: none;
     }
 
-    body.menu-open #hud > :not(#startScreen):not(#domainOverlay) {
+    body.menu-open #hud > :not(#startScreen):not(#domainOverlay):not(#pvpOverlay):not(#pvpRoomPanel):not(#pvpResult):not(#pvpMatchHud):not(#pvpMatchButtons):not(#pvpToast) {
       opacity: 0.14 !important;
       filter: blur(2px);
       transition: opacity 0.2s ease, filter 0.2s ease;
@@ -2626,7 +2626,7 @@
       pointer-events: auto;
     }
 
-    body.panel-open #hud > :not(#startScreen):not(#domainOverlay):not(#characterPanel):not(#shopPanel):not(#statUpgradePanel):not(#inventoryPanel):not(#questChoicePanel):not(#touchClose):not(#damageLayer):not(#cutsceneLayer):not(#tojiEdgeOverlay):not(#centerText):not(#hudBefore) {
+    body.panel-open #hud > :not(#startScreen):not(#domainOverlay):not(#characterPanel):not(#shopPanel):not(#statUpgradePanel):not(#inventoryPanel):not(#questChoicePanel):not(#touchClose):not(#damageLayer):not(#cutsceneLayer):not(#tojiEdgeOverlay):not(#centerText):not(#hudBefore):not(#pvpOverlay):not(#pvpRoomPanel):not(#pvpResult):not(#pvpMatchHud):not(#pvpMatchButtons):not(#pvpToast) {
       opacity: 0 !important;
       pointer-events: none !important;
       transition: opacity 0.16s ease;
@@ -13192,7 +13192,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           pvpMyCodeEl.hidden = true;
           return;
         }
-        if (snapshot.started && PVP.active) {
+        if (snapshot.started) {
           pvpRoomPanelEl.classList.add("hidden");
           return;
         }
