@@ -3027,6 +3027,10 @@
             <strong>게임 시작</strong>
             <span>시작 화면을 닫고 전투 준비 상태로 들어갑니다.</span>
           </button>
+          <button id="updatesButton" class="menuButton" type="button">
+            <strong>🆕 업데이트 내역</strong>
+            <span>새로 추가된 기능과 적용·사용 방법을 확인합니다.</span>
+          </button>
           <button id="pvpButton" class="menuButton" type="button">
             <strong>글로벌 멀티플레이</strong>
             <span>전 세계 플레이어와 실시간 PvP 결투 · 빠른 매칭 / 방 코드</span>
@@ -3042,10 +3046,6 @@
           <button id="settingsButton" class="menuButton" type="button">
             <strong>설정 / 저장</strong>
             <span>감도와 화면 흔들림을 조정하고 진행 상태를 저장합니다.</span>
-          </button>
-          <button id="updatesButton" class="menuButton" type="button">
-            <strong>🆕 업데이트 내역</strong>
-            <span>새로 추가된 기능과 적용·사용 방법을 확인합니다.</span>
           </button>
         </div>
         <div class="startPanel">
@@ -4138,7 +4138,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       }
     };
 
-    let currentStartMenuPage = "start";
+    let currentStartMenuPage = "updates";
 
     function setStartMenuPage(pageKey) {
       const page = startMenuPages[pageKey];
@@ -5478,7 +5478,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         "시작을 누르면 바로 전투 준비 상태가 됩니다.\n왼쪽 큰 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 공격/점프/스킬 1~5 버튼으로 전투하세요.\n\n[🆕 최신 업데이트 v1.3]\n• 🤖 AI 봇 대전: 우측 '🤖 봇 대전 (B)' 버튼으로 봇 소환!\n• 🎥 3인칭 시점: 우측 '📷 1인칭 (V)' 버튼으로 전환!\n→ 자세한 내역은 왼쪽 '🆕 업데이트 내역'을 눌러 확인하세요.";
     }
 
-    setStartMenuPage("start");
+    setStartMenuPage("updates");
     initializeYouTubePlayer();
 
     startGameButton.addEventListener("click", () => {
