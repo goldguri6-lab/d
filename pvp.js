@@ -1334,10 +1334,11 @@ class PvPController {
     const uniformColor = AVATAR_UNIFORM[charId] || 0x1c2330;
     const group = new THREE.Group();
 
-    const uniformMat = new THREE.MeshStandardMaterial({ color: uniformColor, roughness: 0.82, metalness: 0.06 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.28, roughness: 0.42 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0d2b4, roughness: 0.72 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.7 });
+    // 밤거리 조명에서도 상대가 보이도록 약한 자체 발광을 준다
+    const uniformMat = new THREE.MeshStandardMaterial({ color: uniformColor, emissive: 0x111a28, emissiveIntensity: 0.9, roughness: 0.82, metalness: 0.06 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.32, roughness: 0.42 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0d2b4, emissive: 0x3a2a20, emissiveIntensity: 0.65, roughness: 0.72 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, emissive: 0x0a0a10, emissiveIntensity: 0.55, roughness: 0.7 });
 
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.62, 24),
@@ -1412,6 +1413,10 @@ class PvPController {
     const rightLeg = new THREE.Mesh(legGeo, uniformMat);
     rightLeg.position.set(0.16, 0.47, 0);
     group.add(leftLeg, rightLeg);
+
+    const glow = new THREE.PointLight(accent, 6, 7, 2);
+    glow.position.set(0, 1.9, 0.5);
+    group.add(glow);
 
     const aura = new THREE.Mesh(
       new THREE.RingGeometry(0.42, 0.72, 28),
