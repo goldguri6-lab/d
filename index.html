@@ -2396,6 +2396,28 @@
     #bgmToggle.off { color: rgba(255, 140, 140, 0.9); border-color: rgba(255, 90, 90, 0.45); }
     body.touch-mode #bgmToggle { bottom: 210px; right: 14px; padding: 6px 10px; font-size: 10px; }
 
+    #viewToggle {
+      position: absolute;
+      right: 20px;
+      bottom: 230px;
+      padding: 7px 12px;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: rgba(230, 240, 255, 0.9);
+      background: rgba(8, 12, 20, 0.76);
+      border: 1px solid rgba(130, 200, 255, 0.42);
+      border-radius: 3px;
+      cursor: pointer;
+      z-index: 6;
+    }
+    #viewToggle.third {
+      color: #bfe6ff;
+      border-color: rgba(120, 210, 255, 0.78);
+      background: rgba(16, 30, 52, 0.85);
+      box-shadow: 0 0 12px rgba(90, 180, 255, 0.28);
+    }
+    body.touch-mode #viewToggle { bottom: 282px; right: 14px; padding: 6px 10px; font-size: 10px; }
+
     /* KR / EN 언어 전환 (게임 중 HUD 우측) */
     #langToggle {
       position: absolute;
@@ -3129,7 +3151,7 @@
       </div>
     </div>
     <div id="pvpToast"></div>
-    <div id="hint">WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · E 대화</div>
+    <div id="hint">WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · V 시점 · E 대화</div>
     <div id="tutorialPanel">
       <div class="tutHead">
         <span class="tutIcon">◈</span>
@@ -3205,6 +3227,7 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
     <button id="shopButton" type="button">상점</button>
     <button id="inventoryButton" type="button">인벤토리</button>
     <button id="bgmToggle" type="button" aria-label="배경음악 켜기/끄기">BGM ON</button>
+    <button id="viewToggle" type="button" aria-label="시점 전환 (1인칭/3인칭)">📷 1인칭 (V)</button>
     <div id="langToggle" role="group" aria-label="언어 전환">
       <button type="button" data-lang="ko" aria-label="한국어로 보기">KR</button>
       <button type="button" data-lang="en" aria-label="View in English">EN</button>
@@ -3368,9 +3391,9 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js";
-    import { BFX, BFX_ACCENTS } from "./bfx.js";
-    import { createHand, decorateSkinMaterial } from "./hand.js";
-    import { createTokyoCity, CITY_LAYOUT } from "./city.js?v=12";
+    import { BFX, BFX_ACCENTS } from "./bfx.js?v=13";
+    import { createHand, decorateSkinMaterial } from "./hand.js?v=13";
+    import { createTokyoCity, CITY_LAYOUT } from "./city.js?v=13";
     import { createCursedSpirit, createSpecialGradeBoss, CURSE_GRADES } from "./curses.js?v=12";
     import { createSukunaCutscene } from "./sukuna.js?v=12";
     import { T, L, getLang, setLang, initLang, applyDomTranslations } from "./i18n.js?v=14";
@@ -3417,7 +3440,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     window.addEventListener("unhandledrejection", (event) => window.__BFA_ERRORS.push("rejection: " + String(event && event.reason)));
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x1a2340, 60, 340);
+    scene.fog = new THREE.FogExp2(0x101629, 0.0048);
 
     const renderer = new THREE.WebGLRenderer({ antialias: QUALITY_TIER !== "medium", powerPreference: "high-performance" });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -3461,6 +3484,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1400);
     camera.position.set(0, 2.35, 8);
+    const tpCamera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1400);
+    tpCamera.position.copy(camera.position);
     const renderCamera = TEMPORARY_2D_MODE
       ? new THREE.OrthographicCamera(
           window.innerWidth / -24,
@@ -3554,6 +3579,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     const groundHeight = 2.35;
 
     const state = {
+      thirdPerson: new URLSearchParams(window.location.search).get("view") === "3rd",
       pointerLocked: false,
       moveForward: false,
       moveBackward: false,
@@ -3684,6 +3710,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     const sukunaTheme = document.getElementById("sukunaTheme");
     const battleBgm = document.getElementById("battleBgm");
     const bgmToggleButton = document.getElementById("bgmToggle");
+    const viewToggleButton = document.getElementById("viewToggle");
     let bgmMuted = false;
     let battleBgmWanted = false;
     const sukunaQuest = {
@@ -3785,8 +3812,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     const supportSummons = [];
     const tojiEffects = [];
 
-    scene.add(new THREE.HemisphereLight(0x5c72ac, 0x14121c, 1.05));
-    const sun = new THREE.DirectionalLight(0xa8c0ff, 1.15);
+    scene.add(new THREE.HemisphereLight(0x637ec9, 0x20192b, 0.96));
+    const sun = new THREE.DirectionalLight(0xb6ccff, 1.25);
     sun.position.set(-38, 66, -28);
     sun.castShadow = true;
     sun.shadow.mapSize.set(QUALITY_TIER === "medium" ? 1024 : 2048, QUALITY_TIER === "medium" ? 1024 : 2048);
@@ -3796,13 +3823,17 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     sun.shadow.camera.bottom = -34;
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 160;
-    sun.shadow.bias = -0.0008;
+    sun.shadow.bias = -0.0006;
     scene.add(sun);
     const moonTarget = new THREE.Object3D();
     scene.add(moonTarget);
     sun.target = moonTarget;
+    // 시부야 네온 림 라이트 (캐릭터와 빌딩 엣지에 시네마틱 반사광)
+    const neonRimLight = new THREE.DirectionalLight(0xff6b9d, 0.58);
+    neonRimLight.position.set(42, 24, 38);
+    scene.add(neonRimLight);
     // 플레이어 주변을 따라다니는 따뜻한 보조광(어두운 밤거리에서 캐릭터가 묻히지 않게)
-    const playerFillLight = new THREE.PointLight(0xffc48a, 26, 24, 2);
+    const playerFillLight = new THREE.PointLight(0xffc892, 24, 24, 2);
     playerFillLight.position.set(0, 3, 0);
     scene.add(playerFillLight);
 
@@ -4454,6 +4485,25 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       };
       step();
     }
+
+    function syncViewToggleUi() {
+      if (!viewToggleButton) return;
+      viewToggleButton.textContent = state.thirdPerson ? "🎥 3인칭 (V)" : "📷 1인칭 (V)";
+      viewToggleButton.classList.toggle("third", state.thirdPerson);
+    }
+
+    function toggleViewMode(forceValue) {
+      state.thirdPerson = typeof forceValue === "boolean" ? forceValue : !state.thirdPerson;
+      syncViewToggleUi();
+    }
+
+    if (viewToggleButton) {
+      viewToggleButton.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleViewMode();
+      });
+    }
+    syncViewToggleUi();
 
     function fadeSukunaTheme(from, to, durationMs, onDone) {
       fadeVolume(sukunaTheme, from, to, durationMs, onDone);
@@ -5586,6 +5636,9 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           state.questArrowActive = !state.questArrowActive;
           updateQuestUi();
           break;
+        case "KeyV":
+          toggleViewMode();
+          break;
         case "KeyE":
           if (!interactNearestNpc()) interactQuestNpc();
           break;
@@ -5629,6 +5682,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     window.addEventListener("resize", () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
+      tpCamera.aspect = window.innerWidth / window.innerHeight;
+      tpCamera.updateProjectionMatrix();
       if (TEMPORARY_2D_MODE) {
         renderCamera.left = window.innerWidth / -24;
         renderCamera.right = window.innerWidth / 24;
@@ -7834,6 +7889,315 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       data.hairBack.material.color.setHex(state.currentCharacter === "gojo" ? 0xf4f7ff : state.currentCharacter === "ishigori" ? 0xe8f6ff : 0x15171d);
       data.eyeLeft.material.emissive.setHex(theme.accent);
       data.eyeRight.material.emissive.setHex(theme.accent);
+    }
+
+    /* ---------------------------------------------------- 3인칭 풀바디 아바타 */
+    function buildLocalTpAvatar() {
+      const root = new THREE.Group();
+      const skinMat = decorateSkinMaterial(new THREE.MeshPhysicalMaterial({
+        color: 0xf1c7ad,
+        roughness: 0.56,
+        metalness: 0.03,
+        clearcoat: 0.12,
+        clearcoatRoughness: 0.55
+      }));
+      const clothMat = new THREE.MeshStandardMaterial({ color: 0x1a2030, roughness: 0.72, metalness: 0.12 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xd32424, roughness: 0.52, metalness: 0.18 });
+      const pantMat = new THREE.MeshStandardMaterial({ color: 0x141720, roughness: 0.78, metalness: 0.08 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0x12141a, roughness: 0.42, metalness: 0.25 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x1a151a, roughness: 0.62, metalness: 0.12 });
+      const eyeMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xd32424,
+        emissiveIntensity: 1.4,
+        roughness: 0.2
+      });
+      const auraMat = new THREE.MeshBasicMaterial({
+        color: 0xff3b52,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+
+      const bodyPivot = new THREE.Group();
+      root.add(bodyPivot);
+
+      // 상체(재킷 + 칼라 + 금색 단추)
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.62, 16), clothMat);
+      torso.position.y = 1.16;
+      torso.scale.set(1.18, 1, 0.74);
+      torso.castShadow = true;
+      torso.receiveShadow = true;
+      bodyPivot.add(torso);
+
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.14, 14), trimMat);
+      collar.position.set(0, 1.49, 0.01);
+      collar.castShadow = true;
+      bodyPivot.add(collar);
+
+      const buttonMat = new THREE.MeshStandardMaterial({ color: 0xe6b95c, roughness: 0.26, metalness: 0.88 });
+      for (let i = 0; i < 3; i++) {
+        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), buttonMat);
+        btn.position.set(0, 1.38 - i * 0.14, 0.165);
+        bodyPivot.add(btn);
+      }
+
+      // 허리벨트
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.22, 0.08, 14), shoeMat);
+      belt.position.y = 0.87;
+      belt.scale.set(1.16, 1, 0.76);
+      bodyPivot.add(belt);
+
+      // 머리 피벗
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, 1.56, 0);
+      bodyPivot.add(headPivot);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.082, 0.12, 12), skinMat);
+      neck.position.y = 0.03;
+      headPivot.add(neck);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 20, 18), skinMat);
+      head.position.y = 0.19;
+      head.scale.set(0.94, 1.08, 0.98);
+      head.castShadow = true;
+      headPivot.add(head);
+
+      // 눈
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), eyeMat);
+      eyeL.position.set(-0.056, 0.2, 0.142);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.056;
+      headPivot.add(eyeL, eyeR);
+
+      // 고죠 안대(옵션)
+      const blindfold = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.168, 0.168, 0.075, 18),
+        new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.85 })
+      );
+      blindfold.position.set(0, 0.21, 0.012);
+      blindfold.scale.set(0.95, 1, 0.98);
+      blindfold.visible = false;
+      headPivot.add(blindfold);
+
+      // 헤어 크라운 + 스파이크
+      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.175, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+      hairCap.position.set(0, 0.21, -0.015);
+      hairCap.rotation.x = -0.18;
+      hairCap.castShadow = true;
+      headPivot.add(hairCap);
+
+      const hairSpikes = new THREE.Group();
+      for (let i = 0; i < 7; i++) {
+        const angle = ((i - 3) / 3) * 0.85;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.16, 6), hairMat);
+        spike.position.set(Math.sin(angle) * 0.11, 0.34, Math.cos(angle) * 0.08 - 0.02);
+        spike.rotation.z = -angle * 0.65;
+        spike.rotation.x = 0.28;
+        hairSpikes.add(spike);
+      }
+      headPivot.add(hairSpikes);
+
+      // 팔 (좌/우 어깨 피벗)
+      function makeArm(sideSign) {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(sideSign * 0.31, 1.41, 0);
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.32, 12), clothMat);
+        sleeve.position.y = -0.15;
+        sleeve.castShadow = true;
+        shoulder.add(sleeve);
+        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.048, 0.26, 12), clothMat);
+        forearm.position.y = -0.42;
+        forearm.castShadow = true;
+        shoulder.add(forearm);
+        const fist = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), skinMat);
+        fist.position.y = -0.57;
+        fist.scale.set(0.95, 1.1, 1.05);
+        fist.castShadow = true;
+        shoulder.add(fist);
+        return { shoulder, sleeve, forearm, fist };
+      }
+      const leftArm = makeArm(-1);
+      const rightArm = makeArm(1);
+      bodyPivot.add(leftArm.shoulder, rightArm.shoulder);
+
+      // 다리 (좌/우 골반 피벗)
+      function makeLeg(sideSign) {
+        const hip = new THREE.Group();
+        hip.position.set(sideSign * 0.13, 0.85, 0);
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.076, 0.42, 12), pantMat);
+        thigh.position.y = -0.21;
+        thigh.castShadow = true;
+        hip.add(thigh);
+        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.38, 12), pantMat);
+        shin.position.y = -0.59;
+        shin.castShadow = true;
+        hip.add(shin);
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.1, 0.25), shoeMat);
+        shoe.position.set(0, -0.8, 0.045);
+        shoe.castShadow = true;
+        hip.add(shoe);
+        return { hip };
+      }
+      const leftLeg = makeLeg(-1);
+      const rightLeg = makeLeg(1);
+      bodyPivot.add(leftLeg.hip, rightLeg.hip);
+
+      // 각성 주력 오라 링
+      const auraRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.045, 10, 32), auraMat);
+      auraRing.rotation.x = Math.PI / 2;
+      auraRing.position.y = 0.08;
+      root.add(auraRing);
+
+      // 발밑 부드러운 그림자 디스크
+      const shadowDisk = new THREE.Mesh(
+        new THREE.CircleGeometry(0.45, 20),
+        new THREE.MeshBasicMaterial({ color: 0x04060c, transparent: true, opacity: 0.46, depthWrite: false })
+      );
+      shadowDisk.rotation.x = -Math.PI / 2;
+      shadowDisk.position.y = 0.02;
+      root.add(shadowDisk);
+
+      root.visible = false;
+      scene.add(root);
+
+      root.userData = {
+        bodyPivot, headPivot, leftArm, rightArm, leftLeg, rightLeg,
+        clothMat, trimMat, pantMat, hairMat, eyeMat, blindfold, auraMat, auraRing, shadowDisk
+      };
+      return root;
+    }
+
+    const localTpAvatar = buildLocalTpAvatar();
+    const tpLookTarget = new THREE.Vector3();
+    const tpDesiredPos = new THREE.Vector3();
+    const tpRayProbe = new THREE.Vector3();
+
+    function updateThirdPersonView(delta) {
+      const showTp = state.thirdPerson && !TEMPORARY_2D_MODE && !state.sukunaUnlockCutsceneActive;
+      fistGroup.visible = !showTp && !TEMPORARY_2D_MODE && state.currentCharacter !== "megumi";
+      localTpAvatar.visible = showTp && state.gameStarted && !state.isDead;
+
+      if (localTpAvatar.visible) {
+        const d = localTpAvatar.userData;
+        const now = performance.now() * 0.001;
+        const speed = Math.hypot(state.velocity.x, state.velocity.z);
+        const moveRatio = Math.min(1, speed / 8.5);
+        const freq = speed > 7.5 ? 12.5 : 8.5;
+        const stride = Math.sin(now * freq) * 0.62 * moveRatio;
+        const bob = Math.abs(Math.sin(now * freq)) * 0.055 * moveRatio + Math.sin(now * 2.4) * 0.012;
+
+        // 위치: 카메라 눈높이(groundHeight = 2.35) 기준 지면 y = camera.position.y - groundHeight
+        localTpAvatar.position.set(camera.position.x, Math.max(0, camera.position.y - groundHeight), camera.position.z);
+        localTpAvatar.rotation.y = state.yaw + Math.PI;
+        localTpAvatar.scale.setScalar(1.06);
+
+        d.bodyPivot.position.y = bob;
+        d.bodyPivot.rotation.x = moveRatio * 0.08;
+        d.headPivot.rotation.x = Math.max(-0.35, Math.min(0.35, -state.pitch * 0.45));
+
+        // 펀치/이동 팔다리 모션
+        const lp = state.leftPunchWeight || 0;
+        const rp = state.rightPunchWeight || 0;
+        if (!state.isGrounded) {
+          d.leftArm.shoulder.rotation.set(-0.45, 0, -0.35);
+          d.rightArm.shoulder.rotation.set(-0.45, 0, 0.35);
+          d.leftLeg.hip.rotation.x = 0.36;
+          d.rightLeg.hip.rotation.x = -0.25;
+        } else {
+          d.leftArm.shoulder.rotation.set(stride * 0.9 - lp * 1.45, 0, -0.14);
+          d.rightArm.shoulder.rotation.set(-stride * 0.9 - rp * 1.45, 0, 0.14);
+          d.leftLeg.hip.rotation.x = -stride * 0.95;
+          d.rightLeg.hip.rotation.x = stride * 0.95;
+        }
+
+        // 캐릭터별 외형 스타일 적용
+        const cid = state.currentCharacter;
+        const theme = getAttackTheme(cid);
+        d.eyeMat.emissive.setHex(theme.accent);
+        d.blindfold.visible = cid === "gojo";
+        if (cid === "gojo") {
+          d.clothMat.color.setHex(0x161a24);
+          d.trimMat.color.setHex(0x6fa8ff);
+          d.hairMat.color.setHex(0xf4f7ff);
+        } else if (cid === "sukuna") {
+          d.clothMat.color.setHex(0x3a1016);
+          d.trimMat.color.setHex(0xff5252);
+          d.hairMat.color.setHex(0xff92a8);
+        } else if (cid === "choso") {
+          d.clothMat.color.setHex(0x2c1420);
+          d.trimMat.color.setHex(0xc92a3e);
+          d.hairMat.color.setHex(0x161318);
+        } else if (cid === "toji") {
+          d.clothMat.color.setHex(0x121418);
+          d.trimMat.color.setHex(0x2c3440);
+          d.hairMat.color.setHex(0x111216);
+        } else if (cid === "ishigori") {
+          d.clothMat.color.setHex(0xd6dee8);
+          d.trimMat.color.setHex(0x62b8ff);
+          d.hairMat.color.setHex(0x1b2434);
+        } else if (cid === "megumi") {
+          d.clothMat.color.setHex(0x171d2c);
+          d.trimMat.color.setHex(0x4b5c8a);
+          d.hairMat.color.setHex(0x12151f);
+        } else if (cid === "nanami") {
+          d.clothMat.color.setHex(0x6b604f);
+          d.trimMat.color.setHex(0x28231d);
+          d.hairMat.color.setHex(0xd9b66c);
+        } else {
+          // 이타도리
+          d.clothMat.color.setHex(0x1a2030);
+          d.trimMat.color.setHex(0xd32424);
+          d.hairMat.color.setHex(0xf08ca4);
+        }
+
+        // 각성/버프 오라
+        const hasAura = state.buffTimer > 0 || state.critBoostTimer > 0;
+        d.auraMat.color.setHex(theme.accent);
+        d.auraMat.opacity = hasAura ? (0.45 + Math.sin(now * 8) * 0.15) : 0.0;
+        d.auraRing.rotation.z += delta * 2.5;
+        d.shadowDisk.position.y = Math.max(0.02, 0.02 - Math.max(0, camera.position.y - groundHeight));
+      }
+
+      if (showTp) {
+        const cosP = Math.cos(state.pitch);
+        const sinP = Math.sin(state.pitch);
+        const forwardX = -Math.sin(state.yaw) * cosP;
+        const forwardY = sinP;
+        const forwardZ = -Math.cos(state.yaw) * cosP;
+        const rightX = Math.cos(state.yaw);
+        const rightZ = -Math.sin(state.yaw);
+
+        const maxDist = 3.55;
+        const shoulderOffset = 0.62;
+        const heightOffset = 0.36;
+
+        // 스프링 암: 카메라가 건물 내부로 들어가지 않도록 단계적 검사
+        let safeDist = maxDist;
+        for (let step = 0.4; step <= maxDist; step += 0.35) {
+          const px = camera.position.x - forwardX * step + rightX * shoulderOffset;
+          const pz = camera.position.z - forwardZ * step + rightZ * shoulderOffset;
+          if (!PVP.active && city.isInsideBuilding(px, pz, 0.35)) {
+            safeDist = Math.max(0.55, step - 0.35);
+            break;
+          }
+        }
+
+        tpDesiredPos.set(
+          camera.position.x - forwardX * safeDist + rightX * shoulderOffset,
+          Math.max(0.55, camera.position.y - forwardY * safeDist + heightOffset),
+          camera.position.z - forwardZ * safeDist + rightZ * shoulderOffset
+        );
+        tpCamera.position.lerp(tpDesiredPos, 1 - Math.exp(-18 * delta));
+        tpLookTarget.set(
+          camera.position.x + forwardX * 14,
+          camera.position.y + forwardY * 14,
+          camera.position.z + forwardZ * 14
+        );
+        tpCamera.lookAt(tpLookTarget);
+      }
     }
 
     function spawnClickAttackTrail(targetPoint, characterId = state.currentCharacter) {
@@ -12510,6 +12874,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
 
       updateMovement(delta);
       updatePlayerAvatar(delta);
+      updateThirdPersonView(delta);
       updateSukunaUnlockCutscene(delta);
       updateEnemy(delta);
       updateDomain(delta);
@@ -12561,7 +12926,8 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       }
 
       BFX.update(delta);
-      BFX.render(TEMPORARY_2D_MODE ? renderCamera : camera);
+      const activeCam = TEMPORARY_2D_MODE ? renderCamera : (state.thirdPerson && !state.sukunaUnlockCutsceneActive ? tpCamera : camera);
+      BFX.render(activeCam);
     }
 
 
@@ -13028,7 +13394,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       if (!hintEl) return;
       hintEl.textContent = T(TOUCH_MODE
         ? "왼쪽 스틱 이동 · 화면 드래그 시점 · 공격 / 점프 / 스킬 1~5 버튼"
-        : "WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · E 대화");
+        : "WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · V 시점 · E 대화");
     }
     updateHintText();
     const tutorialCloseButton = document.getElementById("tutorialClose");

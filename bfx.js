@@ -792,8 +792,8 @@ class FX {
     this.brightMat = new THREE.ShaderMaterial({
       uniforms: {
         tScene: { value: null },
-        uThreshold: { value: 0.85 },
-        uKnee: { value: 0.5 }
+        uThreshold: { value: 0.68 },
+        uKnee: { value: 0.45 }
       },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: `
@@ -880,18 +880,33 @@ class FX {
           c.b = texture2D(tScene, vUv - off).b;
 
           vec3 bloom = texture2D(tBloom, vUv).rgb;
-          c += bloom * uBloom;
+          // 시네마틱 아나모픽 가로 빛번짐 (네온/가로등)
+          vec3 anamorphic = (
+            texture2D(tBloom, vUv + vec2(0.012, 0.0)).rgb +
+            texture2D(tBloom, vUv - vec2(0.012, 0.0)).rgb +
+            texture2D(tBloom, vUv + vec2(0.028, 0.0)).rgb * 0.5 +
+            texture2D(tBloom, vUv - vec2(0.028, 0.0)).rgb * 0.5
+          ) * 0.16;
+          c += bloom * uBloom + anamorphic * (0.45 + uBloom * 0.35);
 
           c *= mix(vec3(1.0), uTint, uTintMix);
 
+          // 시네마틱 필름릭 톤 커브 & 컬러 그레이딩 (쿨한 밤거리 그림자 + 선명한 네온 하이라이트)
+          float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          vec3 shadowTint = vec3(0.92, 0.96, 1.06);
+          vec3 highTint = vec3(1.04, 1.01, 0.98);
+          c *= mix(shadowTint, highTint, smoothstep(0.05, 0.85, luma));
+          // ACES-like 필름릭 S-커브 대비
+          c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+
           // 비네트
-          float vig = smoothstep(0.95, 0.28, length(d));
+          float vig = smoothstep(0.98, 0.26, length(d));
           c *= mix(1.0, vig, uVignette);
 
           // 플래시
           c += uFlashColor * uFlash * (1.0 - r2 * 1.1);
 
-          gl_FragColor = vec4(toSRGB(max(c, vec3(0.0))), 1.0);
+          gl_FragColor = vec4(toSRGB(clamp(c, 0.0, 1.0)), 1.0);
         }
       `,
       depthTest: false,
@@ -956,7 +971,7 @@ class FX {
     renderer.setRenderTarget(null);
     this.compositeMat.uniforms.tScene.value = this.rtScene.texture;
     this.compositeMat.uniforms.tBloom.value = this.rtA.texture;
-    this.compositeMat.uniforms.uBloom.value = 0.85 + this.bloomBoost;
+    this.compositeMat.uniforms.uBloom.value = 1.02 + this.bloomBoost;
     this.compositeMat.uniforms.uAberr.value = this.aberr;
     this.compositeMat.uniforms.uVignette.value = 0.34 + this.vignette;
     this.compositeMat.uniforms.uFlash.value = this.flash.value;

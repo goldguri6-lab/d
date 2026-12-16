@@ -706,13 +706,25 @@ function buildSky(THREE) {
     g.fillStyle = `rgba(255,255,255,${0.12 + rand() * 0.55})`;
     g.fillRect(x, y, 1.4, 1.4);
   }
-  // 도시 광휘
+  // 도시 광휘 + 지평선 네온 반사 밴드 (유리·젖은 아스팔트 IBL 반사용)
   const glow = g.createRadialGradient(W * 0.5, H, 30, W * 0.5, H, H);
-  glow.addColorStop(0, "rgba(255,168,96,0.5)");
-  glow.addColorStop(0.45, "rgba(150,90,150,0.2)");
+  glow.addColorStop(0, "rgba(255,168,96,0.62)");
+  glow.addColorStop(0.45, "rgba(150,90,170,0.28)");
   glow.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = glow;
   g.fillRect(0, 0, W, H);
+  const neonPalette = ["rgba(255,70,130,0.45)", "rgba(70,220,255,0.42)", "rgba(255,180,90,0.48)", "rgba(170,100,255,0.4)"];
+  for (let i = 0; i < 42; i++) {
+    const nx = rand() * W;
+    const ny = H * (0.56 + rand() * 0.34);
+    const nw = 18 + rand() * 76;
+    const nh = 10 + rand() * 34;
+    const ng = g.createRadialGradient(nx, ny, 2, nx, ny, nw);
+    ng.addColorStop(0, neonPalette[i % neonPalette.length]);
+    ng.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = ng;
+    g.fillRect(nx - nw, ny - nh, nw * 2, nh * 2);
+  }
   // 구름
   for (let i = 0; i < 40; i++) {
     const x = rand() * W;
@@ -835,29 +847,35 @@ export function createTokyoCity(THREE, options = {}) {
   asphalt.map.repeat.set(5, 5);
   asphalt.roughnessMap.repeat.set(5, 5);
   asphalt.normalMap.repeat.set(5, 5);
-  const roadMat = new THREE.MeshStandardMaterial({
+  const roadMat = new THREE.MeshPhysicalMaterial({
     map: asphalt.map,
     roughnessMap: asphalt.roughnessMap,
     normalMap: asphalt.normalMap,
-    normalScale: new THREE.Vector2(0.7, 0.7),
+    normalScale: new THREE.Vector2(1.35, 1.35),
     color: 0xc9cfd9,
-    roughness: 1.0,
-    metalness: 0.08,
-    envMapIntensity: 0.35
+    roughness: 0.88,
+    metalness: 0.12,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.16,
+    clearcoatRoughnessMap: asphalt.roughnessMap,
+    envMapIntensity: 2.15
   });
 
   const sidewalk = buildSidewalk(THREE, 21, texSize, "#3c4046");
   sidewalk.map.repeat.set(6, 6);
   sidewalk.roughnessMap.repeat.set(6, 6);
   sidewalk.normalMap.repeat.set(6, 6);
-  const sidewalkMat = new THREE.MeshStandardMaterial({
+  const sidewalkMat = new THREE.MeshPhysicalMaterial({
     map: sidewalk.map,
     roughnessMap: sidewalk.roughnessMap,
     normalMap: sidewalk.normalMap,
-    normalScale: new THREE.Vector2(0.8, 0.8),
-    color: 0x939aa6,
-    roughness: 1,
-    metalness: 0.08
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    color: 0x9aa2af,
+    roughness: 0.86,
+    metalness: 0.1,
+    clearcoat: 0.48,
+    clearcoatRoughness: 0.34,
+    envMapIntensity: 1.35
   });
 
   const concreteTex = buildSidewalk(THREE, 33, Math.min(texSize, 512), "#5b5f66");
@@ -865,20 +883,23 @@ export function createTokyoCity(THREE, options = {}) {
   const concreteMat = new THREE.MeshStandardMaterial({
     map: concreteTex.map,
     normalMap: concreteTex.normalMap,
-    normalScale: new THREE.Vector2(0.5, 0.5),
+    normalScale: new THREE.Vector2(0.85, 0.85),
     color: 0x7c828d,
-    roughness: 0.85,
-    metalness: 0.05
+    roughness: 0.8,
+    metalness: 0.08,
+    envMapIntensity: 0.85
   });
 
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x171a20, roughness: 0.95, metalness: 0.1 });
-  const metalMat = new THREE.MeshStandardMaterial({ color: 0x4e5561, roughness: 0.42, metalness: 0.85 });
-  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e222a, roughness: 0.55, metalness: 0.7 });
-  const glassMat = new THREE.MeshStandardMaterial({
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x171a20, roughness: 0.92, metalness: 0.12 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x565f6d, roughness: 0.32, metalness: 0.88, envMapIntensity: 1.5 });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e222a, roughness: 0.42, metalness: 0.78, envMapIntensity: 1.25 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x22303f,
-    roughness: 0.12,
-    metalness: 0.9,
-    envMapIntensity: 1.5
+    roughness: 0.06,
+    metalness: 0.92,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 2.35
   });
   const glowLampMat = new THREE.MeshBasicMaterial({ color: 0xffe6b8, toneMapped: false });
 
@@ -891,12 +912,12 @@ export function createTokyoCity(THREE, options = {}) {
       map: tex.map,
       emissiveMap: tex.emissiveMap,
       normalMap: tex.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(1.2, 1.2),
       emissive: 0xffffff,
-      emissiveIntensity: 0.85,
-      roughness: 0.82,
-      metalness: 0.12,
-      envMapIntensity: 0.55
+      emissiveIntensity: 1.22,
+      roughness: 0.68,
+      metalness: 0.22,
+      envMapIntensity: 1.15
     }));
   }
 
@@ -939,14 +960,18 @@ export function createTokyoCity(THREE, options = {}) {
   groundAsphalt.normalMap.repeat.set(112, 112);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(CITY_LAYOUT.groundSize, CITY_LAYOUT.groundSize),
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: groundAsphalt.map,
       roughnessMap: groundAsphalt.roughnessMap,
       normalMap: groundAsphalt.normalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
       color: 0x8b939f,
-      roughness: 1.0,
-      metalness: 0.06,
-      envMapIntensity: 0.3
+      roughness: 0.9,
+      metalness: 0.1,
+      clearcoat: 0.82,
+      clearcoatRoughness: 0.2,
+      clearcoatRoughnessMap: groundAsphalt.roughnessMap,
+      envMapIntensity: 1.85
     })
   );
   ground.rotation.x = -Math.PI / 2;
@@ -1570,16 +1595,43 @@ export function createTokyoCity(THREE, options = {}) {
       }
     }
 
-    // 광장 가로등 4기(따뜻한 나트륨)
+    // 광장 가로등 4기(따뜻한 나트륨 + 볼류메트릭 빛기둥 + 지면 반사 글로우)
+    const coneMat = new THREE.MeshBasicMaterial({
+      color: 0xffcf88,
+      transparent: true,
+      opacity: 0.075,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
     for (const [lx, lz] of [[-40, -14], [-14, -40], [-40, -40], [-14, -14]]) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 4.6, 8), darkMetalMat);
       pole.position.set(lx, 2.3, lz);
       group.add(pole);
       staticTargets.push(pole);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }));
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffe2ae, toneMapped: false }));
       head.position.set(lx, 4.7, lz);
       group.add(head);
       staticTargets.push(head);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.8, 4.6, 18, 1, true), coneMat);
+      cone.position.set(lx, 2.35, lz);
+      group.add(cone);
+      staticTargets.push(cone);
+      const puddleGlow = new THREE.Mesh(
+        new THREE.PlaneGeometry(6.8, 6.8),
+        new THREE.MeshBasicMaterial({
+          map: glowMap,
+          color: 0xffbe6b,
+          transparent: true,
+          opacity: 0.34,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      puddleGlow.rotation.x = -Math.PI / 2;
+      puddleGlow.position.set(lx, 0.02, lz);
+      group.add(puddleGlow);
+      staticTargets.push(puddleGlow);
     }
   })();
 

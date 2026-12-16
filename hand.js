@@ -104,10 +104,11 @@ export function decorateSkinMaterial(material) {
   if (!material) return material;
   if (!skinTextureCache) skinTextureCache = buildSkinTextures();
   material.normalMap = skinTextureCache.normalMap;
-  material.normalScale = new THREE.Vector2(0.42, 0.42);
+  material.normalScale = new THREE.Vector2(0.72, 0.72);
   material.roughnessMap = skinTextureCache.roughnessMap;
-  material.roughness = 0.72;
+  material.roughness = 0.56;
   material.metalness = 0.04;
+  if ("envMapIntensity" in material) material.envMapIntensity = 0.95;
   material.needsUpdate = true;
   return material;
 }
