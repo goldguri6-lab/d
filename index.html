@@ -8170,9 +8170,9 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
         const rightX = Math.cos(state.yaw);
         const rightZ = -Math.sin(state.yaw);
 
-        const maxDist = 3.55;
-        const shoulderOffset = 0.62;
-        const heightOffset = 0.36;
+        const maxDist = 3.85;
+        const shoulderOffset = 0.68;
+        const avatarBaseY = Math.max(0, camera.position.y - groundHeight);
 
         // 스프링 암: 카메라가 건물 내부로 들어가지 않도록 단계적 검사
         let safeDist = maxDist;
@@ -8180,20 +8180,20 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
           const px = camera.position.x - forwardX * step + rightX * shoulderOffset;
           const pz = camera.position.z - forwardZ * step + rightZ * shoulderOffset;
           if (!PVP.active && city.isInsideBuilding(px, pz, 0.35)) {
-            safeDist = Math.max(0.55, step - 0.35);
+            safeDist = Math.max(0.65, step - 0.35);
             break;
           }
         }
 
         tpDesiredPos.set(
           camera.position.x - forwardX * safeDist + rightX * shoulderOffset,
-          Math.max(0.55, camera.position.y - forwardY * safeDist + heightOffset),
+          Math.max(0.55, avatarBaseY + 1.85 - forwardY * safeDist),
           camera.position.z - forwardZ * safeDist + rightZ * shoulderOffset
         );
         tpCamera.position.lerp(tpDesiredPos, 1 - Math.exp(-18 * delta));
         tpLookTarget.set(
           camera.position.x + forwardX * 14,
-          camera.position.y + forwardY * 14,
+          avatarBaseY + 1.42 + forwardY * 14,
           camera.position.z + forwardZ * 14
         );
         tpCamera.lookAt(tpLookTarget);
