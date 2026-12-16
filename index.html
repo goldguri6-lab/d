@@ -3043,6 +3043,10 @@
             <strong>설정 / 저장</strong>
             <span>감도와 화면 흔들림을 조정하고 진행 상태를 저장합니다.</span>
           </button>
+          <button id="updatesButton" class="menuButton" type="button">
+            <strong>🆕 업데이트 내역</strong>
+            <span>새로 추가된 기능과 적용·사용 방법을 확인합니다.</span>
+          </button>
         </div>
         <div class="startPanel">
           <div>
@@ -3596,6 +3600,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     const creatorButton = document.getElementById("creatorButton");
     const tutorialButton = document.getElementById("tutorialButton");
     const settingsButton = document.getElementById("settingsButton");
+    const updatesButton = document.getElementById("updatesButton");
     const menuPanelTag = document.getElementById("menuPanelTag");
     const menuPanelTitle = document.getElementById("menuPanelTitle");
     const menuPanelBody = document.getElementById("menuPanelBody");
@@ -4103,9 +4108,15 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     const startMenuPages = {
       start: {
         button: startGameButton,
-        tag: "Ready",
+        tag: "Ready · v1.3",
         title: "게임 시작",
-        body: "메인 화면을 닫으면 게임 월드는 그대로 유지되지만 전투는 아직 직접 클릭해야 시작됩니다.\n시작 후 화면을 클릭해 마우스를 고정하고, NPC에게 다가가 첫 퀘스트를 받아 보세요."
+        body: "메인 화면을 닫으면 게임 월드는 그대로 유지되며 클릭 후 전투가 시작됩니다.\n\n[🆕 최신 업데이트 v1.3]\n• 🤖 AI 봇 대전: 우측 '🤖 봇 대전 (B)' 버튼 또는 B키로 봇 2명 소환\n• 🎥 3인칭 시점: 우측 '📷 1인칭 (V)' 버튼 또는 V키로 전환\n• 🌧️ 시부야 밤비 · 거울 물웅덩이 실사화 & 대형 모바일 조이스틱 적용\n→ 자세한 변경점과 사용법은 왼쪽 '🆕 업데이트 내역'에서 확인하세요!"
+      },
+      updates: {
+        button: updatesButton,
+        tag: "Patch Notes",
+        title: "🆕 업데이트 내역 & 사용법",
+        body: "■ v1.3 — 🤖 AI 봇 대전 모드\n• 변경: 고죠·이타도리·스쿠나·메구미 AI 봇과 언제든 1:2 대전 가능 (격파 시 +3 코인, +15 EXP)\n• 적용/사용법: 화면 오른쪽 '🤖 봇 대전 (B)' 버튼 클릭 또는 PC에서 B 키를 누르세요. 다시 누르면 종료됩니다.\n\n■ v1.2 — 🌧️ 시부야 실사화 리마스터 & 대형 조이스틱\n• 변경: 시부야 밤비 파티클, 거울 반사 물웅덩이, 건물 네온·아바타 림라이트 강화, 왼쪽 이동 조이스틱 대폭 확대\n• 적용/사용법: 접속 시 자동 적용되며 모바일은 왼쪽 큰 조이스틱으로 편하게 이동할 수 있습니다.\n\n■ v1.1 — 🎥 3인칭 시점 & 안전 구역 분리\n• 변경: 캐릭터 풀바디 3인칭 시점 추가, 안전 광장 몬스터 제거(결계 전용 사냥터)\n• 적용/사용법: 우측 '📷 1인칭 (V)' 버튼 클릭 또는 V 키로 시점 전환, 광장 남쪽 붉은 아치에서 결계 입장.\n\n■ v1.0 — 🌐 글로벌 실시간 PvP 멀티플레이\n• 변경: 전 세계 유저와 빠른 매칭 및 방 코드 대전 지원\n• 적용/사용법: 왼쪽 메뉴 '글로벌 멀티플레이' 버튼을 눌러 입장하세요."
       },
       creator: {
         button: creatorButton,
@@ -5464,7 +5475,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
       startMenuPages.tutorial.body =
         "1. '게임 시작'을 누르면 바로 전투 준비 상태가 됩니다.\n2. 왼쪽 조이스틱으로 이동하고, 화면을 드래그해 시점을 돌립니다.\n3. 오른쪽 버튼으로 공격·점프, 1~5 버튼으로 스킬을 사용합니다.\n4. NPC 앞에서 '대화' 버튼으로 퀘스트를 받고, '스탯' 버튼으로 포인트를 투자하세요.";
       startMenuPages.start.body =
-        "시작을 누르면 바로 전투 준비 상태가 됩니다.\n왼쪽 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 공격/점프/스킬 1~5 버튼으로 전투합니다.\nNPC에게 다가가 '대화' 버튼으로 첫 퀘스트를 받아 보세요.";
+        "시작을 누르면 바로 전투 준비 상태가 됩니다.\n왼쪽 큰 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 공격/점프/스킬 1~5 버튼으로 전투하세요.\n\n[🆕 최신 업데이트 v1.3]\n• 🤖 AI 봇 대전: 우측 '🤖 봇 대전 (B)' 버튼으로 봇 소환!\n• 🎥 3인칭 시점: 우측 '📷 1인칭 (V)' 버튼으로 전환!\n→ 자세한 내역은 왼쪽 '🆕 업데이트 내역'을 눌러 확인하세요.";
     }
 
     setStartMenuPage("start");
@@ -5487,6 +5498,12 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     settingsButton.addEventListener("click", () => {
       setStartMenuPage("settings");
     });
+
+    if (updatesButton) {
+      updatesButton.addEventListener("click", () => {
+        setStartMenuPage("updates");
+      });
+    }
 
     sensitivityInput.addEventListener("input", () => {
       state.lookSensitivity = Number(sensitivityInput.value) / 10000;
