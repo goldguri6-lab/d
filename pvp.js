@@ -147,6 +147,7 @@ class RealtimeClient {
         socket = new WebSocket(`${this.url}?apikey=${encodeURIComponent(this.key)}&vsn=1.0.0`);
       } catch (err) {
         this._status("offline");
+        if (!this.closedByUser) this._scheduleReconnect();
         reject(err);
         return;
       }
@@ -516,6 +517,14 @@ class PvPController {
         this.status = status;
         this.ui.onStatus(status);
         if (status === "online") this._refreshPresenceMeta();
+        if (status === "offline" && this.room) {
+          if (this.match && this.match.running) {
+            this.ui.onToast("연결이 끊겨 대결이 중단되었습니다. 자동으로 다시 연결합니다.");
+          }
+          this._teardownRoom(false);
+          this.queue.active = false;
+          this._emitQueue();
+        }
       }
     });
     await this.net.connect();
