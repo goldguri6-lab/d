@@ -1,0 +1,742 @@
+/* =============================================================================
+   pvp.css — Black Flash Arena 글로벌 멀티플레이 UI
+   (로비 · 방 대기 · 전투 HUD · 결과 화면)
+   ============================================================================= */
+
+/* ---------------------------------------------------------------- 로비 */
+#pvpOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(72, 168, 255, 0.16), transparent 46%),
+    radial-gradient(circle at 84% 84%, rgba(255, 110, 70, 0.14), transparent 48%),
+    linear-gradient(180deg, rgba(4, 8, 14, 0.82), rgba(2, 4, 9, 0.94));
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+  overflow: auto;
+}
+
+#pvpOverlay.hidden {
+  display: none;
+}
+
+.pvpShell {
+  position: relative;
+  width: min(1020px, 100%);
+  max-height: calc(100vh - 44px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(7, 11, 18, 0.92);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.pvpHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(120deg, rgba(64, 150, 255, 0.14), rgba(255, 122, 70, 0.08));
+}
+
+.pvpEyebrow {
+  font-size: 10.5px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(150, 214, 255, 0.9);
+}
+
+.pvpTitle {
+  margin: 4px 0 0;
+  font-size: clamp(18px, 3.4vw, 24px);
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.pvpHeaderRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pvpDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #7b8794;
+  box-shadow: 0 0 10px rgba(123, 135, 148, 0.6);
+  flex: 0 0 auto;
+}
+
+.pvpDot.online { background: #4ef0a5; box-shadow: 0 0 12px rgba(78, 240, 165, 0.8); }
+.pvpDot.connecting { background: #ffcf6b; box-shadow: 0 0 12px rgba(255, 207, 107, 0.8); }
+
+.pvpStatus {
+  font-size: 12px;
+  color: rgba(230, 240, 255, 0.82);
+}
+
+.pvpOnline {
+  font-size: 12px;
+  padding: 4px 9px;
+  border: 1px solid rgba(120, 200, 255, 0.4);
+  border-radius: 999px;
+  color: #b7e6ff;
+  background: rgba(20, 50, 74, 0.6);
+  white-space: nowrap;
+}
+
+.pvpIconButton {
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.pvpIconButton:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.pvpBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 16px;
+  overflow: auto;
+}
+
+.pvpCard {
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+}
+
+.pvpCard h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+.pvpCard p {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(228, 238, 250, 0.72);
+}
+
+.pvpLabel {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(160, 208, 255, 0.8);
+  margin-bottom: 6px;
+}
+
+.pvpInput {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(2, 6, 12, 0.72);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  border-radius: 4px;
+  outline: none;
+}
+
+.pvpInput:focus {
+  border-color: rgba(120, 210, 255, 0.75);
+  box-shadow: 0 0 0 2px rgba(80, 180, 255, 0.18);
+}
+
+.pvpCharRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.pvpCharPreview {
+  font-size: 12.5px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 180, 120, 0.4);
+  border-radius: 999px;
+  background: rgba(255, 140, 80, 0.12);
+  color: #ffd9bd;
+}
+
+.pvpNote {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: rgba(200, 214, 232, 0.6);
+  line-height: 1.5;
+}
+
+.pvpPrimary {
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 170, 110, 0.55);
+  background: linear-gradient(180deg, rgba(255, 140, 80, 0.34), rgba(160, 50, 26, 0.36));
+  color: #fff3e8;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.pvpPrimary:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+}
+
+.pvpPrimary.running {
+  border-color: rgba(120, 220, 255, 0.6);
+  background: linear-gradient(180deg, rgba(80, 180, 255, 0.26), rgba(20, 60, 110, 0.4));
+}
+
+.pvpSecondary {
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.pvpSecondary:hover {
+  border-color: rgba(120, 210, 255, 0.6);
+  background: rgba(80, 170, 255, 0.16);
+}
+
+.pvpQueueState {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-left: 2px solid rgba(120, 220, 255, 0.7);
+  background: rgba(30, 70, 110, 0.28);
+  font-size: 12px;
+  color: #cfe9ff;
+  line-height: 1.5;
+}
+
+.pvpRoomRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.pvpCodeInput {
+  flex: 1 1 110px;
+  min-width: 96px;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  font-weight: 800;
+  text-align: center;
+}
+
+.pvpMyCode {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #ffe0b8;
+}
+
+.pvpBadge {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(120, 210, 255, 0.18);
+  border: 1px solid rgba(120, 210, 255, 0.4);
+  font-size: 11px;
+  color: #bfe8ff;
+  text-align: center;
+}
+
+.pvpRoomList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 190px;
+  overflow: auto;
+}
+
+.pvpRoomItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 12.5px;
+}
+
+.pvpRoomItem strong {
+  letter-spacing: 0.24em;
+  font-size: 13px;
+  color: #eaf6ff;
+}
+
+.pvpRoomItem span {
+  color: rgba(214, 228, 244, 0.7);
+  font-size: 11.5px;
+}
+
+.pvpRoomItem button {
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 190, 120, 0.5);
+  background: rgba(255, 150, 80, 0.16);
+  color: #ffe3c8;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.pvpEmpty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(198, 214, 232, 0.55);
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+}
+
+.pvpFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  color: rgba(190, 206, 224, 0.6);
+  flex-wrap: wrap;
+}
+
+/* ---------------------------------------------------------------- 방 대기 */
+#pvpRoomPanel {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(3, 6, 12, 0.86);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+}
+
+#pvpRoomPanel.hidden {
+  display: none;
+}
+
+.pvpRoomShell {
+  width: min(620px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 12, 20, 0.95);
+  box-shadow: 0 26px 80px rgba(0, 0, 0, 0.6);
+}
+
+.pvpRoomCode {
+  margin: 6px 0 2px;
+  font-size: clamp(30px, 9vw, 46px);
+  font-weight: 900;
+  letter-spacing: 0.32em;
+  color: #eaf7ff;
+  text-shadow: 0 0 26px rgba(90, 190, 255, 0.45);
+}
+
+.pvpRoomMeta {
+  font-size: 12px;
+  color: rgba(200, 216, 234, 0.72);
+  line-height: 1.5;
+}
+
+.pvpRoster {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0;
+}
+
+.pvpRosterRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 13px;
+}
+
+.pvpRosterRow .tag {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(150, 214, 255, 0.85);
+}
+
+.pvpRosterRow.me {
+  border-color: rgba(255, 190, 120, 0.45);
+  background: rgba(255, 150, 80, 0.1);
+}
+
+.pvpRoomActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------------------------------------------------------------- 전투 HUD */
+#pvpMatchHud {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(560px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+#pvpMatchHud.hidden {
+  display: none;
+}
+
+.pvpScoreBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(4, 8, 14, 0.78);
+  backdrop-filter: blur(8px);
+  border-radius: 999px;
+  font-size: 12px;
+  color: #e9f4ff;
+}
+
+.pvpScoreBar .score {
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  font-size: 13px;
+}
+
+.pvpScoreBar .vs {
+  opacity: 0.55;
+  font-size: 10.5px;
+  letter-spacing: 0.2em;
+}
+
+#pvpFoes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  align-items: center;
+}
+
+.pvpFoe {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(360px, 100%);
+  padding: 4px 9px;
+  border-radius: 4px;
+  background: rgba(4, 8, 14, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  color: #eaf4ff;
+}
+
+.pvpFoe .name {
+  flex: 0 0 auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pvpFoe .bar {
+  flex: 1 1 auto;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.pvpFoe .fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ff6a5c, #ffb26b);
+  transition: width 0.16s linear;
+}
+
+.pvpFoe.ko {
+  opacity: 0.45;
+}
+
+#pvpMatchButtons {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 23;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+#pvpMatchButtons.hidden {
+  display: none;
+}
+
+.pvpSmallButton {
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(6, 10, 16, 0.82);
+  color: #e8f2ff;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.pvpSmallButton:hover {
+  border-color: rgba(255, 140, 110, 0.7);
+  color: #ffd9c8;
+}
+
+/* ---------------------------------------------------------------- 결과/토스트 */
+#pvpResult {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(2, 5, 10, 0.82);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+
+#pvpResult.hidden {
+  display: none;
+}
+
+.pvpResultShell {
+  width: min(480px, 100%);
+  padding: 24px;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 12, 20, 0.96);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
+}
+
+.pvpResultTitle {
+  font-size: clamp(26px, 7vw, 40px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  margin: 6px 0 4px;
+}
+
+.pvpResultTitle.win {
+  color: #ffd98a;
+  text-shadow: 0 0 32px rgba(255, 170, 60, 0.6);
+}
+
+.pvpResultTitle.lose {
+  color: #ff7d7d;
+  text-shadow: 0 0 32px rgba(255, 60, 60, 0.45);
+}
+
+.pvpResultScores {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 16px 0 18px;
+}
+
+.pvpResultScoreRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+}
+
+.pvpResultActions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+#pvpToast {
+  position: absolute;
+  left: 50%;
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 76px));
+  transform: translateX(-50%) translateY(10px);
+  z-index: 45;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(6, 10, 18, 0.92);
+  color: #eef6ff;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+
+#pvpToast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ---------------------------------------------------------------- 좁은 화면 */
+@media (max-width: 760px) {
+  #pvpOverlay {
+    padding: 0;
+    align-items: stretch;
+  }
+  .pvpShell {
+    width: 100%;
+    max-height: 100vh;
+    border: none;
+  }
+  .pvpBody {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+  .pvpHeader {
+    padding: 12px 14px;
+  }
+  .pvpOnline,
+  .pvpStatus {
+    font-size: 11px;
+  }
+  #pvpMatchHud {
+    width: calc(100vw - 16px);
+  }
+  .pvpFoe {
+    width: 100%;
+  }
+  #pvpRoomPanel {
+    padding: 0;
+    align-items: stretch;
+  }
+  .pvpRoomShell {
+    width: 100%;
+    max-height: 100vh;
+    border: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .pvpCard {
+    padding: 11px;
+  }
+  .pvpPrimary {
+    padding: 12px 14px;
+    font-size: 14px;
+  }
+  .pvpTitle {
+    font-size: 17px;
+  }
+}
+
+/* 가로 모드(높이가 낮을 때) */
+@media (max-height: 520px) and (orientation: landscape) {
+  #pvpOverlay {
+    padding: 8px;
+    align-items: flex-start;
+  }
+  .pvpShell {
+    max-height: calc(100vh - 16px);
+  }
+  .pvpBody {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .pvpHeader {
+    padding: 8px 12px;
+  }
+  .pvpFooter {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- 표시 규칙 */
+/* 타이틀/모달이 열려 있어도 PvP 화면은 흐려지지 않게 한다 */
+body.menu-open #hud > #pvpOverlay,
+body.menu-open #hud > #pvpRoomPanel,
+body.menu-open #hud > #pvpResult,
+body.menu-open #hud > #pvpMatchHud,
+body.menu-open #hud > #pvpMatchButtons,
+body.menu-open #hud > #pvpToast,
+body.panel-open #hud > #pvpOverlay,
+body.panel-open #hud > #pvpRoomPanel,
+body.panel-open #hud > #pvpResult,
+body.panel-open #hud > #pvpMatchHud,
+body.panel-open #hud > #pvpMatchButtons,
+body.panel-open #hud > #pvpToast {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* PvP 전투 중에는 싱글 플레이 HUD 요소를 숨긴다 */
+body.pvp-match #topLeft .hudGrid,
+body.pvp-match #statPanel,
+body.pvp-match #statFab,
+body.pvp-match #chargeStatus,
+body.pvp-match #sukunaTracker,
+body.pvp-match #questPanel,
+body.pvp-match #questPrompt,
+body.pvp-match #questArrow,
+body.pvp-match #shopButton,
+body.pvp-match #inventoryButton,
+body.pvp-match #hint,
+body.pvp-match #tutorialPanel {
+  display: none !important;
+}
+
+/* PvP 전투 중에는 싱글 플레이 패널 단축키 안내를 줄인다 */
+body.pvp-match #topLeft {
+  opacity: 0.92;
+}
