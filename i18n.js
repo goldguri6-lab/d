@@ -464,6 +464,33 @@ const EN = {
     "Press start and you're combat-ready right away.\nMove with the left stick and drag the screen to turn your view.\nWalk up to the NPC and tap 'Talk' to take your first quest.",
   "전투 튜토리얼": "Combat tutorial",
 
+  /* ---- 시작 시 인터랙티브 튜토리얼 ---- */
+  "튜토리얼 다시 시작": "Restart tutorial",
+  "인터랙티브 튜토리얼": "Interactive Tutorial",
+  "건너뛰기": "Skip",
+  "완료!": "Done!",
+  "1단계 · 이동하기": "Step 1 · Move",
+  "2단계 · 시점 돌리기": "Step 2 · Look Around",
+  "3단계 · 기본 공격": "Step 3 · Basic Attack",
+  "4단계 · 주술 스킬": "Step 4 · Cursed Technique",
+  "5단계 · 퀘스트 시작하기": "Step 5 · Start a Quest",
+  "W A S D 키를 눌러 안전 광장을 걸어 보세요.": "Press W A S D to walk around the safe plaza.",
+  "왼쪽 조이스틱을 밀어 이동해 보세요.": "Push the left joystick to move.",
+  "화면을 클릭해 마우스를 고정한 뒤 마우스를 움직여 시점을 돌려 보세요.": "Click the screen to lock the mouse, then move the mouse to look around.",
+  "화면을 드래그해 시점을 돌려 보세요.": "Drag the screen to look around.",
+  "좌클릭으로 기본 공격을 한 번 사용해 보세요.": "Left-click to use a basic attack.",
+  "오른쪽 공격 버튼을 눌러 기본 공격을 사용해 보세요.": "Tap the Attack button to use a basic attack.",
+  "숫자키 1~5 중 하나를 눌러 스킬을 발동해 보세요.": "Press 1-5 to cast a skill.",
+  "오른쪽 스킬 1~5 버튼 중 하나를 눌러 보세요.": "Tap one of the Skill 1-5 buttons.",
+  "Q로 퀘스트 안내를 켜고, NPC 앞에서 E를 눌러 대화하세요.": "Press Q to show the quest guide, then press E in front of the NPC to talk.",
+  "NPC에게 다가가 '대화' 버튼을 누르세요.": "Walk up to the NPC and tap 'Talk'.",
+  "튜토리얼 완료!": "Tutorial Complete!",
+  "이제 NPC에게 다가가 퀘스트를 시작하고, 스킬 1~5로 주령을 토벌해 보세요.": "Now walk up to the NPC to start a quest, and purge curses with skills 1-5.",
+  "게임 시작을 누르면 단계별 인터랙티브 튜토리얼이 자동으로 시작됩니다.\n\n1. 게임 시작을 누른 뒤 화면을 클릭해 마우스를 고정하세요.\n2. WASD로 이동하고 클릭으로 기본 공격을 사용하세요.\n3. Q로 퀘스트 화살표를 켜고, NPC 앞에서 E로 퀘스트를 받으세요.\n4. 숫자키 1~5로 스킬을 쓰고, 이타도리일 때만 R로 복마어주자를 발동할 수 있습니다.\n\n튜토리얼은 [설정 / 저장]의 '튜토리얼 다시 시작' 버튼으로 언제든 다시 볼 수 있습니다.":
+    "Starting the game launches a step-by-step interactive tutorial automatically.\n\n1. Press Start Game, then click the screen to lock the mouse.\n2. Move with WASD and click for basic attacks.\n3. Press Q to show the quest arrow, then press E in front of the NPC to take a quest.\n4. Fire skills with 1-5; only Itadori can call down Malevolent Shrine with R.\n\nYou can replay the tutorial anytime with the 'Restart tutorial' button in Settings / Save.",
+  "게임 시작을 누르면 단계별 인터랙티브 튜토리얼이 자동으로 시작됩니다.\n\n1. '게임 시작'을 누르면 바로 전투 준비 상태가 됩니다.\n2. 왼쪽 조이스틱으로 이동하고, 화면을 드래그해 시점을 돌립니다.\n3. 오른쪽 버튼으로 공격·점프, 1~5 버튼으로 스킬을 사용합니다.\n4. NPC 앞에서 '대화' 버튼으로 퀘스트를 받고, '스탯' 버튼으로 포인트를 투자하세요.\n\n튜토리얼은 [설정 / 저장]의 '튜토리얼 다시 시작' 버튼으로 언제든 다시 볼 수 있습니다.":
+    "Starting the game launches a step-by-step interactive tutorial automatically.\n\n1. Press 'Start Game' and you're combat-ready right away.\n2. Move with the left stick and drag the screen to look around.\n3. Attack and jump with the right buttons, and fire skills with 1-5.\n4. Take quests with the 'Talk' button in front of an NPC, and spend points with the 'Stats' button.\n\nYou can replay the tutorial anytime with the 'Restart tutorial' button in Settings / Save.",
+
   /* ---- 글로벌 멀티플레이(PvP) ---- */
   "글로벌 멀티플레이": "Global Multiplayer",
   "전 세계 플레이어와 실시간 PvP 결투 · 빠른 매칭 / 방 코드": "Real-time PvP duels with players worldwide · quick match / room code",
