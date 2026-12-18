@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ONE MORE DUNGEON — 단위 테스트</title>
+  <style>
+    body { margin: 0; padding: 18px; background: #070912; color: #eef2ff; font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; }
+    h1 { font-size: 18px; margin: 0 0 4px; color: #ffcf6b; }
+    p { font-size: 12px; color: #8b96b8; margin: 0 0 14px; }
+    .summary { display: inline-block; padding: 6px 12px; border-radius: 9px; background: #17203f; font-weight: 800; margin-bottom: 12px; }
+    .row { padding: 8px 10px; border-radius: 9px; margin-bottom: 5px; font-size: 12px; line-height: 1.45; border: 1px solid rgba(140, 165, 230, .2); background: #0d1226; }
+    .row.pass { border-color: rgba(79, 214, 122, .45); }
+    .row.fail { border-color: rgba(255, 92, 109, .6); }
+    .row b { display: block; margin-bottom: 2px; }
+    .row.pass b { color: #7dffb0; }
+    .row.fail b { color: #ff8a9a; }
+    .detail { color: #9aa7c8; font-size: 11px; word-break: break-all; }
+    button { margin-bottom: 12px; padding: 6px 12px; border-radius: 8px; border: 1px solid #ffcf6b; background: #2a2008; color: #ffcf6b; font-weight: 800; }
+  </style>
+</head>
+<body>
+  <h1>ONE MORE DUNGEON — 단위 테스트 / 확률 시뮬레이션</h1>
+  <p>가챠 확률(합계 100.00%) · 천장(50/100/200/300회) · 몬테카를로 3,000,000회 · 장비/합성/미션/저장 로직을 검증합니다.</p>
+  <button id="run">다시 실행</button>
+  <div id="summary" class="summary">실행 중…</div>
+  <div id="out"></div>
+
+  <script src="../js/data.js"></script>
+  <script src="../js/save.js"></script>
+  <script src="../js/audio.js"></script>
+  <script src="../js/fx.js"></script>
+  <script src="../js/render.js"></script>
+  <script src="../js/core.js"></script>
+  <script src="../js/gacha.js"></script>
+  <script src="../js/battle.js"></script>
+  <script src="../js/tests.js"></script>
+  <script>
+    function runTests() {
+      var res = OMD.tests.run();
+      document.getElementById('summary').textContent = '결과: ' + res.passed + ' / ' + res.total + ' 통과' + (res.failed ? ' (' + res.failed + ' 실패)' : ' — 전체 통과!');
+      var out = document.getElementById('out');
+      out.innerHTML = '';
+      res.results.forEach(function (r) {
+        var d = document.createElement('div');
+        d.className = 'row ' + (r.pass ? 'pass' : 'fail');
+        d.innerHTML = '<b>' + (r.pass ? 'PASS' : 'FAIL') + ' — ' + r.name + '</b><span class="detail">' + String(r.detail || '').replace(/</g, '&lt;') + '</span>';
+        out.appendChild(d);
+      });
+      window.__TEST_RESULT__ = res;
+    }
+    document.getElementById('run').addEventListener('click', runTests);
+    runTests();
+  </script>
+</body>
+</html>

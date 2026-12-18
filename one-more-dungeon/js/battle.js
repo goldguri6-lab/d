@@ -1,0 +1,1027 @@
+/* ONE MORE DUNGEON — dungeon run generation, real-time battle loop, rewards */
+(function () {
+  'use strict';
+  window.OMD = window.OMD || {};
+  var D = OMD.DATA;
+  var run = null;
+  var canvas = null, ctx = null;
+  var hudTick = 0;
+  var panelBound = false;
+
+  /* ============ 던전 정의 조회 ============ */
+  function isEventActive() {
+    var ev = D.EVENT;
+    var now = Date.now();
+    return now >= new Date(ev.start).getTime() && now < new Date(ev.end).getTime();
+  }
+  function getDungeonDef(id) {
+    if (id === 'weekly') {
+      var wk = OMD.save.isoWeekNumber();
+      var d = JSON.parse(JSON.stringify(D.WEEKLY));
+      d.bossId = d.bosses[wk % d.bosses.length];
+      d.midBossId = d.midBossPool[wk % d.midBossPool.length];
+      d.petId = null;
+      d.isWeekly = true;
+      return d;
+    }
+    if (id === 'event') {
+      var e = JSON.parse(JSON.stringify(D.EVENT.dungeon));
+      e.isEvent = true;
+      return e;
+    }
+    for (var i = 0; i < D.DUNGEONS.length; i++) if (D.DUNGEONS[i].id === id) return D.DUNGEONS[i];
+    return null;
+  }
+  function dungeonUnlocked(state, def) {
+    if (!def) return false;
+    if (def.isEvent && !isEventActive()) return false;
+    return state.level >= def.lv;
+  }
+  function allDungeonChips(state) {
+    var list = D.DUNGEONS.map(function (d) { return { id: d.id, name: d.name, lv: d.lv, theme: d.theme, accent: d.accent, tag: d.tag }; });
+    list.push({ id: 'weekly', name: '주간 던전', lv: D.WEEKLY.lv, theme: D.WEEKLY.theme, accent: D.WEEKLY.accent, tag: '주간' });
+    list.push({ id: 'event', name: D.EVENT.short, lv: D.EVENT.dungeon.lv, theme: D.EVENT.dungeon.theme, accent: D.EVENT.dungeon.accent, tag: '이벤트' });
+    return list;
+  }
+
+  /* ============ 층 구성 ============ */
+  function genFloors(def, rng) {
+    rng = rng || Math.random;
+    var N = def.floors;
+    var mid = Math.ceil(N / 2);
+    var floors = [];
+    function special() {
+      var r = rng();
+      if (r < 0.36) return 'elite';
+      if (r < 0.70) return 'treasure';
+      return 'event';
+    }
+    function randomType() {
+      var r = rng();
+      if (r < 0.5) return 'normal';
+      if (r < 0.66) return 'elite';
+      if (r < 0.84) return 'treasure';
+      return 'event';
+    }
+    for (var f = 1; f <= N; f++) {
+      var type;
+      if (f === N) type = 'boss';
+      else if (f === 1) type = 'normal';
+      else if (f === mid) type = 'midboss';
+      else if (f === 2 || f === N - 1) type = special();
+      else type = randomType();
+      floors.push({ floor: f, type: type });
+    }
+    return floors;
+  }
+
+  /* ============ 런 생성 ============ */
+  function makeEnemy(def, floor, monsterId, kind) {
+    var M = D.MONSTERS[monsterId];
+    var hpScale = Math.pow(1.14, floor - 1);
+    var atkScale = Math.pow(1.09, floor - 1);
+    var kindHp = { normal: 1, elite: 2.0, midboss: 3.4, boss: 6.2 }[kind] || 1;
+    var kindAtk = { normal: 1, elite: 1.22, midboss: 1.32, boss: 1.42 }[kind] || 1;
+    var hp = Math.max(1, Math.round(def.base.hp * hpScale * (M.hpM || 1) * kindHp * 2.2));
+    var atk = Math.max(1, Math.round(def.base.atk * atkScale * (M.atkM || 1) * kindAtk * 1.25));
+    var dfn = Math.round(def.base.def * Math.pow(1.1, floor - 1) * (kind === 'boss' ? 1.25 : kind === 'elite' ? 1.15 : 1));
+    var interval = (M.spd || 1.6) * (kind === 'boss' ? 0.95 : 1);
+    return {
+      monsterId: monsterId, name: M.name, kind: kind, arch: M.arch,
+      hp: hp, maxHp: hp, atk: atk, def: dfn, interval: interval,
+      atkTimer: 0.7 + Math.random() * 0.7, stun: 0, alive: true,
+      hitFlash: 0, dyingT: 0, atkAnim: 0, enraged: false
+    };
+  }
+
+  function buildRun(state, def, dungeonId) {
+    var stats = OMD.core.computeStats(state);
+    var skills = OMD.core.unlockedSkills(state).map(function (s) {
+      return { id: s.def.id, def: s.def, lvl: s.lvl, mult: s.mult, healPct: s.healPct, buffAtkPct: s.buffAtkPct, cdLeft: 0 };
+    });
+    run = {
+      dungeonId: dungeonId, def: def,
+      floors: genFloors(def),
+      floor: 0,
+      phase: 'intro',
+      time: 0,
+      battleTime: 0,
+      speed: 1,
+      kills: 0,
+      pendingExp: 0,
+      pendingClear: null,
+      atkTimer: 0,
+      banner: null,
+      player: {
+        hp: stats.maxHp, maxHp: stats.maxHp, atk: stats.atk, def: stats.def,
+        crit: stats.crit, critDmg: stats.critDmg, skillDmgPct: stats.skillDmgPct,
+        bossDmgPct: stats.bossDmgPct, lifestealPct: stats.lifestealPct,
+        goldPct: stats.goldPct, cdPct: stats.cdPct,
+        buffAtkPct: 0, buffUntil: 0, atkRunPct: 0
+      },
+      skills: skills,
+      enemies: [],
+      treasure: null,
+      eventData: null,
+      loot: { gold: 0, gems: 0, mats: 0, tickets: 0, points: 0, itemIds: [], petIds: [], specials: [], firstClear: null },
+      playerAnim: { mode: 'idle', t: 0, dur: 0.3 },
+      fx: new OMD.FXSystem(),
+      view: { w: 390, h: 320 },
+      result: null,
+      dmgDealt: 0
+    };
+  }
+
+  /* ============ 시작 / 종료 ============ */
+  function start(dungeonId) {
+    var state = OMD.game.state;
+    var def = getDungeonDef(dungeonId);
+    if (!def) return { ok: false, reason: '던전을 찾을 수 없습니다.' };
+    if (def.isEvent && !isEventActive()) return { ok: false, reason: '이벤트 기간이 아닙니다.' };
+    if (state.level < def.lv) return { ok: false, reason: '레벨 ' + def.lv + ' 이상 필요합니다.' };
+    buildRun(state, def, dungeonId);
+    OMD.audio.unlock();
+    OMD.audio.setMusicMode('battle');
+    OMD.ui.showBattle();
+    bindCanvas();
+    startFloor(1);
+    return { ok: true };
+  }
+
+  function exitToMenu() {
+    run = null;
+    OMD.ui.hideBattle();
+    OMD.audio.setMusicMode('menu');
+    OMD.ui.refreshAll();
+  }
+  function restart() {
+    if (!run) return;
+    var id = run.dungeonId;
+    start(id);
+  }
+
+  /* ============ 캔버스 ============ */
+  function bindCanvas() {
+    canvas = document.getElementById('battleCanvas');
+    if (!canvas) return;
+    ctx = canvas.getContext('2d');
+    resize();
+  }
+  function resize() {
+    if (!canvas) canvas = document.getElementById('battleCanvas');
+    if (!canvas) return;
+    var wrap = canvas.parentElement;
+    var w = wrap ? wrap.clientWidth : 390;
+    var h = wrap ? wrap.clientHeight : 320;
+    if (w < 10) w = 390;
+    if (h < 10) h = 320;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    if (!ctx) ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (run) run.view = { w: w, h: h };
+  }
+
+  /* ============ 레이아웃 ============ */
+  function computeLayout() {
+    var w = (run && run.view && run.view.w) || 390;
+    var h = (run && run.view && run.view.h) || 320;
+    var groundY = h * 0.86;
+    var playerH = Math.min(h * 0.46, 158);
+    var n = run ? run.enemies.length : 0;
+    var sizeBase = h * (n >= 3 ? 0.26 : 0.35);
+    var slots = [];
+    for (var i = 0; i < n; i++) {
+      var x;
+      if (n === 1) x = w * 0.72;
+      else if (n === 2) x = w * (0.6 + i * 0.22);
+      else x = w * (0.54 + i * 0.17);
+      slots.push({ x: x, groundY: groundY + (i % 2) * 4, size: sizeBase });
+    }
+    return { w: w, h: h, groundY: groundY, playerX: w * 0.24, playerH: playerH, slots: slots };
+  }
+  function slotOf(e) {
+    if (!run) return { x: 300, groundY: 260, size: 100 };
+    var i = run.enemies.indexOf(e);
+    var L = computeLayout();
+    return L.slots[i] || { x: L.w * 0.72, groundY: L.groundY, size: L.h * 0.35 };
+  }
+  function enemyScreenPos(e) {
+    var s = slotOf(e);
+    return { x: s.x, y: s.groundY - s.size * 0.72, size: s.size };
+  }
+
+  /* ============ 층 시작 ============ */
+  function pickNormal(avoid) {
+    var pool = run.def.normals;
+    var pick = pool[Math.floor(Math.random() * pool.length)];
+    if (avoid && pick === avoid && pool.length > 1) {
+      pick = pool[(pool.indexOf(pick) + 1) % pool.length];
+    }
+    return pick;
+  }
+
+  function startFloor(n) {
+    run.floor = n;
+    var f = run.floors[n - 1];
+    run.enemies = [];
+    run.treasure = null;
+    run.eventData = null;
+    run.banner = null;
+    hidePanel();
+    if (f.type === 'treasure') { run.phase = 'treasure'; setupTreasure(); return; }
+    if (f.type === 'event') { run.phase = 'event'; setupEvent(); return; }
+
+    run.phase = 'battle';
+    run.atkTimer = 0.5;
+    run.battleTime = 0;
+    var def = run.def;
+    var list = [];
+    if (f.type === 'boss') list.push({ id: def.bossId, kind: 'boss' });
+    else if (f.type === 'midboss') list.push({ id: def.midBossId, kind: 'midboss' });
+    else if (f.type === 'elite') { list.push({ id: def.eliteId, kind: 'elite' }); list.push({ id: pickNormal(null), kind: 'normal' }); }
+    else {
+      var cnt = n <= 2 ? 2 : 3;
+      var prev = null;
+      for (var i = 0; i < cnt; i++) { var id = pickNormal(prev); prev = id; list.push({ id: id, kind: 'normal' }); }
+    }
+    run.enemies = list.map(function (x) { return makeEnemy(def, n, x.id, x.kind); });
+    if (f.type === 'boss' || f.type === 'midboss') {
+      OMD.audio.sfx('bossRoar');
+      run.fx.shake(10);
+      run.banner = { text: (f.type === 'boss' ? 'BOSS · ' : '중간 보스 · ') + D.MONSTERS[run.enemies[0].monsterId].name, t: 1.7, dur: 1.7, color: f.type === 'boss' ? '#ffcf6b' : '#b46bff' };
+    }
+    OMD.ui.onBattleFloorStart();
+  }
+
+  /* ============ 전투 ============ */
+  function currentTarget() {
+    if (!run) return null;
+    for (var i = 0; i < run.enemies.length; i++) if (run.enemies[i].alive) return run.enemies[i];
+    return null;
+  }
+  function playerAtkValue() {
+    var p = run.player;
+    return p.atk * (1 + (p.buffAtkPct || 0) / 100 + (p.atkRunPct || 0) / 100);
+  }
+  function setPlayerAnim(mode, dur) {
+    run.playerAnim.mode = mode;
+    run.playerAnim.t = dur;
+    run.playerAnim.dur = dur;
+  }
+  function healPlayer(amt, silent) {
+    var p = run.player;
+    if (amt <= 0 || p.hp <= 0) return;
+    var before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + amt);
+    var got = Math.round(p.hp - before);
+    if (!silent && got > 0) {
+      var L = computeLayout();
+      run.fx.text(L.playerX, L.groundY - L.playerH - 10, '+' + got, { color: '#7dffb0', size: 20 });
+    }
+  }
+
+  function playerAttack(target) {
+    var p = run.player;
+    var crit = Math.random() * 100 < p.crit;
+    var dmg = playerAtkValue() * (0.95 + Math.random() * 0.1) * (crit ? p.critDmg / 100 : 1);
+    if (target.kind === 'boss' || target.kind === 'midboss') dmg *= (1 + p.bossDmgPct / 100);
+    dmg = Math.max(1, Math.round(Math.max(dmg * 0.25, dmg - target.def * 0.6)));
+    applyDamage(target, dmg, crit, false);
+    OMD.audio.sfx(crit ? 'crit' : 'hit');
+    setPlayerAnim('attack', 0.3);
+  }
+
+  function applyDamage(target, dmg, crit, isSkill) {
+    var p = run.player;
+    target.hp = Math.max(0, target.hp - dmg);
+    target.hitFlash = crit ? 0.2 : 0.14;
+    run.dmgDealt += dmg;
+    var sp = enemyScreenPos(target);
+    var col = crit ? '#ffe066' : (isSkill ? '#9ff0ff' : '#ffffff');
+    run.fx.text(sp.x, sp.y - sp.size * 0.45, dmg, { color: col, size: crit ? 26 : 20, crit: crit });
+    run.fx.burst(sp.x, sp.y, crit ? '#ffe066' : '#7fe3ff', crit ? 10 : 5, { speed: 150, life: 0.4, size: 3, gravity: 160 });
+    run.fx.shake(crit ? 6 : 3);
+    if (p.lifestealPct > 0) healPlayer(Math.round(dmg * p.lifestealPct / 100), true);
+    if (target.hp <= 0 && target.alive) killEnemy(target);
+  }
+
+  function killEnemy(e) {
+    e.alive = false;
+    e.dyingT = 0.45;
+    e.hp = 0;
+    var sp = enemyScreenPos(e);
+    run.kills++;
+    run.fx.burst(sp.x, sp.y, e.kind === 'boss' ? '#ffd35a' : '#ffd9a0', e.kind === 'normal' ? 14 : 26, { speed: 200, life: 0.75, size: 4.5, gravity: 140 });
+    run.fx.ring(sp.x, sp.y, e.kind === 'normal' ? '#ffcf6b' : '#ffe066', 8, sp.size * (e.kind === 'boss' ? 1.7 : 1.2), 0.5, 4);
+    if (e.kind === 'boss') run.fx.shake(14);
+
+    // 경험치
+    var kindExp = { normal: 1, elite: 2.2, midboss: 3.5, boss: 6 }[e.kind] || 1;
+    run.pendingExp += Math.round((4 + run.def.lv * 0.9) * kindExp);
+
+    // 골드/재료 드롭
+    var def = run.def;
+    var goldBase = (def.gold[0] + Math.random() * (def.gold[1] - def.gold[0])) / def.floors;
+    var kindGold = { normal: 0.42, elite: 0.85, midboss: 1.25, boss: 0 }[e.kind] || 0.4;
+    var gold = Math.round(goldBase * kindGold * (1 + (run.player.goldPct || 0) / 100));
+    if (gold > 0) run.loot.gold += gold;
+    if (e.kind !== 'normal') {
+      run.loot.mats += 1;
+      if (Math.random() < 0.35) run.loot.tickets += 1;
+      if (Math.random() < 0.5) run.loot.gems += 1 + Math.floor(Math.random() * 2);
+    } else {
+      if (Math.random() < 0.22) run.loot.mats += 1;
+      if (Math.random() < 0.08) run.loot.gems += 1;
+    }
+    if (e.kind === 'boss') {
+      run.fx.flash('#ffe9a0', 0.5, 0.5);
+      OMD.audio.sfx('bossRoar');
+    }
+    if (run.enemies.every(function (x) { return !x.alive; }) && run.phase === 'battle') {
+      run.pendingClear = 0.6;
+    }
+  }
+
+  function enemyAttack(e) {
+    var p = run.player;
+    if (p.hp <= 0) return;
+    var atk = e.atk;
+    if (e.kind === 'boss' && e.hp / e.maxHp < 0.35) atk *= 1.25;
+    var raw = atk * (0.9 + Math.random() * 0.2);
+    var dmg = Math.max(1, Math.round(Math.max(raw * 0.25, raw - p.def * 0.6)));
+    p.hp = Math.max(0, p.hp - dmg);
+    e.atkAnim = 0.3;
+    var L = computeLayout();
+    run.fx.text(L.playerX + 6, L.groundY - L.playerH * 0.72, '-' + dmg, { color: '#ff5c6d', size: 20, vy: -50 });
+    run.fx.burst(L.playerX + 16, L.groundY - L.playerH * 0.5, '#ff5c6d', 7, { speed: 120, life: 0.4, size: 3 });
+    run.fx.shake(e.kind === 'boss' ? 8 : 4);
+    setPlayerAnim('hurt', 0.25);
+    OMD.audio.sfx('hurt');
+    if (p.hp <= 0) defeat();
+  }
+
+  /* ============ 스킬 ============ */
+  function useSkill(id) {
+    if (!run || run.phase !== 'battle') return { ok: false, reason: '전투 중이 아닙니다.' };
+    var sk = null;
+    for (var i = 0; i < run.skills.length; i++) if (run.skills[i].id === id) sk = run.skills[i];
+    if (!sk) return { ok: false, reason: '스킬을 찾을 수 없습니다.' };
+    if (sk.cdLeft > 0) return { ok: false, reason: '쿨타임 중입니다.' };
+    var p = run.player;
+    var L = computeLayout();
+    var ppos = { x: L.playerX, y: L.groundY - L.playerH * 0.5 };
+    if (sk.def.type === 'damage') {
+      setPlayerAnim('skill', 0.42);
+      OMD.audio.sfx('skill');
+      var targets = sk.def.aoe ? run.enemies.filter(function (e) { return e.alive; }) : [currentTarget()].filter(Boolean);
+      if (!targets.length) return { ok: false, reason: '대상이 없습니다.' };
+      targets.forEach(function (t) {
+        var crit = Math.random() * 100 < p.crit;
+        var dmg = playerAtkValue() * sk.mult * (0.95 + Math.random() * 0.1) * (crit ? p.critDmg / 100 : 1);
+        dmg *= (1 + p.skillDmgPct / 100);
+        if (t.kind === 'boss' || t.kind === 'midboss') dmg *= (1 + p.bossDmgPct / 100);
+        dmg = Math.max(1, Math.round(Math.max(dmg * 0.25, dmg - t.def * 0.5)));
+        var sp = enemyScreenPos(t);
+        run.fx.slash(sp.x, sp.y, -0.4, sk.def.color, sp.size * 1.05);
+        run.fx.ring(sp.x, sp.y, sk.def.color, 8, sp.size * 1.6, 0.45, 5);
+        run.fx.burst(sp.x, sp.y, sk.def.color, 16, { speed: 230, life: 0.55, size: 4 });
+        run.fx.shake(9);
+        if (sk.def.stun) t.stun = Math.max(t.stun || 0, sk.def.stun);
+        applyDamage(t, dmg, crit, true);
+      });
+    } else if (sk.def.type === 'heal') {
+      var amt = Math.round(p.maxHp * sk.healPct / 100);
+      healPlayer(amt, false);
+      run.fx.ring(ppos.x, ppos.y, '#4fd67a', 12, 86, 0.6, 5);
+      run.fx.rising(ppos.x, L.groundY - 8, '#7dffb0', 16, { life: 1.0, speed: 90 });
+      OMD.audio.sfx('heal');
+      setPlayerAnim('skill', 0.4);
+    } else if (sk.def.type === 'buff') {
+      p.buffAtkPct = sk.buffAtkPct;
+      p.buffUntil = run.time + sk.def.buffDur;
+      run.fx.ring(ppos.x, ppos.y, '#ff8a3d', 12, 92, 0.5, 5);
+      run.fx.rising(ppos.x, L.groundY - 8, '#ffb347', 18, { life: 0.9, speed: 100 });
+      run.fx.text(L.playerX, L.groundY - L.playerH - 8, '공격력 UP!', { color: '#ffb347', size: 19 });
+      OMD.audio.sfx('buff');
+      setPlayerAnim('skill', 0.4);
+    }
+    sk.cdLeft = sk.def.cd * (1 - Math.min(60, p.cdPct) / 100);
+    return { ok: true };
+  }
+
+  /* ============ 보물방 / 이벤트방 ============ */
+  function rollTreasureReward() {
+    var def = run.def, lv = def.lv;
+    var r = Math.random();
+    if (r < 0.30) { var g = Math.round((def.gold[0] + Math.random() * (def.gold[1] - def.gold[0])) * 0.9); return { type: 'gold', label: '골드 +' + g, gold: g }; }
+    if (r < 0.50) { var gm = 8 + Math.floor(Math.random() * (10 + lv)); return { type: 'gems', label: '보석 +' + gm, gems: gm }; }
+    if (r < 0.68) { var m = 3 + Math.floor(Math.random() * (3 + Math.floor(lv / 4))); return { type: 'mats', label: '강화석 +' + m, mats: m }; }
+    if (r < 0.80) return { type: 'ticket', label: '가챠 티켓 +1', tickets: 1 };
+    var minR = lv >= 24 ? 2 : lv >= 10 ? 1 : 0;
+    if (Math.random() < 0.35) minR = Math.min(4, minR + 1);
+    return { type: 'item', label: '무작위 장비 1개', minRarity: minR };
+  }
+  function setupTreasure() {
+    var rewards = [rollTreasureReward(), rollTreasureReward(), rollTreasureReward()];
+    run.treasure = { rewards: rewards, picked: -1, lines: [] };
+    showTreasurePanel();
+  }
+  function chooseTreasure(i) {
+    if (!run || run.phase !== 'treasure' || !run.treasure || run.treasure.picked >= 0) return;
+    var rw = run.treasure.rewards[i];
+    if (!rw) return;
+    run.treasure.picked = i;
+    var lines = [];
+    if (rw.gold) { run.loot.gold += rw.gold; lines.push('골드 +' + rw.gold); }
+    if (rw.gems) { run.loot.gems += rw.gems; lines.push('보석 +' + rw.gems); }
+    if (rw.mats) { run.loot.mats += rw.mats; lines.push('강화석 +' + rw.mats); }
+    if (rw.tickets) { run.loot.tickets += rw.tickets; lines.push('가챠 티켓 +1'); }
+    if (rw.type === 'item') {
+      var tier = OMD.gacha.rollTierWeighted(rw.minRarity, Math.random);
+      var item = OMD.gacha.pickItem(tier, Math.random);
+      run.loot.itemIds.push({ id: item.id, source: 'treasure' });
+      lines.push('[' + D.RARITIES[tier].name + '] ' + item.name + ' 획득!');
+    }
+    run.treasure.lines = lines;
+    OMD.audio.sfx('chest');
+    run.fx.flash('#ffe9a0', 0.3, 0.35);
+    showTreasurePanel();
+  }
+
+  function setupEvent() {
+    var kind = Math.random() < 0.55 ? 'spring' : 'merchant';
+    run.eventData = { kind: kind, done: false, result: '' };
+    showEventPanel();
+  }
+  function chooseEvent(opt) {
+    if (!run || run.phase !== 'event' || !run.eventData || run.eventData.done) return;
+    var state = OMD.game.state;
+    var p = run.player;
+    var L = computeLayout();
+    var ed = run.eventData;
+    var text = '';
+    if (ed.kind === 'spring') {
+      if (opt === 'heal') {
+        var amt = Math.round(p.maxHp * 0.35);
+        healPlayer(amt, true);
+        run.fx.rising(L.playerX, L.groundY - 8, '#7dffb0', 18, { life: 1.0, speed: 90 });
+        text = '고대의 샘물을 마셨다. 생명력 +' + amt;
+        OMD.audio.sfx('heal');
+      } else {
+        p.atkRunPct = (p.atkRunPct || 0) + 15;
+        run.fx.ring(L.playerX, L.groundY - L.playerH * 0.5, '#ffb347', 10, 90, 0.5, 5);
+        text = '샘의 축복을 받았다. 이번 던전 동안 공격력 +15%';
+        OMD.audio.sfx('buff');
+      }
+    } else {
+      if (opt === 'potion') {
+        if (state.gold < 150) { text = '골드가 부족하다… (필요: 150)'; OMD.audio.sfx('error'); }
+        else { state.gold -= 150; var h = Math.round(p.maxHp * 0.4); healPlayer(h, true); text = '회복의 물약을 샀다. 생명력 +' + h + ' (골드 -150)'; OMD.audio.sfx('heal'); }
+      } else if (opt === 'mats') {
+        if (state.gold < 200) { text = '골드가 부족하다… (필요: 200)'; OMD.audio.sfx('error'); }
+        else { state.gold -= 200; state.mats += 5; text = '강화석 5개를 샀다. (골드 -200)'; OMD.audio.sfx('coin'); }
+      } else {
+        text = '떠돌이 상인에게 작별 인사를 하고 지나갔다.';
+        OMD.audio.sfx('click');
+      }
+    }
+    ed.done = true;
+    ed.result = text;
+    showEventPanel();
+  }
+
+  /* ============ 층 클리어 / 승리 / 패배 ============ */
+  function floorClear() {
+    run.pendingClear = null;
+    var f = run.floors[run.floor - 1];
+    var def = run.def;
+    if (f.type === 'boss') { bossChest(); victory(); return; }
+    var floorGold = Math.round(((def.gold[0] + def.gold[1]) / 2 / def.floors) * 0.5 * (1 + (run.player.goldPct || 0) / 100) * (f.type === 'elite' ? 1.3 : f.type === 'midboss' ? 1.5 : 1));
+    run.loot.gold += floorGold;
+    run.pendingExp += Math.round(5 + def.lv * 0.6);
+    if (Math.random() < 0.35) run.loot.mats += 1;
+    var lines = ['골드 +' + floorGold];
+    if (def.isEvent && def.points) {
+      var pts = f.type === 'elite' ? def.points.elite : f.type === 'midboss' ? def.points.midboss : def.points.floor;
+      run.loot.points += pts;
+      lines.push('별조각 +' + pts);
+    }
+    run.phase = 'clear';
+    run.fx.flash('#ffe9a0', 0.22, 0.3);
+    OMD.audio.sfx('floorClear');
+    showClearPanel(lines);
+  }
+
+  function bossChest() {
+    var def = run.def, loot = run.loot, state = OMD.game.state;
+    var g = Math.round(((def.gold[0] + def.gold[1]) / 2) * (0.9 + Math.random() * 0.3) * (1 + (run.player.goldPct || 0) / 100));
+    loot.gold += g;
+    var gems = def.gems[0] + Math.floor(Math.random() * (def.gems[1] - def.gems[0] + 1));
+    loot.gems += gems;
+    loot.mats += def.mats * 2;
+    if (Math.random() < 0.35) loot.tickets += 1;
+    var minR = def.lv >= 35 ? 3 : def.lv >= 24 ? 2 : def.lv >= 10 ? 1 : 0;
+    if (Math.random() < 0.5) {
+      var tier = OMD.gacha.rollTierWeighted(minR, Math.random);
+      var it = OMD.gacha.pickItem(tier, Math.random);
+      loot.itemIds.push({ id: it.id, source: 'boss' });
+    }
+    if (Math.random() < 0.01) {
+      var st = OMD.gacha.rollTierWeighted(4, Math.random);
+      var sit = OMD.gacha.pickItem(st, Math.random);
+      loot.itemIds.push({ id: sit.id, source: 'special' });
+      loot.specials.push('✨ 특별 보상! ' + sit.name);
+    }
+    if (def.petId) {
+      var rec = state.dungeons[def.id];
+      var first = !rec || !rec.firstClearAt;
+      if (first || Math.random() < 0.08) loot.petIds.push(def.petId);
+      if (first && def.firstClear) loot.firstClear = def.firstClear;
+    }
+    if (def.isEvent && def.points) loot.points += def.points.boss;
+  }
+
+  function victory() {
+    run.phase = 'victory';
+    run.pendingClear = null;
+    var state = OMD.game.state, def = run.def, loot = run.loot;
+    var bonusPct = Math.min(50, (state.streak || 0) * 10);
+    var bonusMult = 1 + bonusPct / 100;
+    loot.gold = Math.round(loot.gold * bonusMult);
+    loot.gems = Math.round(loot.gems * bonusMult);
+    state.streak = (state.streak || 0) + 1;
+    state.bestStreak = Math.max(state.bestStreak || 0, state.streak);
+    state.stats.totalClears = (state.stats.totalClears || 0) + 1;
+    state.stats.bosses = (state.stats.bosses || 0) + 1;
+    state.stats.kills = (state.stats.kills || 0) + run.kills;
+    var rec = state.dungeons[def.id] || { clears: 0, bestFloor: 0, firstClearAt: null };
+    rec.clears = (rec.clears || 0) + 1;
+    rec.bestFloor = Math.max(rec.bestFloor || 0, def.floors);
+    if (loot.firstClear) rec.firstClearAt = Date.now();
+    state.dungeons[def.id] = rec;
+    OMD.core.dailyAdd(state, 'clear', 1);
+    OMD.core.dailyAdd(state, 'boss', 1);
+
+    var lines = [];
+    lines.push('골드 +' + loot.gold);
+    state.gold += loot.gold;
+    state.stats.totalGold = (state.stats.totalGold || 0) + loot.gold;
+    if (loot.gems) { state.gems += loot.gems; lines.push('보석 +' + loot.gems); }
+    if (loot.mats) { state.mats += loot.mats; lines.push('강화석 +' + loot.mats); }
+    if (loot.tickets) { state.tickets += loot.tickets; lines.push('가챠 티켓 +' + loot.tickets); }
+    var itemsOut = [];
+    loot.itemIds.forEach(function (entry) {
+      var gr = OMD.core.grantItem(state, entry.id);
+      if (gr) {
+        itemsOut.push({ item: gr.item, isNew: gr.isNew, converted: gr.converted, source: entry.source });
+        lines.push((entry.source === 'special' ? '✨ ' : '') + '[' + D.RARITIES[gr.item.rarity].name + '] ' + gr.item.name + (gr.isNew ? ' 획득!' : ' (중복 → 강화석 +' + gr.converted.mats + ')'));
+      }
+    });
+    loot.petIds.forEach(function (pid) {
+      var gp = OMD.core.grantItem(state, pid);
+      if (gp) {
+        itemsOut.push({ item: gp.item, isNew: gp.isNew, converted: gp.converted, source: 'pet' });
+        lines.push('펫 [' + gp.item.name + ']' + (gp.isNew ? ' 획득!' : ' (중복 → 강화석 +' + gp.converted.mats + ')'));
+      }
+    });
+    if (loot.firstClear) {
+      if (loot.firstClear.gems) { state.gems += loot.firstClear.gems; lines.push('첫 클리어 보너스 · 보석 +' + loot.firstClear.gems); }
+      if (loot.firstClear.mats) { state.mats += loot.firstClear.mats; lines.push('첫 클리어 보너스 · 강화석 +' + loot.firstClear.mats); }
+    }
+    if (def.isWeekly) {
+      if (!state.weekly.rewardClaimed) {
+        state.weekly.rewardClaimed = true;
+        var wr = def.weeklyReward;
+        var wres = OMD.core.applyReward(state, { gems: wr.gems, tickets: wr.tickets, mats: wr.mats, itemMinRarity: wr.minRarity });
+        lines.push('주간 보상 획득!');
+        wres.lines.forEach(function (l) { lines.push(' · ' + l); });
+        wres.items.forEach(function (i) { itemsOut.push(i); });
+      }
+      state.weekly.clears = (state.weekly.clears || 0) + 1;
+      state.weekly.bestFloor = Math.max(state.weekly.bestFloor || 0, def.floors);
+    }
+    if (def.isEvent) {
+      state.event.points = (state.event.points || 0) + loot.points;
+      state.event.runs = (state.event.runs || 0) + 1;
+      if (!state.event.firstClearAt) state.event.firstClearAt = Date.now();
+      if (loot.points) lines.push('별조각 +' + loot.points + ' (누적 ' + state.event.points + ')');
+    }
+    var ups = OMD.core.gainExp(state, run.pendingExp);
+    lines.push('경험치 +' + run.pendingExp);
+    if (ups > 0) lines.push('레벨 업! Lv ' + state.level);
+    OMD.save.saveState(state, true);
+    run.result = { lines: lines.slice(), items: itemsOut, bonusPct: bonusPct, ups: ups, kind: 'victory', specials: loot.specials.slice() };
+    OMD.audio.sfx('victory');
+    showResultPanel('victory');
+  }
+
+  function defeat() {
+    if (!run || run.phase === 'defeat' || run.phase === 'victory') return;
+    run.phase = 'defeat';
+    run.pendingClear = null;
+    var state = OMD.game.state, def = run.def, loot = run.loot;
+    var gold = Math.floor(loot.gold * 0.5), gems = Math.floor(loot.gems * 0.5), mats = Math.floor(loot.mats * 0.5), tickets = Math.floor(loot.tickets * 0.5);
+    var points = Math.floor((loot.points || 0) * 0.5);
+    var lines = [];
+    if (gold) { state.gold += gold; state.stats.totalGold = (state.stats.totalGold || 0) + gold; lines.push('골드 +' + gold + ' (50%)'); }
+    if (gems) { state.gems += gems; lines.push('보석 +' + gems + ' (50%)'); }
+    if (mats) { state.mats += mats; lines.push('강화석 +' + mats + ' (50%)'); }
+    if (tickets) { state.tickets += tickets; lines.push('가챠 티켓 +' + tickets); }
+    var itemsOut = [];
+    loot.itemIds.forEach(function (entry) {
+      var gr = OMD.core.grantItem(state, entry.id);
+      if (gr) {
+        itemsOut.push({ item: gr.item, isNew: gr.isNew, converted: gr.converted, source: entry.source });
+        lines.push('[' + D.RARITIES[gr.item.rarity].name + '] ' + gr.item.name + (gr.isNew ? ' 획득!' : ' (중복 → 강화석 +' + gr.converted.mats + ')'));
+      }
+    });
+    if (def.isEvent && points) { state.event.points = (state.event.points || 0) + points; lines.push('별조각 +' + points); }
+    state.streak = 0;
+    state.stats.kills = (state.stats.kills || 0) + run.kills;
+    var ups = OMD.core.gainExp(state, run.pendingExp);
+    lines.push('경험치 +' + run.pendingExp);
+    if (ups > 0) lines.push('레벨 업! Lv ' + state.level);
+    OMD.save.saveState(state, true);
+    run.result = { lines: lines, items: itemsOut, bonusPct: 0, ups: ups, kind: 'defeat' };
+    OMD.audio.sfx('defeat');
+    showResultPanel('defeat');
+  }
+
+  /* ============ 패널 (DOM) ============ */
+  function panelEl() { return document.getElementById('battleOverlayPanel'); }
+  function hidePanel() {
+    var el = panelEl();
+    if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+  }
+  function openPanel(html) {
+    var el = panelEl();
+    if (!el) return;
+    el.innerHTML = html;
+    el.classList.remove('hidden');
+    OMD.render.paintIcons(el);
+  }
+  function floorLabel(f) {
+    if (f.type === 'boss') return 'BOSS';
+    if (f.type === 'midboss') return '중간 보스';
+    if (f.type === 'elite') return '엘리트';
+    if (f.type === 'treasure') return '보물방';
+    if (f.type === 'event') return '이벤트';
+    return '일반';
+  }
+  function showClearPanel(lines) {
+    var f = run.floors[run.floor - 1];
+    var html = '<div class="bp-card bp-clear">';
+    html += '<div class="bp-kicker">' + floorLabel(f) + ' 클리어</div>';
+    html += '<div class="bp-title">' + run.floor + '층 돌파!</div>';
+    html += '<div class="bp-sub">' + run.def.name + ' · ' + run.floor + ' / ' + run.floors.length + '층</div>';
+    html += '<div class="bp-lines">' + lines.map(function (l) { return '<div class="bp-line">' + l + '</div>'; }).join('') + '</div>';
+    html += '<button class="btn btn-primary bp-btn" data-act="next">다음 층으로 ▶</button>';
+    html += '</div>';
+    openPanel(html);
+  }
+  function showTreasurePanel() {
+    var t = run.treasure;
+    var html = '<div class="bp-card bp-treasure">';
+    html += '<div class="bp-kicker">보물방</div>';
+    html += '<div class="bp-title">숨겨진 보물 상자</div>';
+    if (t.picked < 0) {
+      html += '<div class="bp-sub">세 개의 상자 중 하나를 골라라!</div>';
+      html += '<div class="bp-chests">';
+      for (var i = 0; i < 3; i++) {
+        html += '<button class="bp-chest" data-act="treasure" data-i="' + i + '"><span class="bp-chest-glyph">' + (i === 0 ? '❖' : i === 1 ? '✦' : '❂') + '</span><span>상자 ' + (i + 1) + '</span></button>';
+      }
+      html += '</div>';
+    } else {
+      var rw = t.rewards[t.picked];
+      html += '<div class="bp-chest-open">상자를 열었다!</div>';
+      html += '<div class="bp-lines">' + t.lines.map(function (l) { return '<div class="bp-line highlight">' + l + '</div>'; }).join('') + '</div>';
+      html += '<button class="btn btn-primary bp-btn" data-act="next">계속 ▶</button>';
+    }
+    html += '</div>';
+    openPanel(html);
+  }
+  function showEventPanel() {
+    var ed = run.eventData;
+    var html = '<div class="bp-card bp-event">';
+    if (ed.kind === 'spring') {
+      html += '<div class="bp-kicker">이벤트 방</div><div class="bp-title">고대의 샘</div>';
+      if (!ed.done) {
+        html += '<div class="bp-sub">은은한 빛이 감도는 샘물이 보인다. 무엇을 하시겠습니까?</div>';
+        html += '<div class="bp-choices">';
+        html += '<button class="btn btn-choice" data-act="event" data-opt="heal"><b>샘물을 마신다</b><span>생명력 35% 회복</span></button>';
+        html += '<button class="btn btn-choice" data-act="event" data-opt="bless"><b>축복을 받는다</b><span>이번 던전 공격력 +15%</span></button>';
+        html += '</div>';
+      } else {
+        html += '<div class="bp-lines"><div class="bp-line highlight">' + ed.result + '</div></div>';
+        html += '<button class="btn btn-primary bp-btn" data-act="next">계속 ▶</button>';
+      }
+    } else {
+      html += '<div class="bp-kicker">이벤트 방</div><div class="bp-title">떠돌이 상인</div>';
+      if (!ed.done) {
+        html += '<div class="bp-sub">어디선가 나타난 상인이 물건을 내민다.</div>';
+        html += '<div class="bp-choices">';
+        html += '<button class="btn btn-choice" data-act="event" data-opt="potion"><b>회복의 물약</b><span>생명력 40% 회복 · 골드 150</span></button>';
+        html += '<button class="btn btn-choice" data-act="event" data-opt="mats"><b>강화석 5개</b><span>강화석 +5 · 골드 200</span></button>';
+        html += '<button class="btn btn-choice ghost" data-act="event" data-opt="skip"><b>그냥 지나간다</b><span>아무 일도 일어나지 않는다</span></button>';
+        html += '</div>';
+      } else {
+        html += '<div class="bp-lines"><div class="bp-line highlight">' + ed.result + '</div></div>';
+        html += '<button class="btn btn-primary bp-btn" data-act="next">계속 ▶</button>';
+      }
+    }
+    html += '</div>';
+    openPanel(html);
+  }
+  function showAbandonConfirm() {
+    openPanel('<div class="bp-card bp-abandon"><div class="bp-title">던전을 포기할까요?</div><div class="bp-sub">지금까지 모은 보상의 <b>절반</b>만 챙겨 떠납니다.</div><div class="bp-choices row"><button class="btn btn-choice ghost" data-act="abandonCancel"><b>계속 싸운다</b></button><button class="btn btn-choice danger" data-act="abandonConfirm"><b>포기한다</b></button></div></div>');
+  }
+  function showResultPanel(kind) {
+    var res = run.result;
+    var html = '<div class="bp-card bp-result ' + (kind === 'victory' ? 'is-victory' : 'is-defeat') + '">';
+    if (kind === 'victory') {
+      html += '<div class="bp-burst">✦</div><div class="bp-kicker">DUNGEON CLEAR</div>';
+      html += '<div class="bp-title">' + run.def.name + ' 클리어!</div>';
+      if (res.bonusPct > 0) html += '<div class="bp-streak">연속 클리어 ' + (OMD.game.state.streak) + '회 · 보상 +' + res.bonusPct + '%</div>';
+      else html += '<div class="bp-sub">연속 클리어 보너스: 다음 클리어부터 +10%</div>';
+    } else {
+      html += '<div class="bp-kicker">DEFEAT</div><div class="bp-title">던전에서 쓰러졌다…</div>';
+      html += '<div class="bp-sub">모은 보상의 일부를 챙겨 돌아왔다.</div>';
+    }
+    html += '<div class="bp-reward-box">';
+    if (res.items && res.items.length) {
+      html += '<div class="bp-item-row">';
+      res.items.forEach(function (it) {
+        html += '<div class="bp-item"><canvas data-ic="item:' + it.item.id + '" data-s="44"></canvas><div class="bp-item-meta"><div class="bp-item-name">' + it.item.name + '</div><div class="bp-item-tag" style="color:' + D.RARITIES[it.item.rarity].color + '">' + D.RARITIES[it.item.rarity].name + (it.isNew ? ' · NEW' : '') + '</div></div></div>';
+      });
+      html += '</div>';
+    }
+    html += '<div class="bp-lines">' + res.lines.map(function (l) { return '<div class="bp-line">' + l + '</div>'; }).join('') + '</div>';
+    html += '</div>';
+    html += '<div class="bp-choices row">';
+    html += '<button class="btn btn-primary" data-act="restart">한 번 더! ⚔</button>';
+    html += '<button class="btn ghost" data-act="exit">나가기</button>';
+    html += '</div></div>';
+    openPanel(html);
+  }
+
+  function onPanelClick(ev) {
+    var btn = ev.target.closest ? ev.target.closest('[data-act]') : null;
+    if (!btn) return;
+    var act = btn.getAttribute('data-act');
+    OMD.audio.sfx('click');
+    if (act === 'next') { hidePanel(); advance(); }
+    else if (act === 'treasure') { chooseTreasure(parseInt(btn.getAttribute('data-i'), 10)); }
+    else if (act === 'event') { chooseEvent(btn.getAttribute('data-opt')); }
+    else if (act === 'restart') { restart(); }
+    else if (act === 'exit') { exitToMenu(); }
+    else if (act === 'abandonConfirm') { hidePanel(); defeat(); }
+    else if (act === 'abandonCancel') { hidePanel(); }
+  }
+
+  function init() {
+    if (panelBound) return;
+    var el = panelEl();
+    if (el) el.addEventListener('click', onPanelClick);
+    var ab = document.getElementById('btnAbandon');
+    if (ab) ab.addEventListener('click', function () { if (run && (run.phase === 'battle')) { OMD.audio.sfx('click'); showAbandonConfirm(); } });
+    var sp = document.getElementById('btnSpeed');
+    if (sp) sp.addEventListener('click', function () { cycleSpeed(); });
+    var sk = document.getElementById('btSkills');
+    if (sk) sk.addEventListener('click', function (ev) {
+      var b = ev.target.closest ? ev.target.closest('[data-skill]') : null;
+      if (!b) return;
+      var r = useSkill(b.getAttribute('data-skill'));
+      if (r && r.ok) { OMD.audio.sfx('click'); } else if (r && r.reason === '쿨타임 중입니다.') { OMD.audio.sfx('error'); }
+      syncHud(true);
+    });
+    window.addEventListener('resize', function () { if (run) resize(); });
+    panelBound = true;
+  }
+
+  function cycleSpeed() {
+    if (!run) return;
+    run.speed = run.speed === 1 ? 2 : run.speed === 2 ? 3 : 1;
+    OMD.audio.sfx('tab');
+    var sp = document.getElementById('btnSpeed');
+    if (sp) sp.textContent = '×' + run.speed;
+  }
+  function setSpeed(n) {
+    if (!run) return;
+    run.speed = Math.max(0.25, Math.min(12, n));
+    var sp = document.getElementById('btnSpeed');
+    if (sp) sp.textContent = '×' + (Math.round(run.speed * 100) / 100);
+  }
+
+  function advance() {
+    if (!run) return;
+    if (run.phase === 'victory' || run.phase === 'defeat') return;
+    if (run.floor >= run.floors.length) return;
+    startFloor(run.floor + 1);
+  }
+
+  /* ============ 업데이트 ============ */
+  function update(dt) {
+    if (!run) return;
+    var step = Math.min(0.05, Math.max(0, dt)) * run.speed;
+    if (step <= 0) return;
+    run.time += step;
+    run.fx.update(step);
+
+    if (run.playerAnim.t > 0) {
+      run.playerAnim.t -= step;
+      if (run.playerAnim.t <= 0) { run.playerAnim.mode = 'idle'; run.playerAnim.t = 0; }
+    }
+    for (var si = 0; si < run.skills.length; si++) {
+      var sk = run.skills[si];
+      if (sk.cdLeft > 0) sk.cdLeft = Math.max(0, sk.cdLeft - step);
+    }
+    if (run.player.buffUntil && run.time >= run.player.buffUntil) { run.player.buffAtkPct = 0; run.player.buffUntil = 0; }
+    for (var ei = 0; ei < run.enemies.length; ei++) {
+      var e = run.enemies[ei];
+      if (e.hitFlash > 0) e.hitFlash -= step;
+      if (e.atkAnim > 0) e.atkAnim -= step;
+      if (!e.alive && e.dyingT > 0) e.dyingT -= step;
+    }
+    if (run.banner) {
+      run.banner.t -= step;
+      if (run.banner.t <= 0) run.banner = null;
+    }
+
+    if (run.phase === 'battle') {
+      run.battleTime += step;
+      // 플레이어 자동 공격
+      run.atkTimer -= step;
+      if (run.atkTimer <= 0) {
+        run.atkTimer += 1.0;
+        var target = currentTarget();
+        if (target) playerAttack(target);
+      }
+      // 몬스터 공격
+      for (var i = 0; i < run.enemies.length; i++) {
+        var en = run.enemies[i];
+        if (!en.alive) continue;
+        if (en.stun > 0) { en.stun -= step; continue; }
+        en.atkTimer -= step;
+        if (en.atkTimer <= 0) {
+          en.atkTimer = en.interval;
+          enemyAttack(en);
+          if (run.phase !== 'battle') break;
+        }
+      }
+      if (run.phase === 'battle' && run.pendingClear !== null && run.pendingClear !== undefined) {
+        run.pendingClear -= step;
+        if (run.pendingClear <= 0) floorClear();
+      }
+    }
+  }
+
+  /* ============ 렌더 ============ */
+  function render() {
+    if (!run || !ctx || !canvas) return;
+    var w = run.view.w, h = run.view.h;
+    ctx.save();
+    ctx.clearRect(0, 0, w, h);
+    OMD.render.drawBackground(ctx, w, h, run.def.theme, run.time, {});
+    var L = computeLayout();
+    // 화면 흔들림
+    ctx.translate(run.fx.shakeX, run.fx.shakeY);
+
+    // 플레이어
+    var pAnim = run.playerAnim;
+    var pp = pAnim.dur > 0 && pAnim.t > 0 ? 1 - pAnim.t / pAnim.dur : 1;
+    if (run.phase === 'defeat' || run.player.hp <= 0) {
+      ctx.save(); ctx.globalAlpha = 0.35; OMD.render.drawPlayer(ctx, L.playerX, L.groundY, L.playerH / 100, run.time, { mode: 'hurt', p: 1 }); ctx.restore();
+    } else {
+      OMD.render.drawPlayer(ctx, L.playerX, L.groundY, L.playerH / 100, run.time, { mode: pAnim.mode, p: pp });
+    }
+
+    // 몬스터
+    for (var i = 0; i < run.enemies.length; i++) {
+      var e = run.enemies[i];
+      var slot = L.slots[i];
+      if (!slot) continue;
+      if (!e.alive && e.dyingT <= 0) continue;
+      var alpha = e.alive ? 1 : Math.max(0, e.dyingT / 0.45);
+      var offX = e.atkAnim > 0 ? -Math.sin((e.atkAnim / 0.3) * Math.PI) * 22 : 0;
+      var hop = e.atkAnim > 0 ? -Math.sin((e.atkAnim / 0.3) * Math.PI) * 6 : 0;
+      OMD.render.drawCreature(ctx, e.monsterId, slot.x + offX, slot.groundY + hop, slot.size, run.time + i * 0.7, { kind: e.kind, hit: e.hitFlash > 0, alpha: alpha });
+      // 미니 HP 바 (일반 몬스터)
+      if (e.alive && e.kind !== 'boss') {
+        var bw = Math.max(44, slot.size * 0.72), bh = 6;
+        var bx = slot.x - bw / 2, by = slot.groundY - slot.size * (e.kind === 'normal' ? 1.0 : 1.35) - 16;
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        ctx.fillStyle = e.kind === 'normal' ? '#ff5c6d' : '#ffb347';
+        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), bh);
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
+        ctx.restore();
+      }
+    }
+
+    // FX
+    run.fx.draw(ctx);
+
+    // 상단 배너 (보스 등장)
+    if (run.banner) {
+      var bp = 1 - run.banner.t / run.banner.dur;
+      var ba = Math.min(1, run.banner.t * 2.2);
+      ctx.save();
+      ctx.globalAlpha = ba;
+      var bw2 = w * (0.2 + 0.7 * Math.min(1, bp * 3));
+      var by2 = h * 0.16;
+      var g = ctx.createLinearGradient(w / 2 - bw2 / 2, 0, w / 2 + bw2 / 2, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.2, 'rgba(0,0,0,0.7)'); g.addColorStop(0.8, 'rgba(0,0,0,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(w / 2 - bw2 / 2, by2 - 20, bw2, 40);
+      ctx.fillStyle = run.banner.color;
+      ctx.font = '900 20px "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = run.banner.color; ctx.shadowBlur = 12;
+      ctx.fillText(run.banner.text, w / 2, by2);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /* ============ HUD 동기화 ============ */
+  function setBar(fillEl, txtEl, cur, max) {
+    if (fillEl) fillEl.style.width = Math.max(0, Math.min(100, (cur / max) * 100)) + '%';
+    if (txtEl) txtEl.textContent = Math.max(0, Math.ceil(cur)) + ' / ' + Math.ceil(max);
+  }
+  function syncHud(force) {
+    if (!run) return;
+    if (!force) {
+      hudTick++;
+      if (hudTick % 4 !== 0) return;
+    }
+    var p = run.player;
+    var pf = document.getElementById('btPlayerFill'), pt = document.getElementById('btPlayerHpText');
+    setBar(pf, pt, p.hp, p.maxHp);
+    var plv = document.getElementById('btPlayerLv');
+    if (plv) plv.textContent = OMD.game.state.level;
+    var tgt = currentTarget() || run.enemies[0];
+    var en = document.getElementById('btEnemyName'), ek = document.getElementById('btEnemyKind'), ef = document.getElementById('btEnemyFill'), et = document.getElementById('btEnemyHpText');
+    if (tgt) {
+      if (en) en.textContent = tgt.name;
+      if (ek) {
+        ek.textContent = tgt.kind === 'boss' ? 'BOSS' : tgt.kind === 'midboss' ? '중간 보스' : tgt.kind === 'elite' ? '엘리트' : '일반';
+        ek.className = 'kind-tag kind-' + tgt.kind;
+      }
+      setBar(ef, et, tgt.hp, tgt.maxHp);
+    }
+    var dtxt = document.getElementById('btDungeon');
+    if (dtxt) dtxt.textContent = run.def.name;
+    var ftxt = document.getElementById('btFloor');
+    if (ftxt) ftxt.textContent = run.floor + ' / ' + run.floors.length + '층';
+    // 스킬 쿨타임 표시
+    var skWrap = document.getElementById('btSkills');
+    if (skWrap) {
+      var btns = skWrap.querySelectorAll('[data-skill]');
+      for (var i = 0; i < btns.length; i++) {
+        var id = btns[i].getAttribute('data-skill');
+        var sk = null;
+        for (var j = 0; j < run.skills.length; j++) if (run.skills[j].id === id) sk = run.skills[j];
+        if (!sk) continue;
+        var cdEl = btns[i].querySelector('.skill-cd');
+        var ready = sk.cdLeft <= 0.001;
+        btns[i].classList.toggle('cooling', !ready);
+        btns[i].classList.toggle('ready', ready);
+        if (cdEl) {
+          if (ready) cdEl.textContent = '';
+          else cdEl.textContent = sk.cdLeft >= 1 ? Math.ceil(sk.cdLeft) + 's' : sk.cdLeft.toFixed(1);
+        }
+      }
+    }
+  }
+
+  function getState() { return run; }
+  function isActive() { return !!run; }
+
+  OMD.battle = {
+    init: init,
+    start: start,
+    restart: restart,
+    exitToMenu: exitToMenu,
+    advance: advance,
+    chooseTreasure: chooseTreasure,
+    chooseEvent: chooseEvent,
+    useSkill: useSkill,
+    update: update,
+    render: render,
+    resize: resize,
+    syncHud: syncHud,
+    cycleSpeed: cycleSpeed,
+    setSpeed: setSpeed,
+    getState: getState,
+    isActive: isActive,
+    getDungeonDef: getDungeonDef,
+    dungeonUnlocked: dungeonUnlocked,
+    allDungeonChips: allDungeonChips,
+    isEventActive: isEventActive,
+    defeat: defeat,
+    _genFloors: genFloors
+  };
+})();

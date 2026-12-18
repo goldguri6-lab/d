@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#070912">
+  <meta name="description" content="ONE MORE DUNGEON — 로그라이크 던전 RPG + 가챠. 한 번 더, 끝없는 던전으로!">
+  <title>ONE MORE DUNGEON</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0d1c'/%3E%3Cpath d='M16 4 26 20h-6v8H12v-8H6z' fill='%23ffcf6b'/%3E%3Ccircle cx='16' cy='17' r='2.4' fill='%237fe3ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/style.css?v=1">
+</head>
+<body>
+<div id="stage">
+  <div id="phone">
+    <!-- 상단 바 -->
+    <header id="topbar">
+      <div class="tb-left">
+        <div class="lv-badge"><span class="lv-label">LV</span><span id="tbLevel">1</span></div>
+        <div class="power-badge" title="전투력"><span class="power-ico">⚔</span><span id="tbPower">0</span></div>
+      </div>
+      <div class="tb-right">
+        <div class="res gold" title="골드"><canvas data-ic="gen:gold" data-s="20"></canvas><span id="tbGold">0</span></div>
+        <div class="res gem" title="보석"><canvas data-ic="gen:gem" data-s="20"></canvas><span id="tbGems">0</span></div>
+        <div class="res ticket" title="가챠 티켓"><canvas data-ic="gen:ticket" data-s="20"></canvas><span id="tbTickets">0</span></div>
+        <div class="res mat" title="강화석"><canvas data-ic="gen:mat" data-s="20"></canvas><span id="tbMats">0</span></div>
+        <button id="btnSettings" class="icon-btn tiny" aria-label="설정" data-act="open-modal" data-open="settings">⚙</button>
+      </div>
+    </header>
+
+    <!-- 메인 콘텐츠 -->
+    <main id="main">
+      <section id="tab-dungeon" class="tab active"></section>
+      <section id="tab-gacha" class="tab"></section>
+      <section id="tab-equip" class="tab"></section>
+      <section id="tab-codex" class="tab"></section>
+      <section id="tab-shop" class="tab"></section>
+    </main>
+
+    <!-- 하단 탭 -->
+    <nav id="bottomnav">
+      <button class="nav-btn active" data-tab="dungeon" aria-label="던전">
+        <svg viewBox="0 0 24 24" class="nav-svg"><path d="M4 21V10a8 8 0 0 1 16 0v11h-4v-9a4 4 0 0 0-8 0v9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="1.6" fill="currentColor"/></svg>
+        <span>던전</span>
+      </button>
+      <button class="nav-btn" data-tab="gacha" aria-label="가챠">
+        <svg viewBox="0 0 24 24" class="nav-svg"><path d="M12 2.5l2.6 6.1 6.6.5-5 4.3 1.5 6.4L12 16.4 6.3 19.8l1.5-6.4-5-4.3 6.6-.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span>가챠</span>
+      </button>
+      <button class="nav-btn" data-tab="equip" aria-label="장비">
+        <svg viewBox="0 0 24 24" class="nav-svg"><path d="M19 3l2 2-7.5 7.5 2.2 2.2-1.6 1.6-2.2-2.2L5 21l-2-2 6.9-6.9-2.2-2.2 1.6-1.6 2.2 2.2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.7"/></svg>
+        <span>장비</span>
+      </button>
+      <button class="nav-btn" data-tab="codex" aria-label="도감">
+        <svg viewBox="0 0 24 24" class="nav-svg"><path d="M4 4.5c2.8-.8 5.6-.8 8 0v15c-2.4-.8-5.2-.8-8 0zM20 4.5c-2.8-.8-5.6-.8-8 0v15c2.4-.8 5.2-.8 8 0z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <span>도감</span>
+      </button>
+      <button class="nav-btn" data-tab="shop" aria-label="상점">
+        <svg viewBox="0 0 24 24" class="nav-svg"><path d="M5 8h14l1.2 12H3.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 8a3.5 3.5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span>상점</span>
+      </button>
+    </nav>
+
+    <!-- 전투 오버레이 -->
+    <div id="battle" class="overlay hidden">
+      <div class="battle-top">
+        <button id="btnAbandon" class="icon-btn" aria-label="포기">✕</button>
+        <div class="battle-title"><span id="btDungeon">던전</span><span id="btFloor">1 / 5층</span></div>
+        <button id="btnSpeed" class="icon-btn speed" aria-label="배속">×1</button>
+      </div>
+      <div class="battle-dots" id="btDots"></div>
+      <div class="enemy-hud">
+        <div class="enemy-name-row"><span id="btEnemyName">몬스터</span><span id="btEnemyKind" class="kind-tag">일반</span></div>
+        <div class="hpbar enemy"><div id="btEnemyFill" class="hpfill"></div><span id="btEnemyHpText" class="hptext"></span></div>
+      </div>
+      <div class="battle-canvas-wrap"><canvas id="battleCanvas"></canvas></div>
+      <div class="battle-bottom">
+        <div class="player-hud">
+          <div class="player-lv">Lv <span id="btPlayerLv">1</span></div>
+          <div class="hpbar player"><div id="btPlayerFill" class="hpfill"></div><span id="btPlayerHpText" class="hptext"></span></div>
+        </div>
+        <div class="skill-row" id="btSkills"></div>
+      </div>
+      <div id="battleOverlayPanel" class="battle-panel hidden"></div>
+    </div>
+
+    <!-- 가챠 연출 오버레이 -->
+    <div id="gachaOverlay" class="overlay hidden"></div>
+
+    <!-- 모달 -->
+    <div id="modalRoot"></div>
+
+    <!-- 튜토리얼 -->
+    <div id="tutorial" class="overlay hidden"></div>
+
+    <!-- 토스트 / 저장 표시 -->
+    <div id="toastRoot"></div>
+    <div id="saveIndicator">저장됨</div>
+  </div>
+</div>
+
+<script src="./js/data.js?v=1"></script>
+<script src="./js/save.js?v=1"></script>
+<script src="./js/audio.js?v=1"></script>
+<script src="./js/fx.js?v=1"></script>
+<script src="./js/render.js?v=1"></script>
+<script src="./js/core.js?v=1"></script>
+<script src="./js/gacha.js?v=1"></script>
+<script src="./js/battle.js?v=1"></script>
+<script src="./js/ui.js?v=1"></script>
+<script src="./js/main.js?v=1"></script>
+<script src="./js/tests.js?v=1"></script>
+</body>
+</html>
