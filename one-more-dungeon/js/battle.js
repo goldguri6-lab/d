@@ -911,8 +911,11 @@
       OMD.render.drawCreature(ctx, e.monsterId, slot.x + offX, slot.groundY + hop, slot.size, run.time + i * 0.7, { kind: e.kind, hit: e.hitFlash > 0, alpha: alpha });
       // 미니 HP 바 (일반 몬스터)
       if (e.alive && e.kind !== 'boss') {
-        var bw = Math.max(44, slot.size * 0.72), bh = 6;
-        var bx = slot.x - bw / 2, by = slot.groundY - slot.size * (e.kind === 'normal' ? 1.0 : 1.35) - 16;
+        var eCount = run.enemies.length;
+        var capBw = eCount >= 3 ? 52 : eCount === 2 ? 74 : 132;
+        var bw = Math.max(34, Math.min(slot.size * 0.72, capBw)), bh = 6;
+        var bx = Math.max(3, Math.min(w - bw - 3, slot.x - bw / 2));
+        var by = slot.groundY - slot.size * (e.kind === 'normal' ? 1.0 : 1.35) - 16;
         ctx.save();
         ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
         ctx.fillStyle = e.kind === 'normal' ? '#ff5c6d' : '#ffb347';
