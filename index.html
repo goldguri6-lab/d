@@ -1,5 +1,5 @@
 ﻿<!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -3179,37 +3179,37 @@
         <div class="startNav">
           <div class="startEyebrow">Black Flash Arena</div>
           <div class="startTitle">BLACK<br>FLASH</div>
-          <div class="startSubtitle">바로 전투가 시작되지 않는 메인 화면입니다. 아래 메뉴에서 정보를 확인한 뒤 게임을 시작하세요.</div>
+          <div class="startSubtitle">This is the title screen — combat only begins once you start. Check the menu on the left, then jump in.</div>
           <div class="startLangRow">
             <span>Language</span>
             <div class="startLangSwitch" id="startLangSwitch">
-              <button type="button" data-lang="ko" aria-label="한국어로 보기">한국어</button>
+              <button type="button" data-lang="ko" aria-label="View in Korean">한국어</button>
               <button type="button" data-lang="en" aria-label="View in English">English</button>
             </div>
           </div>
           <button id="startGameButton" class="menuButton active" type="button">
-            <strong>게임 시작</strong>
-            <span>시작 화면을 닫고 전투 준비 상태로 들어갑니다.</span>
+            <strong>Start Game</strong>
+            <span>Close the title screen and get combat-ready.</span>
           </button>
           <button id="updatesButton" class="menuButton" type="button">
-            <strong>🆕 업데이트 내역</strong>
-            <span>새로 추가된 기능과 적용·사용 방법을 확인합니다.</span>
+            <strong>🆕 Update Notes</strong>
+            <span>See what's new and how to use each feature.</span>
           </button>
           <button id="pvpButton" class="menuButton" type="button">
-            <strong>글로벌 멀티플레이</strong>
-            <span>전 세계 플레이어와 실시간 PvP 결투 · 빠른 매칭 / 방 코드</span>
+            <strong>Global Multiplayer</strong>
+            <span>Real-time PvP duels with players worldwide · quick match / room code</span>
           </button>
           <button id="creatorButton" class="menuButton" type="button">
-            <strong>제작자 보기</strong>
-            <span>이 게임을 만든 사람의 정보를 확인합니다.</span>
+            <strong>About the Creator</strong>
+            <span>See who made this game.</span>
           </button>
           <button id="tutorialButton" class="menuButton" type="button">
-            <strong>튜토리얼</strong>
-            <span>조작법과 진행 흐름을 미리 읽어봅니다.</span>
+            <strong>Tutorial</strong>
+            <span>Read the controls and how a run flows.</span>
           </button>
           <button id="settingsButton" class="menuButton" type="button">
-            <strong>설정 / 저장</strong>
-            <span>감도와 화면 흔들림을 조정하고 진행 상태를 저장합니다.</span>
+            <strong>Settings / Save</strong>
+            <span>Tune sensitivity and screen shake, and save your progress.</span>
           </button>
         </div>
         <div class="startPanel">
@@ -3218,13 +3218,13 @@
               <div id="menuPanelTag">Ready</div>
               <div class="creatorBadge">Creator KIMMY</div>
             </div>
-            <div id="menuPanelTitle">게임 시작</div>
-            <div id="menuPanelBody">메인 화면을 닫으면 게임 월드는 그대로 유지되지만 전투는 아직 직접 클릭해야 시작됩니다.
-시작 후 화면을 클릭해 마우스를 고정하고, NPC에게 다가가 첫 퀘스트를 받아 보세요.</div>
+            <div id="menuPanelTitle">Start Game</div>
+            <div id="menuPanelBody">Closing this screen keeps the world running, but combat still only starts when you click.
+Once you start, click the screen to lock the mouse, then walk up to the NPC for your first quest.</div>
             <div id="menuPanelExtras" class="menuPanelExtras" hidden>
               <div class="settingBlock">
                 <div class="settingLabel">
-                  <strong>마우스 감도</strong>
+                  <strong>Mouse sensitivity</strong>
                   <span id="sensitivityValue">2.5</span>
                 </div>
                 <input id="sensitivityInput" class="settingSlider" type="range" min="12" max="40" step="1" value="25">
@@ -3232,38 +3232,38 @@
               <div class="settingBlock">
                 <label class="settingToggle" for="screenShakeToggle">
                   <input id="screenShakeToggle" type="checkbox" checked>
-                  <span>화면 흔들림 연출 사용</span>
+                  <span>Screen shake effects</span>
                 </label>
                 <label class="settingToggle" for="tutorialHintsToggle">
                   <input id="tutorialHintsToggle" type="checkbox" checked>
-                  <span>튜토리얼 패널 자동 표시</span>
+                  <span>Show tutorial panel automatically</span>
                 </label>
               </div>
               <div class="settingsActions">
-                <button id="saveNowButton" class="settingsButton" type="button">지금 저장</button>
-                <button id="resetProgressButton" class="settingsButton danger" type="button">저장 초기화</button>
-                <button id="restartTutorialButton" class="settingsButton" type="button">튜토리얼 다시 시작</button>
+                <button id="saveNowButton" class="settingsButton" type="button">Save now</button>
+                <button id="resetProgressButton" class="settingsButton danger" type="button">Reset save</button>
+                <button id="restartTutorialButton" class="settingsButton" type="button">Restart tutorial</button>
               </div>
-              <div class="settingsNote">캐릭터, 코인, 스킨, 히든 해금, 감도 설정이 이 브라우저에 자동 저장됩니다.</div>
-              <div id="saveStatus" class="saveStatus">자동 저장 대기 중</div>
-              <div id="progressSummary" class="progressSummary">진행 상태를 불러오는 중입니다.</div>
+              <div class="settingsNote">Character, coins, skins, hidden unlocks and sensitivity are saved automatically in this browser.</div>
+              <div id="saveStatus" class="saveStatus">Waiting to auto-save</div>
+              <div id="progressSummary" class="progressSummary">Loading your progress.</div>
             </div>
             <div id="startStats" class="startStats">
               <div class="startStat">
                 <strong>Mode</strong>
-                <span>1인칭 전투 아레나</span>
+                <span>First-person combat arena</span>
               </div>
               <div class="startStat">
                 <strong>Flow</strong>
-                <span>시작 화면 → 클릭으로 전투 시작</span>
+                <span>Title screen → click to fight</span>
               </div>
               <div class="startStat">
                 <strong>Focus</strong>
-                <span>퀘스트, 스킬, 블랙 플래시 콤보</span>
+                <span>Quests, skills, Black Flash combos</span>
               </div>
             </div>
           </div>
-          <div id="menuFootnote" class="menuFootnote">제작자 정보와 튜토리얼은 언제든 시작 전에 확인할 수 있습니다.</div>
+          <div id="menuFootnote" class="menuFootnote">Creator info and the tutorial are always available before you start.</div>
         </div>
       </div>
     </div>
@@ -3272,52 +3272,52 @@
         <div class="pvpHeader">
           <div>
             <div class="pvpEyebrow">Global Multiplayer</div>
-            <h2 class="pvpTitle">글로벌 멀티플레이 · PvP 결투</h2>
+            <h2 class="pvpTitle">Global Multiplayer · PvP Duel</h2>
           </div>
           <div class="pvpHeaderRight">
             <span id="pvpStatusDot" class="pvpDot"></span>
-            <span id="pvpStatusText" class="pvpStatus">연결 대기 중</span>
-            <span id="pvpOnline" class="pvpOnline">접속 0명</span>
-            <button id="pvpCloseButton" class="pvpIconButton" type="button" aria-label="멀티플레이 닫기">×</button>
+            <span id="pvpStatusText" class="pvpStatus">Waiting to connect</span>
+            <span id="pvpOnline" class="pvpOnline">0 online</span>
+            <button id="pvpCloseButton" class="pvpIconButton" type="button" aria-label="Close multiplayer">×</button>
           </div>
         </div>
         <div class="pvpBody">
           <section class="pvpCard">
-            <h3>내 프로필</h3>
-            <label class="pvpLabel" for="pvpNameInput">닉네임</label>
-            <input id="pvpNameInput" class="pvpInput" type="text" maxlength="12" autocomplete="off" placeholder="닉네임을 입력하세요">
+            <h3>My profile</h3>
+            <label class="pvpLabel" for="pvpNameInput">Nickname</label>
+            <input id="pvpNameInput" class="pvpInput" type="text" maxlength="12" autocomplete="off" placeholder="Enter a nickname">
             <div class="pvpCharRow">
-              <span class="pvpLabel" style="margin:0">캐릭터</span>
-              <span id="pvpCharPreview" class="pvpCharPreview">이타도리 · 기본 스킨</span>
+              <span class="pvpLabel" style="margin:0">Character</span>
+              <span id="pvpCharPreview" class="pvpCharPreview">Itadori · Default skin</span>
             </div>
-            <p class="pvpNote">캐릭터와 스킨은 메인 화면에서 T 키로 바꿀 수 있고, 그대로 상대에게 보입니다.</p>
+            <p class="pvpNote">Change your character and skin with T on the title screen — your opponent sees them exactly as they are.</p>
           </section>
           <section class="pvpCard">
-            <h3>빠른 매칭</h3>
-            <p>지금 대기 중인 플레이어와 자동으로 매칭됩니다. 먼저 3번 KO 시키면 승리합니다.</p>
-            <button id="pvpQuickButton" class="pvpPrimary" type="button">빠른 매칭 시작</button>
-            <div id="pvpQueueState" class="pvpQueueState" hidden>다른 플레이어를 찾는 중입니다…</div>
+            <h3>Quick match</h3>
+            <p>Auto-match with players who are waiting right now. Land 3 KOs first to win.</p>
+            <button id="pvpQuickButton" class="pvpPrimary" type="button">Start quick match</button>
+            <div id="pvpQueueState" class="pvpQueueState" hidden>Looking for other players…</div>
           </section>
           <section class="pvpCard">
-            <h3>방 코드로 대결</h3>
-            <p>방을 만들고 4자리 코드를 친구에게 알려 주세요. 2~4인 자유 대전이 가능합니다.</p>
+            <h3>Duel with a room code</h3>
+            <p>Create a room and share the 4-letter code. 2-4 players free-for-all.</p>
             <div class="pvpRoomRow">
-              <button id="pvpCreateButton" class="pvpSecondary" type="button">방 만들기</button>
-              <input id="pvpCodeInput" class="pvpInput pvpCodeInput" type="text" maxlength="6" autocomplete="off" inputmode="latin" placeholder="코드">
-              <button id="pvpJoinButton" class="pvpSecondary" type="button">참가</button>
+              <button id="pvpCreateButton" class="pvpSecondary" type="button">Create room</button>
+              <input id="pvpCodeInput" class="pvpInput pvpCodeInput" type="text" maxlength="6" autocomplete="off" inputmode="latin" placeholder="CODE">
+              <button id="pvpJoinButton" class="pvpSecondary" type="button">Join</button>
             </div>
             <div id="pvpMyCode" class="pvpMyCode" hidden></div>
           </section>
           <section class="pvpCard">
-            <h3>열린 방 <span id="pvpRoomCount" class="pvpBadge">0</span></h3>
+            <h3>Open rooms <span id="pvpRoomCount" class="pvpBadge">0</span></h3>
             <div id="pvpRoomList" class="pvpRoomList">
-              <div class="pvpEmpty">아직 열린 방이 없습니다.</div>
+              <div class="pvpEmpty">No open rooms yet.</div>
             </div>
           </section>
         </div>
         <div class="pvpFooter">
-          <span>Supabase Realtime 기반 글로벌 서버 · 친구는 같은 방 코드를 입력하면 됩니다.</span>
-          <span>도쿄 리전 · 자동 재연결</span>
+          <span>Global server on Supabase Realtime · friends just enter the same room code.</span>
+          <span>Tokyo region · auto reconnect</span>
         </div>
       </div>
     </div>
@@ -3325,11 +3325,11 @@
       <div class="pvpRoomShell">
         <div class="pvpEyebrow">Room Code</div>
         <div id="pvpRoomCodeText" class="pvpRoomCode">----</div>
-        <div id="pvpRoomMetaText" class="pvpRoomMeta">친구에게 이 코드를 알려 주세요. 상대가 들어오면 자동으로 시작됩니다.</div>
+        <div id="pvpRoomMetaText" class="pvpRoomMeta">Share this code with a friend. The duel starts as soon as they join.</div>
         <div id="pvpRoster" class="pvpRoster"></div>
         <div class="pvpRoomActions">
-          <button id="pvpLeaveRoomButton" class="pvpSecondary" type="button">방 나가기</button>
-          <button id="pvpCopyCodeButton" class="pvpSecondary" type="button">코드 복사</button>
+          <button id="pvpLeaveRoomButton" class="pvpSecondary" type="button">Leave room</button>
+          <button id="pvpCopyCodeButton" class="pvpSecondary" type="button">Copy code</button>
         </div>
       </div>
     </div>
@@ -3342,35 +3342,35 @@
       <div id="pvpFoes"></div>
     </div>
     <div id="pvpMatchButtons" class="hidden">
-      <button id="pvpMatchExitButton" class="pvpSmallButton" type="button">나가기</button>
+      <button id="pvpMatchExitButton" class="pvpSmallButton" type="button">Leave</button>
     </div>
     <div id="pvpResult" class="hidden">
       <div class="pvpResultShell">
         <div class="pvpEyebrow">Match Result</div>
-        <div id="pvpResultTitle" class="pvpResultTitle">승리</div>
+        <div id="pvpResultTitle" class="pvpResultTitle">Victory</div>
         <div id="pvpResultSub" class="pvpRoomMeta"></div>
         <div id="pvpResultScores" class="pvpResultScores"></div>
         <div class="pvpResultActions">
-          <button id="pvpRematchButton" class="pvpPrimary" type="button" style="width:auto;padding:11px 20px">다시 대결</button>
-          <button id="pvpResultLobbyButton" class="pvpSecondary" type="button">로비로 돌아가기</button>
+          <button id="pvpRematchButton" class="pvpPrimary" type="button" style="width:auto;padding:11px 20px">Rematch</button>
+          <button id="pvpResultLobbyButton" class="pvpSecondary" type="button">Back to lobby</button>
         </div>
       </div>
     </div>
     <div id="pvpToast"></div>
-    <div id="hint">WASD 이동 · Space 점프 · 클릭 공격 · 1~5 스킬 · Q 퀘스트 · T 캐릭터 · V 시점 · E 대화</div>
+    <div id="hint">WASD move · Space jump · Click attack · 1-5 skills · Q quest · T character · V view · E talk</div>
     <div id="tutorialPanel">
       <div class="tutHead">
         <span class="tutIcon">◈</span>
-        <div id="tutorialTitle">튜토리얼</div>
-        <button id="tutorialClose" type="button" aria-label="튜토리얼 닫기">×</button>
+        <div id="tutorialTitle">Tutorial</div>
+        <button id="tutorialClose" type="button" aria-label="Close tutorial">×</button>
       </div>
-      <div id="tutorialBody">화면을 클릭하면 전투가 시작됩니다.
-WASD로 이동하고 클릭으로 공격하세요.</div>
+      <div id="tutorialBody">Click the screen and the fight begins.
+Move with WASD and click to attack.</div>
     </div>
     <div id="topLeft">
       <div class="hudHead">
         <span class="hudTag">STATUS</span>
-        <span id="levelText" class="hudLevel">Lv.1 | 1세계</span>
+        <span id="levelText" class="hudLevel">Lv.1 | World 1</span>
       </div>
       <div class="vitalRow">
         <span class="vitalName">HP</span>
@@ -3378,39 +3378,39 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
         <span id="healthText" class="vitalValue">400 / 400</span>
       </div>
       <div class="vitalRow">
-        <span class="vitalName" id="energyLabel">스태미나</span>
+        <span class="vitalName" id="energyLabel">Stamina</span>
         <div class="bar"><div id="energyFill" class="fill"></div></div>
         <span id="energyText" class="vitalValue">100 / 100</span>
       </div>
       <div class="hudGrid">
-        <div class="hudCell"><span>결계 주령</span><strong id="enemyText">11 / 11</strong></div>
-        <div class="hudCell"><span>경험치</span><strong id="xpText">0 / 100</strong></div>
-        <div class="hudCell"><span>스탯 포인트</span><strong id="statPointText">0</strong></div>
+        <div class="hudCell"><span>Curses</span><strong id="enemyText">11 / 11</strong></div>
+        <div class="hudCell"><span>EXP</span><strong id="xpText">0 / 100</strong></div>
+        <div class="hudCell"><span>Stat points</span><strong id="statPointText">0</strong></div>
       </div>
       <div id="statPanel" class="statQuick">
         <div class="statQuickRow">
-          <span id="statHealthText">체력 0</span>
-          <button id="addHealthStatButton" class="statPlus" type="button" aria-label="체력 강화">+</button>
+          <span id="statHealthText">HP 0</span>
+          <button id="addHealthStatButton" class="statPlus" type="button" aria-label="Raise HP">+</button>
         </div>
         <div class="statQuickRow">
-          <span id="statAttackText">공격력 0</span>
-          <button id="addAttackStatButton" class="statPlus" type="button" aria-label="공격력 강화">+</button>
+          <span id="statAttackText">ATK 0</span>
+          <button id="addAttackStatButton" class="statPlus" type="button" aria-label="Raise ATK">+</button>
         </div>
         <div class="statQuickRow">
-          <span id="statEnergyText">에너지 0</span>
-          <button id="addEnergyStatButton" class="statPlus" type="button" aria-label="에너지 강화">+</button>
+          <span id="statEnergyText">Energy 0</span>
+          <button id="addEnergyStatButton" class="statPlus" type="button" aria-label="Raise energy">+</button>
         </div>
       </div>
     </div>
-    <button id="statFab" type="button">스탯 강화 <span>+0</span></button>
-    <div id="chargeStatus">충전 대기</div>
+    <button id="statFab" type="button">Upgrade Stats <span>+0</span></button>
+    <div id="chargeStatus">Charge standby</div>
     <div id="domainOverlay"></div>
     <div id="damageLayer"></div>
     <div id="sukunaTracker" class="hidden">
-      <div class="stHead"><span class="dot"></span>스쿠나 퀘스트</div>
-      <div class="stStep" data-step="hunt"><i>①</i><span id="stHuntText">주령 6체 토벌 (0/6)</span></div>
-      <div class="stStep" data-step="boss"><i>②</i><span>특급 주령 토벌</span></div>
-      <div class="stStep" data-step="report"><i>③</i><span>사당 관리인에게 보고</span></div>
+      <div class="stHead"><span class="dot"></span>Sukuna Quest</div>
+      <div class="stStep" data-step="hunt"><i>①</i><span id="stHuntText">Purge 6 curses (0/6)</span></div>
+      <div class="stStep" data-step="boss"><i>②</i><span>Purge the special grade</span></div>
+      <div class="stStep" data-step="report"><i>③</i><span>Report to the shrine keeper</span></div>
       <div class="stProgress"><div id="stProgressFill"></div></div>
     </div>
     <div id="cutsceneLayer" class="hidden">
@@ -3425,162 +3425,162 @@ WASD로 이동하고 클릭으로 공격하세요.</div>
     <div id="centerText">BLACK FLASH!</div>
     <div id="crosshair"></div>
     <div id="questPanel">
-      <div><strong>퀘스트</strong></div>
-      <div id="questText">안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요. 주령 결계 입구는 광장 남쪽의 붉은 아치(E)입니다.</div>
+      <div><strong>Quest</strong></div>
+      <div id="questText">Meet the keeper in the safe plaza and press E for a quest. The Cursed Hunting Zone gate is the red arch at the south end of the plaza (E).</div>
     </div>
-    <div id="questPrompt">E : 대화</div>
+    <div id="questPrompt">E : Talk</div>
     <div id="questArrow"></div>
-    <button id="shopButton" type="button">상점</button>
-    <button id="inventoryButton" type="button">인벤토리</button>
-    <button id="bgmToggle" type="button" aria-label="배경음악 켜기/끄기">BGM ON</button>
-    <button id="viewToggle" type="button" aria-label="시점 전환 (1인칭/3인칭)">📷 1인칭 (V)</button>
-    <button id="botToggle" type="button" aria-label="AI 봇 대전 켜기/끄기">🤖 봇 대전 (B)</button>
-    <div id="langToggle" role="group" aria-label="언어 전환">
-      <button type="button" data-lang="ko" aria-label="한국어로 보기">KR</button>
+    <button id="shopButton" type="button">Shop</button>
+    <button id="inventoryButton" type="button">Inventory</button>
+    <button id="bgmToggle" type="button" aria-label="Toggle background music">BGM ON</button>
+    <button id="viewToggle" type="button" aria-label="Toggle camera view (1st/3rd person)">📷 1st Person (V)</button>
+    <button id="botToggle" type="button" aria-label="Toggle AI Bot Battle">🤖 Bot Battle (B)</button>
+    <div id="langToggle" role="group" aria-label="Switch language">
+      <button type="button" data-lang="ko" aria-label="View in Korean">KR</button>
       <button type="button" data-lang="en" aria-label="View in English">EN</button>
     </div>
     <div id="characterPanel">
       <div class="characterShell">
         <div class="characterList">
           <button class="characterCard active" type="button" data-character="itadori">
-            <strong>이타도리</strong>
-            <span>현재 플레이 가능 캐릭터</span>
-            <span>지금까지 만든 스킬 1~5와 전투 스타일이 모두 유지됩니다.</span>
+            <strong>Yuji Itadori</strong>
+            <span>Playable now</span>
+            <span>Keeps the whole skill set 1-5 and combat style built so far.</span>
           </button>
           <button class="characterCard" type="button" data-character="megumi">
-            <strong>후시구로 메구미</strong>
-            <span>선택 가능</span>
-            <span>그림자 술식과 식신 소환을 사용하는 캐릭터입니다.</span>
+            <strong>Megumi Fushiguro</strong>
+            <span>Selectable</span>
+            <span>Fights with shadow techniques and shikigami summons.</span>
           </button>
           <button class="characterCard" type="button" data-character="gojo">
-            <strong>고죠 사토루</strong>
-            <span>선택 가능</span>
-            <span>무하한 술식과 원거리 에너지 공격을 사용하는 캐릭터입니다.</span>
+            <strong>Satoru Gojo</strong>
+            <span>Selectable</span>
+            <span>Uses Limitless and ranged cursed energy attacks.</span>
           </button>
           <button class="characterCard" type="button" data-character="choso">
-            <strong>초소우</strong>
-            <span>선택 가능</span>
-            <span>혈액조작으로 중거리 탄환과 강화 상태를 다루는 캐릭터입니다.</span>
+            <strong>Choso</strong>
+            <span>Selectable</span>
+            <span>Controls blood for mid-range shots and buffed states.</span>
           </button>
           <button class="characterCard" type="button" data-character="toji">
-            <strong>후시구로 토우지</strong>
-            <span>선택 가능</span>
-            <span>주력 없이 무기와 피지컬로 압박하는 고속 근접 캐릭터입니다.</span>
+            <strong>Toji Fushiguro</strong>
+            <span>Selectable</span>
+            <span>No cursed energy — a fast melee fighter who presses with steel and physique.</span>
           </button>
           <button class="characterCard" type="button" data-character="ishigori">
-            <strong>이시고리 류</strong>
-            <span>선택 가능</span>
-            <span>역사상 최고 수준의 주력 출력과 그라니테 블라스터를 사용하는 캐릭터입니다.</span>
+            <strong>Ryu Ishigori</strong>
+            <span>Selectable</span>
+            <span>Wields the highest cursed energy output in history and the Granite Blast.</span>
           </button>
           <button class="characterCard locked" type="button" data-character="sukuna">
-            <strong>료멘 스쿠나</strong>
-            <span>저주의 손가락 10개 필요</span>
-            <span>해금은 가능하지만 실제 플레이 구현은 아직 준비 중입니다.</span>
+            <strong>Ryomen Sukuna</strong>
+            <span>Requires 10 Cursed Fingers</span>
+            <span>Unlockable, though his playable build is still in progress.</span>
           </button>
         </div>
         <div class="characterDetail">
           <div id="characterPanelTag">Character</div>
-          <div id="characterPanelTitle">이타도리</div>
-          <div id="characterPanelBody">주력 강화형 근접 캐릭터입니다.
-T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습니다.</div>
-          <div id="characterSkillsNote" class="characterSkillsNote">이타도리 유지 스킬:
-1. 주먹 연타
-2. 주력 전환
-3. 알겠습니다! 나나미!
-4. 푸가
-5. 각성</div>
+          <div id="characterPanelTitle">Yuji Itadori</div>
+          <div id="characterPanelBody">A close-range fighter who raises his cursed energy output.
+Press T anytime to open the character panel and switch fighters.</div>
+          <div id="characterSkillsNote" class="characterSkillsNote">Itadori's retained skills:
+1. Barrage
+2. Cursed Energy Shift
+3. Got it, Nanami!
+4. Fuga
+5. Awakening</div>
         </div>
       </div>
     </div>
     <div id="shopPanel">
       <button id="shopClose" class="panelClose" type="button" aria-label="Close">×</button>
-      <div><strong>주먹 스킨 상점</strong></div>
-      <div id="coinText">코인: 0</div>
+      <div><strong>Fist Skin Shop</strong></div>
+      <div id="coinText">Coins: 0</div>
       <div class="shopItem">
         <div>
           <strong>Crimson</strong>
-          <div>붉은 균열 주먹 스킨</div>
+          <div>Crimson cracked-fist skin</div>
         </div>
-        <button type="button" data-skin="crimson">10 코인</button>
+        <button type="button" data-skin="crimson">10 Coins</button>
       </div>
       <div class="shopItem">
         <div>
           <strong>Azure</strong>
-          <div>푸른 화염 주먹 스킨</div>
+          <div>Azure flame fist skin</div>
         </div>
-        <button type="button" data-skin="azure">10 코인</button>
+        <button type="button" data-skin="azure">10 Coins</button>
       </div>
       <div class="shopItem">
         <div>
           <strong>Obsidian</strong>
-          <div>검은 번개 주먹 스킨</div>
+          <div>Black lightning fist skin</div>
         </div>
-        <button type="button" data-skin="obsidian">10 코인</button>
+        <button type="button" data-skin="obsidian">10 Coins</button>
       </div>
       <div class="shopItem">
         <div>
           <strong>Tokyo Phantom</strong>
-          <div>히든 퀘스트 전용 전설 주먹 스킨</div>
+          <div>Legendary fist skin, hidden quest only</div>
         </div>
-        <button type="button" data-skin="tokyo_phantom">잠금</button>
+        <button type="button" data-skin="tokyo_phantom">Locked</button>
       </div>
     </div>
     <div id="inventoryPanel">
-      <div class="panelTitle">인벤토리</div>
-      <div class="panelBody">한정 퀘스트에서 획득한 아이템과 캐릭터 해금 상태를 확인합니다.</div>
+      <div class="panelTitle">Inventory</div>
+      <div class="panelBody">Check items won from limited quests and which characters you've unlocked.</div>
       <div class="inventoryList">
         <div class="inventoryItem">
-          <strong>저주의 손가락</strong>
+          <strong>Cursed Finger</strong>
           <div id="fingerCountText">0 / 10</div>
         </div>
         <div class="inventoryItem">
-          <strong>스쿠나 해금 상태</strong>
-          <div id="sukunaUnlockText">잠금됨</div>
+          <strong>Sukuna unlock</strong>
+          <div id="sukunaUnlockText">Locked</div>
         </div>
       </div>
-      <div id="inventoryMetaText" class="inventoryMeta">손가락 10개를 모으면 스쿠나 캐릭터가 해금됩니다.
-현재는 해금만 가능하고 실제 플레이 구현은 아직 준비 중입니다.</div>
+      <div id="inventoryMetaText" class="inventoryMeta">Collect 10 fingers to unlock Sukuna.
+He can be unlocked now, but his playable build is still in progress.</div>
     </div>
     <div id="questChoicePanel">
-      <div class="panelTitle">퀘스트 선택</div>
-      <div class="panelBody">일반 퀘스트를 진행하거나, 한정 퀘스트인 손가락 회수 작전에 들어갈 수 있습니다.</div>
+      <div class="panelTitle">Choose a Quest</div>
+      <div class="panelBody">Take a normal quest, or start the limited Finger Recovery operation.</div>
       <div class="questChoiceActions">
-        <button id="normalQuestButton" class="questChoiceButton" type="button">일반 퀘스트
-주령 결계에서 주령 토벌 임무를 시작합니다.</button>
-        <button id="fingerQuestButton" class="questChoiceButton danger" type="button">손가락 퀘스트
-주령 결계 중앙에 특급 주령을 불러냅니다.</button>
+        <button id="normalQuestButton" class="questChoiceButton" type="button">Normal Quest
+Start a purge job inside the Cursed Hunting Zone.</button>
+        <button id="fingerQuestButton" class="questChoiceButton danger" type="button">Finger Quest
+Summon the special grade curse at the center of the Cursed Hunting Zone.</button>
       </div>
-      <div id="questChoiceMeta" class="inventoryMeta">손가락 퀘스트는 플레이어가 쓰러지거나 괴물을 처치하면 종료되며, 결과와 상관없이 저주의 손가락 1개를 획득합니다.</div>
+      <div id="questChoiceMeta" class="inventoryMeta">The finger quest ends when you fall or kill the monster — either way you earn 1 Cursed Finger.</div>
     </div>
     <div id="statUpgradePanel">
-      <div class="panelTitle">스탯 강화</div>
-      <div class="panelBody">레벨업으로 얻은 포인트를 투자해 체력, 공격력, 에너지를 강화합니다.
-모바일에서는 오른쪽 아래 '스탯' 버튼으로도 열 수 있습니다.</div>
+      <div class="panelTitle">Upgrade Stats</div>
+      <div class="panelBody">Spend points from level-ups to raise HP, attack and energy.
+On mobile you can also open this with the 'Stats' button at the bottom right.</div>
       <div class="statUpgradeHeader">
-        <strong>남은 포인트</strong>
+        <strong>Points left</strong>
         <span id="modalStatPointText">0</span>
       </div>
       <div class="statUpgradeList">
         <div class="statUpgradeRow">
           <div>
-            <strong id="modalStatHealthText">체력 0</strong>
-            <span>최대 체력과 생존력이 올라갑니다.</span>
+            <strong id="modalStatHealthText">HP 0</strong>
+            <span>Raises max HP and survivability.</span>
           </div>
-          <button class="settingsButton statUpgradeButton" type="button" data-stat-upgrade="health">체력 +</button>
+          <button class="settingsButton statUpgradeButton" type="button" data-stat-upgrade="health">HP +</button>
         </div>
         <div class="statUpgradeRow">
           <div>
-            <strong id="modalStatAttackText">공격력 0</strong>
-            <span>평타와 스킬 피해량이 함께 강해집니다.</span>
+            <strong id="modalStatAttackText">ATK 0</strong>
+            <span>Raises basic attack and skill damage together.</span>
           </div>
-          <button class="settingsButton statUpgradeButton" type="button" data-stat-upgrade="attack">공격력 +</button>
+          <button class="settingsButton statUpgradeButton" type="button" data-stat-upgrade="attack">ATK +</button>
         </div>
         <div class="statUpgradeRow">
           <div>
-            <strong id="modalStatEnergyText">에너지 0</strong>
-            <span>최대 에너지와 전투 유지력이 올라갑니다.</span>
+            <strong id="modalStatEnergyText">Energy 0</strong>
+            <span>Raises max energy and sustain in a fight.</span>
           </div>
-          <button class="settingsButton statUpgradeButton" type="button" data-stat-upgrade="energy">에너지 +</button>
+          <button class="settingsButton statUpgradeButton" type="button" data-stat-upgrade="energy">Energy +</button>
         </div>
       </div>
     </div>
@@ -3603,7 +3603,7 @@ T 키로 언제든 캐릭터 창을 열어 다른 캐릭터로 바꿀 수 있습
     import { createTokyoCity, CITY_LAYOUT } from "./city.js?v=13";
     import { createCursedSpirit, createSpecialGradeBoss, CURSE_GRADES } from "./curses.js?v=12";
     import { createSukunaCutscene } from "./sukuna.js?v=12";
-    import { T, L, getLang, setLang, initLang, applyDomTranslations } from "./i18n.js?v=16";
+    import { T, L, getLang, setLang, initLang, applyDomTranslations } from "./i18n.js?v=17";
     import { PVP, PVP_CONFIG } from "./pvp.js?v=9";
 
     // ---- 언어(KR/EN) -------------------------------------------------------

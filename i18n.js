@@ -1,16 +1,16 @@
 /* =============================================================================
    i18n.js — Black Flash Arena 한국어 / English 전환
    -----------------------------------------------------------------------------
-   - 기본 언어는 한국어이며, ?lang=en 처럼 URL 로 강제할 수 있다.
-   - 브라우저 언어가 한국어가 아니면 영어로 시작한다(토글·?lang=ko 로 언제든 복귀).
-   - 정적 마크업은 applyDomTranslations() 가 한국어 원문을 기억해 두었다가 바꿔 준다.
+   - 기본 언어는 영어(English)이며, 저장된 설정이 없으면 브라우저 언어와 관계없이 영어로 시작한다.
+   - ?lang=ko 또는 화면의 한국어 버튼으로 언제든 한국어로 전환할 수 있다.
+   - 정적 마크업(index.html)은 영어를 기본 원문으로 쓰고, 한국어로 전환할 때 역번역(KO_BY_EN)으로 한국어 원문을 되돌린다.
    - 스크립트가 만드는 문자열은 T(한국어) 또는 L(한국어, 영어)로 번역한다.
    ============================================================================= */
 
 const STORAGE_KEY = "bfa-lang-v1";
 const HANGUL = /[가-힣]/;
 
-let lang = "ko";
+let lang = "en";
 
 /* ---------------------------------------------------------------- 사전(ko → en) */
 const EN = {
@@ -49,6 +49,8 @@ const EN = {
   "설정은 현재 브라우저에 자동 저장됩니다.": "Settings are saved automatically in this browser.",
   "제작자 정보와 튜토리얼은 언제든 시작 전에 확인할 수 있습니다.":
     "Creator info and the tutorial are always available before you start.",
+  "언어 전환": "Switch language",
+  "한국어로 보기": "View in Korean",
   "마우스 감도": "Mouse sensitivity",
   "화면 흔들림 연출 사용": "Screen shake effects",
   "튜토리얼 패널 자동 표시": "Show tutorial panel automatically",
@@ -382,6 +384,8 @@ const EN = {
     "Special grade purged — report to the shrine keeper.",
   "안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요.":
     "Go to the keeper in the safe plaza and press E to take the quest.",
+  "안전 광장의 관리인에게 가서 E로 퀘스트를 받으세요. 주령 결계 입구는 광장 남쪽의 붉은 아치(E)입니다.":
+    "Meet the keeper in the safe plaza and press E for a quest. The Cursed Hunting Zone gate is the red arch at the south end of the plaza (E).",
   "주령 결계": "Cursed Hunting Zone",
   "결계": "Zone",
   "결계 주령": "Curses",
@@ -553,6 +557,24 @@ const EN = {
   "방 입장에 실패했습니다. 다시 빠른 매칭을 눌러 주세요.": "Could not enter the room. Try quick match again.",
 };
 
+/* ------------------------------------ 정적 마크업용 영어 → 한국어 역번역 */
+// index.html 의 정적 마크업은 영어 원문으로 되어 있다.
+// 한국어로 전환할 때 원래 한국어 문구를 되돌리기 위해 사전을 뒤집어 둔다.
+const KO_BY_EN = (() => {
+  const map = Object.create(null);
+  for (const [ko, en] of Object.entries(EN)) {
+    if (typeof en !== "string") continue;
+    if (!(en in map)) map[en] = ko;
+  }
+  // 같은 영어 문구가 여러 한국어 원문에 대응하는 경우, 정적 마크업에서 쓰는 원문을 고정한다.
+  map["Report to the shrine keeper"] = "사당 관리인에게 보고";
+  map["Locked"] = "잠금됨";
+  map["Not enough cursed energy"] = "주력 부족";
+  map["Look"] = "시점 회전";
+  map["Lv.1 | World 1"] = "Lv.1 | 1세계";
+  return map;
+})();
+
 /* -------------------------------------------------- 숫자가 섞인 문장 규칙 */
 const PARTIAL = [
   [/^Lv\.(\d+) \| (\d+)세계$/, (m, lv, w) => `Lv.${lv} | World ${w}`],
@@ -631,11 +653,8 @@ export function detectLang() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === "ko" || saved === "en") return saved;
   } catch (err) { /* ignore */ }
-  let nav = "";
-  try {
-    nav = (navigator.languages && navigator.languages[0]) || navigator.language || "ko";
-  } catch (err) { nav = "ko"; }
-  return /^ko/i.test(nav) ? "ko" : "en";
+  // 저장된 언어 설정이 없는 첫 접속은 브라우저 언어와 관계없이 영어로 시작한다.
+  return "en";
 }
 
 const textRecords = [];
@@ -656,7 +675,8 @@ function captureDom(root) {
           }
           return window.NodeFilter.FILTER_SKIP;
         }
-        return HANGUL.test(node.nodeValue || "") ? window.NodeFilter.FILTER_ACCEPT : window.NodeFilter.FILTER_REJECT;
+        const trimmed = (node.nodeValue || "").trim();
+        return trimmed && trimmed in KO_BY_EN ? window.NodeFilter.FILTER_ACCEPT : window.NodeFilter.FILTER_REJECT;
       }
     }
   );
@@ -675,7 +695,7 @@ function captureDom(root) {
   for (const el of root.querySelectorAll("[aria-label], [title], [placeholder]")) {
     for (const name of ["aria-label", "title", "placeholder"]) {
       const value = el.getAttribute(name);
-      if (value && HANGUL.test(value)) attrRecords.push({ el, name, value });
+      if (value && value in KO_BY_EN) attrRecords.push({ el, name, value });
     }
   }
 }
@@ -683,12 +703,18 @@ function captureDom(root) {
 function paintDom() {
   const english = lang === "en";
   for (const rec of textRecords) {
-    const next = english ? T(rec.trimmed) : rec.trimmed;
-    const value = next === rec.trimmed ? rec.rawValue : rec.rawValue.replace(rec.trimmed, next);
+    let value;
+    if (english) {
+      value = rec.rawValue;
+    } else {
+      const ko = KO_BY_EN[rec.trimmed];
+      value = ko === undefined ? rec.rawValue : rec.rawValue.replace(rec.trimmed, ko);
+    }
     if (rec.node.nodeValue !== value) rec.node.nodeValue = value;
   }
   for (const rec of attrRecords) {
-    const next = english ? T(rec.value) : rec.value;
+    const ko = english ? undefined : KO_BY_EN[rec.value];
+    const next = english || ko === undefined ? rec.value : ko;
     if (rec.el.getAttribute(rec.name) !== next) rec.el.setAttribute(rec.name, next);
   }
 }
