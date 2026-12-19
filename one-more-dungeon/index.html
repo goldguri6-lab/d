@@ -7,7 +7,7 @@
   <meta name="description" content="ONE MORE DUNGEON — 로그라이크 던전 RPG + 가챠. 한 번 더, 끝없는 던전으로!">
   <title>ONE MORE DUNGEON</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0d1c'/%3E%3Cpath d='M16 4 26 20h-6v8H12v-8H6z' fill='%23ffcf6b'/%3E%3Ccircle cx='16' cy='17' r='2.4' fill='%237fe3ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./css/style.css?v=2">
+  <link rel="stylesheet" href="./css/style.css?v=3">
 </head>
 <body>
 <div id="stage">
@@ -78,7 +78,19 @@
           <div class="player-lv">Lv <span id="btPlayerLv">1</span></div>
           <div class="hpbar player"><div id="btPlayerFill" class="hpfill"></div><span id="btPlayerHpText" class="hptext"></span></div>
         </div>
-        <div class="skill-row" id="btSkills"></div>
+        <div class="battle-actions">
+          <div class="skill-row" id="btSkills"></div>
+          <button id="btPotion" class="act-btn potion-act" type="button" aria-label="체력 포션" title="최대 체력 40% 회복">
+            <canvas data-ic="gen:potion:4dff88" data-s="32"></canvas>
+            <span class="act-name">포션</span>
+            <span class="act-badge" id="btPotionCount">×3</span>
+          </button>
+          <button id="btParry" class="act-btn parry-act" type="button" aria-label="패링" title="적 공격 타이밍에 맞춰 누르세요">
+            <canvas data-ic="gen:shield:ff7a4d" data-s="32"></canvas>
+            <span class="act-name">패링</span>
+            <span class="act-flag">!</span>
+          </button>
+        </div>
       </div>
       <div id="battleOverlayPanel" class="battle-panel hidden"></div>
     </div>
@@ -98,17 +110,17 @@
   </div>
 </div>
 
-<script src="./js/data.js?v=2"></script>
-<script src="./js/save.js?v=2"></script>
-<script src="./js/audio.js?v=2"></script>
-<script src="./js/fx.js?v=2"></script>
-<script src="./js/render.js?v=2"></script>
-<script src="./js/pixel.js?v=2"></script>
-<script src="./js/core.js?v=2"></script>
-<script src="./js/gacha.js?v=2"></script>
-<script src="./js/battle.js?v=2"></script>
-<script src="./js/ui.js?v=2"></script>
-<script src="./js/main.js?v=2"></script>
-<script src="./js/tests.js?v=2"></script>
+<script src="./js/data.js?v=3"></script>
+<script src="./js/save.js?v=3"></script>
+<script src="./js/audio.js?v=3"></script>
+<script src="./js/fx.js?v=3"></script>
+<script src="./js/render.js?v=3"></script>
+<script src="./js/pixel.js?v=3"></script>
+<script src="./js/core.js?v=3"></script>
+<script src="./js/gacha.js?v=3"></script>
+<script src="./js/battle.js?v=3"></script>
+<script src="./js/ui.js?v=3"></script>
+<script src="./js/main.js?v=3"></script>
+<script src="./js/tests.js?v=3"></script>
 </body>
 </html>

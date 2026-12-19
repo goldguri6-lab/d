@@ -198,6 +198,40 @@
       chime([523, 659, 784, 1046], 0.055, 0.13, 'triangle');
       tone({ freq: 1568, dur: 0.22, vol: 0.06, type: 'sine', delay: 0.12 });
       tone({ freq: 1046, dur: 0.16, vol: 0.05, type: 'square', delay: 0.05 });
+    },
+    /* ---------- 체력 포션 ---------- */
+    potionHeal: function () {
+      // 보글거리는 물약 + 초록빛 상승 차임
+      noise({ dur: 0.16, vol: 0.1, type: 'bandpass', freq: 500, freqTo: 1600, q: 2.5 });
+      tone({ freq: 392, slide: 784, dur: 0.14, vol: 0.14, type: 'triangle' });
+      chime([659, 880, 1175, 1568], 0.045, 0.11, 'triangle', 0.08);
+      tone({ freq: 2093, dur: 0.26, vol: 0.05, type: 'sine', delay: 0.24 });
+    },
+    /* ---------- 적 공격 패링 ---------- */
+    parryAlert: function () {
+      // 적 공격 경보: 날카로운 두 번의 경고음
+      tone({ freq: 1320, dur: 0.06, vol: 0.13, type: 'square' });
+      tone({ freq: 1320, dur: 0.07, vol: 0.13, type: 'square', delay: 0.11 });
+      tone({ freq: 660, slide: 990, dur: 0.16, vol: 0.07, type: 'triangle', delay: 0.01 });
+    },
+    parryTick: function (stage) {
+      if (stage >= 2) tone({ freq: 1760, dur: 0.035, vol: 0.085, type: 'square' });
+      else tone({ freq: 880, dur: 0.03, vol: 0.06, type: 'square' });
+    },
+    parryClang: function () {
+      // 강한 금속 튕김(clang): 고역 배음 + 노이즈 + 짧은 저음 타격 + 반짝임
+      noise({ dur: 0.11, vol: 0.26, type: 'highpass', freq: 3600, freqTo: 1400 });
+      tone({ freq: 2093, dur: 0.2, vol: 0.16, type: 'square' });
+      tone({ freq: 2793, dur: 0.24, vol: 0.12, type: 'triangle' });
+      tone({ freq: 3136, slide: 1568, dur: 0.26, vol: 0.09, type: 'square', delay: 0.02 });
+      tone({ freq: 130, slide: 60, dur: 0.18, vol: 0.2, type: 'square' });
+      chime([1568, 2093, 2637], 0.03, 0.08, 'triangle', 0.04);
+    },
+    guardBlock: function () {
+      // 둔탁한 가드: 낮은 노이즈 툭 + 짧은 금속 울림
+      noise({ dur: 0.1, vol: 0.2, type: 'lowpass', freq: 700, freqTo: 180 });
+      tone({ freq: 150, slide: 90, dur: 0.13, vol: 0.18, type: 'triangle' });
+      tone({ freq: 520, slide: 300, dur: 0.1, vol: 0.07, type: 'square', delay: 0.01 });
     }
   };
 

@@ -408,7 +408,7 @@
     var el = $('tab-shop');
     if (!el) return;
     var h = '';
-    h += '<div class="card shop-head"><div class="shop-head-info"><div class="shop-head-title">잡화 상점</div><div class="shop-head-desc">골드와 보석으로 티켓 · 강화석 · 특별 상자 구매</div></div><button class="btn small' + (s.shop.supplyClaimed ? '' : ' btn-primary') + '" data-act="shop-supply"' + (s.shop.supplyClaimed ? ' disabled' : '') + '>' + (s.shop.supplyClaimed ? '보급 완료' : '일일 보급 받기') + '</button></div>';
+    h += '<div class="card shop-head"><div class="shop-head-info"><div class="shop-head-title">잡화 상점</div><div class="shop-head-desc">골드와 보석으로 체력 포션 · 티켓 · 강화석 · 특별 상자 구매</div></div><button class="btn small' + (s.shop.supplyClaimed ? '' : ' btn-primary') + '" data-act="shop-supply"' + (s.shop.supplyClaimed ? ' disabled' : '') + '>' + (s.shop.supplyClaimed ? '보급 완료' : '일일 보급 받기') + '</button></div>';
     h += '<div class="shop-list">';
     D.SHOP.forEach(function (item) {
       var bought = s.shop.bought[item.id] || 0;
@@ -417,7 +417,8 @@
       if (item.price.gold && s.gold < item.price.gold) can = false;
       if (item.price.gems && s.gems < item.price.gems) can = false;
       var ico = '';
-      if (item.give.tickets) ico = '<canvas data-ic="gen:ticket" data-s="44"></canvas>';
+      if (item.give.potions) ico = '<canvas data-ic="gen:potion:4dff88" data-s="44"></canvas>';
+      else if (item.give.tickets) ico = '<canvas data-ic="gen:ticket" data-s="44"></canvas>';
       else if (item.give.mats) ico = '<canvas data-ic="gen:mat" data-s="44"></canvas>';
       else if (item.give.box) ico = '<canvas data-ic="gen:box:' + D.BOX_DEFS[item.give.box].color.replace('#', '') + '" data-s="44"></canvas>';
       var priceHtml = item.price.gold ? '<span class="price-chip">골드 ' + fmt(item.price.gold) + '</span>' : '<span class="price-chip gem">보석 ' + fmt(item.price.gems) + '</span>';
@@ -803,6 +804,7 @@
     var items = [];
     if (item.give.tickets) { s.tickets += item.give.tickets; lines.push('가챠 티켓 +' + item.give.tickets); }
     if (item.give.mats) { s.mats += item.give.mats; lines.push('강화석 +' + item.give.mats); }
+    if (item.give.potions) { s.potions = Math.min(99, (s.potions || 0) + item.give.potions); lines.push('체력 포션 +' + item.give.potions); }
     if (item.give.box) {
       var boxRes = OMD.core.openBox(s, item.give.box);
       lines = boxRes.lines;
@@ -889,6 +891,7 @@
   function showBattle() {
     var el = $('battle');
     if (el) el.classList.remove('hidden');
+    OMD.render.paintIcons($('battle'));
     requestAnimationFrame(function () { OMD.battle.resize(); });
   }
   function hideBattle() {
@@ -901,16 +904,22 @@
     var run = OMD.battle.getState();
     var wrap = $('btSkills');
     if (!run || !wrap) return;
+    var many = run.skills.length >= 5;
+    wrap.classList.toggle('many', many);
+    var icoSize = many ? 30 : 40;
     var h = '';
     run.skills.forEach(function (sk) {
-      h += '<button class="skill-btn ready" data-skill="' + sk.id + '"><canvas data-s="40"></canvas><span class="skill-name">' + sk.def.name + '</span><span class="skill-cd"></span></button>';
+      h += '<button class="skill-btn ready" data-skill="' + sk.id + '"><canvas data-s="' + icoSize + '"></canvas><span class="skill-name">' + sk.def.name + '</span><span class="skill-cd"></span></button>';
     });
     wrap.innerHTML = h;
     var btns = wrap.querySelectorAll('.skill-btn');
     for (var i = 0; i < btns.length && i < run.skills.length; i++) {
       var cv = btns[i].querySelector('canvas');
-      OMD.render.drawSkillIcon(cv, run.skills[i].def, 40);
+      OMD.render.drawSkillIcon(cv, run.skills[i].def, icoSize);
     }
+    // 포션·패링 버튼 픽셀 아이콘 페인트
+    var btl = $('battle');
+    if (btl) OMD.render.paintIcons(btl);
     OMD.battle.syncHud(true);
   }
   function onBattleFloorStart() {

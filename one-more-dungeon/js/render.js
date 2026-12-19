@@ -1594,6 +1594,29 @@
         ctx.beginPath(); ctx.arc(0, -2, 4, 0, TAU); ctx.fill();
         ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = 2; ctx.strokeRect(-15, -13, 30, 26);
         break;
+      case 'potion':
+        // 체력 포션: 둥근 유리병 + 초록 액체 + 마개
+        ctx.fillStyle = '#c8a06a'; rr(ctx, -5, -17, 10, 6, 2); ctx.fill();
+        ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-5, -13, 10, 2);
+        ctx.fillStyle = '#d8f4ff'; rr(ctx, -4, -12, 8, 6, 1); ctx.fill();
+        ctx.fillStyle = color || '#4dff88'; rr(ctx, -10, -4, 20, 18, 4); ctx.fill();
+        ctx.fillStyle = '#b8ffd8'; rr(ctx, -7, 0, 14, 4, 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(-7, 4, 3, 3); ctx.fillRect(-4, 3, 2, 2);
+        ctx.fillStyle = shade(color || '#4dff88', -0.4); rr(ctx, -10, 8, 20, 6, 3); ctx.fill();
+        ctx.strokeStyle = '#0a2a18'; ctx.lineWidth = 2;
+        rr(ctx, -10, -4, 20, 19, 4); ctx.stroke();
+        ctx.strokeRect(-4, -12, 8, 8);
+        ctx.fillStyle = '#4dff88'; ctx.fillRect(5, -13, 2, 2); ctx.fillRect(8, -17, 2, 2);
+        break;
+      case 'shield':
+        // 패링용 방패: 주황/빨강 방패 + 흰 섬광
+        ctx.fillStyle = grad(ctx, -12, -14, 12, 14, color || '#ff7a4d', '#b02a1c');
+        ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(13, -10); ctx.lineTo(13, 2); ctx.quadraticCurveTo(12, 12, 0, 17); ctx.quadraticCurveTo(-12, 12, -13, 2); ctx.lineTo(-13, -10); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#3a0a06'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(10, -9); ctx.lineTo(10, 1); ctx.lineTo(4, 4); ctx.lineTo(0, 6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fff6d0'; ctx.fillRect(-2, -8, 4, 16); ctx.fillRect(-8, -3, 16, 4);
+        ctx.fillStyle = '#ffd447'; ctx.fillRect(-9, -12, 3, 3); ctx.fillRect(8, 8, 3, 3);
+        break;
       case 'point':
         ctx.fillStyle = grad(ctx, -10, -12, 10, 12, '#ffffff', color || '#7ffff4');
         ctx.beginPath();
@@ -1618,7 +1641,7 @@
       paintGenericIconVector(octx, kind, color, res);
       var pal = [];
       addPaletteShades(pal, color || '#ffd35a', [-0.45, -0.15, 0.15, 0.45]);
-      ['#ffd447', '#ffb84d', '#b07a10', '#9ff0ff', '#2a8aff', '#b4f0ff', '#4a8aff', '#c8a06a', '#7ffff4', '#ffe58a', '#e8eef8'].forEach(function (h) { addPaletteShades(pal, h, [-0.3, 0.1]); });
+      ['#ffd447', '#ffb84d', '#b07a10', '#9ff0ff', '#2a8aff', '#b4f0ff', '#4a8aff', '#c8a06a', '#7ffff4', '#ffe58a', '#e8eef8', '#4dff88', '#b8ffd8', '#d8f4ff', '#ff7a4d', '#b02a1c', '#8a5a2a'].forEach(function (h) { addPaletteShades(pal, h, [-0.3, 0.1]); });
       pal.push([255, 255, 255], [10, 8, 18]);
       art = OMD.pixel.quantizeCanvas(off, pal, { outline: [8, 6, 16], alphaThreshold: 100 });
       iconCache[key] = art;

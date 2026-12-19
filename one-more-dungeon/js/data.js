@@ -277,6 +277,8 @@
 
   /* ============ 상점 ============ */
   const SHOP = [
+    { id: 'potion1',    name: '체력 포션 1개',       desc: '전투 중 사용 · 최대 체력 40% 즉시 회복', price: { gold: 120 }, give: { potions: 1 }, limit: 10, icon: 'potion', c: '#4dff88' },
+    { id: 'potion3',    name: '체력 포션 3개 묶음',   desc: '포션 3개를 조금 더 저렴하게',   price: { gold: 300 },  give: { potions: 3 }, limit: 3, icon: 'potion', c: '#4dff88' },
     { id: 'ticket1',    name: '가챠 티켓 1장',       desc: '가챠를 1회 뽑을 수 있는 티켓', price: { gems: 100 },  give: { tickets: 1 }, limit: 5, icon: 'ticket', c: '#ffd35a' },
     { id: 'ticket5',    name: '가챠 티켓 5장 묶음',   desc: '티켓 5장을 조금 더 저렴하게',   price: { gems: 450 },  give: { tickets: 5 }, limit: 2, icon: 'ticket', c: '#ffb84d' },
     { id: 'mats10',     name: '강화석 10개',         desc: '장비 강화에 쓰이는 강화석',     price: { gold: 600 },  give: { mats: 10 },   limit: 5, icon: 'mat',    c: '#7fe3ff' },

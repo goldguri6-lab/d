@@ -25,6 +25,57 @@
   };
   var KILL_HEAL_PCT = { normal: 0.05, elite: 0.10, midboss: 0.30, boss: 0.30 };
 
+  /* ============ 체력 포션 (순수 로직 — 단위 테스트 공유) ============ */
+  var POTION = {
+    healPct: 0.40,          // 사용 시 최대 체력의 40% 회복
+    dungeonMin: 3,          // 던전 입장 시 보장되는 최소 보유량(부족하면 보급)
+    max: 99,                // 최대 보유 수
+    eliteDropChance: 0.35,  // 정예 몬스터 처치 시 드랍 확률
+    eventDropChance: 0.40   // 이벤트 방에서 발견될 확률
+  };
+  /* hp/maxHp/count → { ok, reason, hp, healed, count } (상한 적용 · 0개/풀피 시 소모하지 않음) */
+  function applyPotion(hp, maxHp, count) {
+    var c = Math.max(0, Math.floor(count || 0));
+    var cur = Math.max(0, Math.min(maxHp, hp));
+    if (c <= 0) return { ok: false, reason: 'no_potions', hp: cur, healed: 0, count: c };
+    if (cur >= maxHp) return { ok: false, reason: 'full', hp: cur, healed: 0, count: c };
+    var want = Math.round(maxHp * POTION.healPct);
+    var after = Math.min(maxHp, cur + want);
+    var healed = Math.round(after - cur);
+    return { ok: true, reason: '', hp: after, healed: healed, count: c - 1 };
+  }
+
+  /* ============ 적 공격 패링 (실시간 판정 — 단위 테스트 공유) ============ */
+  var PARRY = {
+    gaugeDur: 1.05,        // 패링 게이지가 0→1을 가로지르는 실시간(초) — 배속과 무관하게 조작 가능
+    perfectHalf: 0.07,     // 중앙 기준 PARRY! 판정 반폭 (게이지 비율 ±7%)
+    guardHalf: 0.22,       // 중앙 기준 GUARD 판정 반폭 (±22%)
+    guardReduce: 0.5,      // GUARD 피해 경감 50%
+    counterMult: 0.85,     // PARRY! 반격 피해 = 플레이어 공격력 × 0.85
+    hitstop: 0.09,         // PARRY! 히트스톱(초)
+    comboGain: 1           // PARRY! 시 콤보 +1
+  };
+  function judgeParry(pos) {
+    if (typeof pos !== 'number' || pos < 0 || pos > 1) return 'MISS';
+    var d = Math.abs(pos - 0.5);
+    var eps = 1e-9;
+    if (d <= PARRY.perfectHalf + eps) return 'PARRY';
+    if (d <= PARRY.guardHalf + eps) return 'GUARD';
+    return 'MISS';
+  }
+  /* 들어오는 피해에 패링 판정 적용: PARRY → 0, GUARD → 50% 경감, MISS → 전체 피해 */
+  function applyParryToIncoming(baseDmg, grade) {
+    var d = Math.max(0, Math.round(baseDmg || 0));
+    if (grade === 'PARRY') return { dmg: 0, grade: 'PARRY' };
+    if (grade === 'GUARD') return { dmg: d <= 0 ? 0 : Math.max(1, Math.round(d * (1 - PARRY.guardReduce))), grade: 'GUARD' };
+    return { dmg: d, grade: 'MISS' };
+  }
+  /* PARRY! 반격 피해: 플레이어 공격력 × 0.85 (방어력 차감, 최소 1) */
+  function calcParryCounter(atk, targetDef) {
+    var raw = atk * PARRY.counterMult;
+    return Math.max(1, Math.round(Math.max(raw * 0.25, raw - (targetDef || 0) * 0.6)));
+  }
+
   function judgeTiming(pos) {
     if (typeof pos !== 'number' || pos < 0 || pos > 1) return 'MISS';
     var d = Math.abs(pos - 0.5);
@@ -186,6 +237,11 @@
       view: { w: 390, h: 320 },
       result: null,
       dmgDealt: 0,
+      /* --- 체력 포션 · 패링 상태 --- */
+      potions: Math.max(0, Math.floor(state.potions || 0)),
+      potionCd: 0,
+      parry: freshParry(),
+      parryStats: { total: 0, parry: 0, guard: 0, miss: 0 },
       /* --- 타이밍 전투 상태 --- */
       combo: 0,
       maxCombo: 0,
@@ -208,6 +264,11 @@
     if (def.isEvent && !isEventActive()) return { ok: false, reason: '이벤트 기간이 아닙니다.' };
     if (state.level < def.lv) return { ok: false, reason: '레벨 ' + def.lv + ' 이상 필요합니다.' };
     buildRun(state, def, dungeonId);
+    // 던전 입장 시 체력 포션 최소 보유량(기본 3개) 보장 — 부족하면 보급
+    var have = Math.max(0, Math.floor(state.potions || 0));
+    var minP = Math.min(POTION.max, Math.max(have, POTION.dungeonMin));
+    state.potions = minP;
+    run.potions = minP;
     OMD.audio.unlock();
     OMD.audio.setMusicMode('battle');
     OMD.ui.showBattle();
@@ -308,6 +369,8 @@
     run.battleTime = 0;
     run.pendingClear = null;
     run.gauge = { active: false, pos: 0, cd: 0.55, result: null, resultT: 0, tickStage: 0 };
+    run.parry = freshParry();
+    run.potionCd = 0;
     var def = run.def;
     var list = [];
     if (f.type === 'boss') list.push({ id: def.bossId, kind: 'boss' });
@@ -448,9 +511,9 @@
     target.hitFlash = crit ? 0.2 : 0.15;
     run.dmgDealt += dmg;
     var sp = enemyScreenPos(target);
-    var col = opts.grade === 'MISS' ? '#9aa3c0' : (crit ? '#ffe066' : (opts.grade === 'PERFECT' ? '#fff2a0' : (isSkill ? '#9ff0ff' : '#ffffff')));
-    run.fx.text(sp.x + (opts.grade ? 12 : 0), sp.y - sp.size * 0.3, dmg, { color: col, size: opts.grade === 'PERFECT' ? 30 : crit ? 26 : 20, crit: crit && opts.grade !== 'MISS', life: 0.95 });
-    if (opts.grade !== 'PERFECT' && opts.grade !== 'GOOD') {
+    var col = opts.grade === 'MISS' ? '#9aa3c0' : opts.grade === 'PARRY' ? '#ffb347' : (crit ? '#ffe066' : (opts.grade === 'PERFECT' ? '#fff2a0' : (isSkill ? '#9ff0ff' : '#ffffff')));
+    run.fx.text(sp.x + (opts.grade ? 12 : 0), sp.y - sp.size * 0.3, dmg, { color: col, size: (opts.grade === 'PERFECT' || opts.grade === 'PARRY') ? 30 : crit ? 26 : 20, crit: crit && opts.grade !== 'MISS', life: 0.95 });
+    if (opts.grade !== 'PERFECT' && opts.grade !== 'GOOD' && opts.grade !== 'PARRY') {
       run.fx.burst(sp.x, sp.y, crit ? '#ffe066' : '#7fe3ff', crit ? 10 : 5, { speed: 150, life: 0.4, size: 3, gravity: 160 });
     }
     if (opts.grade !== 'PERFECT') run.fx.shake(crit ? 6 : 3);
@@ -462,6 +525,8 @@
     e.alive = false;
     e.dyingT = 0.55;
     e.hp = 0;
+    // 쓰러뜨린 적이 패링 텔레그래프 중이었다면 취소
+    if (run.parry && run.parry.active && run.enemies[run.parry.enemyIdx] === e) { run.parry.active = false; run.parry.pressed = true; }
     var sp = enemyScreenPos(e);
     run.kills++;
     // 픽셀 붕파 파티클 산개 (스프라이트 색 기반)
@@ -505,6 +570,11 @@
       if (Math.random() < 0.22) run.loot.mats += 1;
       if (Math.random() < 0.08) run.loot.gems += 1;
     }
+    // 정예 몬스터 처치 시 확률적으로 체력 포션 드랍
+    if (e.kind === 'elite' && Math.random() < POTION.eliteDropChance) {
+      var pg = potionGain(1);
+      if (pg > 0) potionDropFx(sp.x, sp.y - sp.size * 0.05, '체력 포션 +1');
+    }
     if (e.kind === 'boss') {
       run.fx.flash('#ffe9a0', 0.32, 0.42);
       OMD.audio.sfx('bossRoar');
@@ -514,22 +584,169 @@
     }
   }
 
-  function enemyAttack(e) {
+  /* parryGrade: 'MISS'(미입력/실패 → 전체 피해) | 'GUARD'(50% 경감) — PARRY!는 여기 오지 않음(피해 0) */
+  function enemyAttack(e, parryGrade) {
     var p = run.player;
     if (p.hp <= 0) return;
     var atk = e.atk;
     if (e.kind === 'boss' && e.hp / e.maxHp < 0.35) atk *= 1.25;
     var raw = atk * (0.9 + Math.random() * 0.2);
-    var dmg = Math.max(1, Math.round(Math.max(raw * 0.25, raw - p.def * 0.6)));
-    p.hp = Math.max(0, p.hp - dmg);
+    var base = Math.max(1, Math.round(Math.max(raw * 0.25, raw - p.def * 0.6)));
+    var res = applyParryToIncoming(base, parryGrade || 'MISS');
+    var dmg = res.dmg;
     e.atkAnim = 0.3;
     var L = computeLayout();
-    run.fx.text(L.playerX + 6, L.groundY - L.playerH * 0.72, '-' + dmg, { color: '#ff5c6d', size: 20, vy: -50 });
-    run.fx.burst(L.playerX + 16, L.groundY - L.playerH * 0.5, '#ff5c6d', 7, { speed: 120, life: 0.4, size: 3 });
+    if (parryGrade === 'GUARD') {
+      // 파란 방패 이펙트 + 둔탁한 가드 사운드
+      var gp = { x: L.playerX, y: L.groundY - L.playerH * 0.55 };
+      run.fx.ring(gp.x, gp.y, '#5aa8ff', 10, 68, 0.4, 5);
+      run.fx.burst(gp.x, gp.y, ['#7fc8ff', '#bfe4ff', '#ffffff', '#3a8ad0'], 16, { speed: 190, life: 0.5, size: 3.5, gravity: 90, shape: 'px' });
+      run.fx.text(L.w * 0.5, L.h * 0.26, 'GUARD', { color: '#8fd4ff', size: 28, vy: -18, life: 0.75, outline: '#06203a' });
+      OMD.audio.sfx('guardBlock');
+    }
+    if (dmg > 0) {
+      p.hp = Math.max(0, p.hp - dmg);
+      run.fx.text(L.playerX + 6, L.groundY - L.playerH * 0.72, '-' + dmg, { color: '#ff5c6d', size: 20, vy: -50 });
+      run.fx.burst(L.playerX + 16, L.groundY - L.playerH * 0.5, '#ff5c6d', 7, { speed: 120, life: 0.4, size: 3 });
+    }
     run.fx.shake(e.kind === 'boss' ? 8 : 4);
     setPlayerAnim('hurt', 0.25);
-    OMD.audio.sfx('hurt');
+    if (parryGrade !== 'GUARD') OMD.audio.sfx('hurt');
     if (p.hp <= 0) defeat();
+  }
+
+  /* ============ 체력 포션 (전투 중 즉시 사용) ============ */
+  function potionGain(n) {
+    if (!run || n <= 0) return 0;
+    var state = OMD.game.state;
+    var cur = Math.max(0, Math.floor(run.potions || 0));
+    var next = Math.min(POTION.max, cur + n);
+    var got = next - cur;
+    run.potions = next;
+    state.potions = next;
+    if (got > 0) OMD.save.saveState(state, false);
+    return got;
+  }
+  function potionDropFx(x, y, label) {
+    run.fx.text(x, y, label || '체력 포션 +1', { color: '#7dffb0', size: 20, vy: -34, life: 1.1, outline: '#053a16' });
+    run.fx.ring(x, y, '#4dff88', 6, 44, 0.45, 4);
+    run.fx.burst(x, y, ['#4dff88', '#b8ffd8', '#ffffff'], 10, { speed: 140, life: 0.55, size: 3, gravity: -30, shape: 'star' });
+  }
+  function usePotion() {
+    if (!run || run.phase !== 'battle') return { ok: false, reason: 'not_battle' };
+    var p = run.player;
+    if (run.potionCd > 0) return { ok: false, reason: 'cooldown' };
+    if (p.hp <= 0) return { ok: false, reason: 'dead' };
+    var res = applyPotion(p.hp, p.maxHp, run.potions);
+    if (!res.ok) return res; // 'full' | 'no_potions' — 소모하지 않음
+    p.hp = res.hp;
+    run.potions = res.count;
+    OMD.game.state.potions = res.count;
+    run.potionCd = 0.3;
+    run.totalHealed += res.healed;
+    run.healFlash = 1;
+    var L = computeLayout();
+    run.fx.text(L.playerX, L.groundY - L.playerH - 10, '+' + res.healed, { color: '#4dff88', size: 30, vy: -42, life: 1.15, outline: '#053a16' });
+    run.fx.text(L.playerX, L.groundY - L.playerH - 36, 'POTION!', { color: '#7dffb0', size: 20, vy: -18, life: 0.8, outline: '#053a16' });
+    run.fx.ring(L.playerX, L.groundY - L.playerH * 0.5, '#4dff88', 10, 62, 0.55, 5);
+    run.fx.rising(L.playerX, L.groundY - 8, ['#4dff88', '#a8ffc8', '#b8ffd8', '#ffffff'], 18, { life: 0.95, speed: 90, size: 3.5, shape: 'px' });
+    run.fx.burst(L.playerX, L.groundY - L.playerH * 0.55, ['#4dff88', '#ffffff'], 8, { speed: 90, life: 0.55, size: 3, gravity: -30, shape: 'star' });
+    OMD.audio.sfx('potionHeal');
+    setPlayerAnim('skill', 0.35);
+    OMD.save.saveState(OMD.game.state, false);
+    return res;
+  }
+
+  /* ============ 적 공격 패링 (텔레그래프 → PARRY! / GUARD / MISS) ============ */
+  function freshParry() {
+    return { active: false, pos: 0, dur: PARRY.gaugeDur, enemyIdx: -1, result: null, resultT: 0, pressed: false, tickStage: 0 };
+  }
+  function startParryTelegraph(e) {
+    var idx = run.enemies.indexOf(e);
+    if (idx < 0) return;
+    run.parry = { active: true, pos: 0, dur: PARRY.gaugeDur, enemyIdx: idx, result: null, resultT: 0, pressed: false, tickStage: 0 };
+    run.parryStats.total++;
+    OMD.audio.sfx('parryAlert');
+    var sp = enemyScreenPos(e);
+    run.fx.ring(sp.x, sp.y - sp.size * 0.1, '#ff5a3d', 6, sp.size * 0.9, 0.5, 4);
+  }
+  function cancelParry(enemy) {
+    var pr = run.parry;
+    if (!pr || !pr.active) return;
+    pr.active = false; pr.pressed = true;
+    if (enemy && enemy.alive) enemy.atkTimer = enemy.interval;
+  }
+  /* 게이지가 끝까지 차면 미입력/실패 → 정상 피격 피해 */
+  function parryTimeout() {
+    var pr = run.parry;
+    if (!pr || !pr.active) return;
+    pr.active = false;
+    pr.result = 'MISS'; pr.resultT = 0.55;
+    var e = run.enemies[pr.enemyIdx];
+    if (!e || !e.alive) return;
+    e.atkTimer = e.interval;
+    if (e.stun > 0) return; // 기절 중이면 공격 자체가 무효
+    enemyAttack(e, 'MISS');
+  }
+  /* 패링 입력: PARRY! (피해 0 + 반격 + 콤보 +1) / GUARD (피해 50% 경감) / MISS (입력 소모, 전체 피해) */
+  function tapParry() {
+    if (!run || run.phase !== 'battle') return { ok: false, reason: '전투 중이 아닙니다.' };
+    var pr = run.parry;
+    if (!pr || !pr.active) return { ok: false, reason: '패링 타이밍이 아닙니다.' };
+    if (pr.pressed) return { ok: false, reason: '이미 입력했습니다.' };
+    var e = run.enemies[pr.enemyIdx];
+    if (!e || !e.alive) { cancelParry(null); return { ok: false, reason: '대상이 없습니다.' }; }
+    pr.pressed = true;
+    var grade = judgeParry(pr.pos);
+    var L = computeLayout();
+    var pp = { x: L.playerX, y: L.groundY - L.playerH * 0.58 };
+
+    if (grade === 'PARRY') {
+      pr.active = false; pr.result = 'PARRY'; pr.resultT = 0.75;
+      run.parryStats.parry++;
+      // 콤보 +1 유지
+      run.combo = (run.combo || 0) + PARRY.comboGain;
+      if (run.combo > run.maxCombo) run.maxCombo = run.combo;
+      run.comboPop = 1;
+      run.hitstop = PARRY.hitstop;
+      run.gradeFlash = 1;
+      setPlayerAnim('skill', 0.32);
+      e.atkAnim = 0; // 공격 캔슬
+      e.atkTimer = e.interval;
+      OMD.audio.sfx('parryClang');
+      // 픽셀 방패 섬광 + 불꽃 파티클 + 짧은 히트스톱 + 화면 흔들림
+      var sp = enemyScreenPos(e);
+      run.fx.ring(pp.x, pp.y, '#ffd447', 10, 70, 0.38, 5);
+      run.fx.ring(pp.x, pp.y, '#ff8a3d', 6, 44, 0.3, 4);
+      run.fx.slash(sp.x, sp.y, -0.5, '#fff2c0', sp.size * 0.52, false, 2);
+      run.fx.burst(pp.x, pp.y, ['#ffd447', '#ff7a2d', '#ffffff', '#ffb347'], 24, { speed: 260, life: 0.6, size: 4, gravity: 120, shape: 'star' });
+      run.fx.burst(sp.x, sp.y, ['#ffd447', '#ff8a3d', '#ffffff'], 16, { speed: 210, life: 0.5, size: 3.5, gravity: 140, shape: 'px' });
+      run.fx.flash('#ffe9a0', 0.28, 0.14);
+      run.fx.text(L.w * 0.5, L.h * 0.24, 'PARRY!', { color: '#ff9a3d', size: 44, vy: -20, life: 0.85, crit: true, outline: '#4a1500' });
+      run.fx.shake(10);
+      // 반격 피해 (플레이어 공격력 × 0.85)
+      var counter = calcParryCounter(playerAtkValue(), e.def);
+      var cs = enemyScreenPos(e);
+      run.fx.slash(cs.x, cs.y, -0.55, '#ffcf6b', cs.size * 0.55, false, 2);
+      run.fx.ring(cs.x, cs.y, '#ff9a3d', 6, cs.size * 0.78, 0.4, 4);
+      applyDamage(e, counter, false, true, { grade: 'PARRY' });
+      return { ok: true, grade: 'PARRY', counter: counter };
+    }
+
+    if (grade === 'GUARD') {
+      pr.active = false; pr.result = 'GUARD'; pr.resultT = 0.6;
+      run.parryStats.guard++;
+      e.atkTimer = e.interval;
+      enemyAttack(e, 'GUARD');
+      return { ok: true, grade: 'GUARD' };
+    }
+
+    // MISS — 너무 이르거나 늦음: 입력만 소모, 게이지는 계속 진행되어 끝에 정상 피격
+    run.parryStats.miss++;
+    pr.result = 'MISS'; pr.resultT = 0.45;
+    run.fx.text(L.w * 0.5, L.h * 0.26, 'MISS!', { color: '#9aa3c0', size: 24, vy: -14, life: 0.6, outline: '#10101c' });
+    OMD.audio.sfx('missWhiff');
+    return { ok: true, grade: 'MISS' };
   }
 
   /* ============ 스킬 ============ */
@@ -559,6 +776,7 @@
         run.fx.burst(sp.x, sp.y, sk.def.color, 16, { speed: 230, life: 0.55, size: 4 });
         run.fx.shake(9);
         if (sk.def.stun) t.stun = Math.max(t.stun || 0, sk.def.stun);
+        if (sk.def.stun && run.parry && run.parry.active && run.enemies[run.parry.enemyIdx] === t) cancelParry(t);
         applyDamage(t, dmg, crit, true);
       });
     } else if (sk.def.type === 'heal') {
@@ -585,10 +803,11 @@
   function rollTreasureReward() {
     var def = run.def, lv = def.lv;
     var r = Math.random();
-    if (r < 0.30) { var g = Math.round((def.gold[0] + Math.random() * (def.gold[1] - def.gold[0])) * 0.9); return { type: 'gold', label: '골드 +' + g, gold: g }; }
-    if (r < 0.50) { var gm = 8 + Math.floor(Math.random() * (10 + lv)); return { type: 'gems', label: '보석 +' + gm, gems: gm }; }
-    if (r < 0.68) { var m = 3 + Math.floor(Math.random() * (3 + Math.floor(lv / 4))); return { type: 'mats', label: '강화석 +' + m, mats: m }; }
-    if (r < 0.80) return { type: 'ticket', label: '가챠 티켓 +1', tickets: 1 };
+    if (r < 0.28) { var g = Math.round((def.gold[0] + Math.random() * (def.gold[1] - def.gold[0])) * 0.9); return { type: 'gold', label: '골드 +' + g, gold: g }; }
+    if (r < 0.46) { var gm = 8 + Math.floor(Math.random() * (10 + lv)); return { type: 'gems', label: '보석 +' + gm, gems: gm }; }
+    if (r < 0.62) { var m = 3 + Math.floor(Math.random() * (3 + Math.floor(lv / 4))); return { type: 'mats', label: '강화석 +' + m, mats: m }; }
+    if (r < 0.74) return { type: 'ticket', label: '가챠 티켓 +1', tickets: 1 };
+    if (r < 0.86) return { type: 'potion', label: '체력 포션 +1', potions: 1 };
     var minR = lv >= 24 ? 2 : lv >= 10 ? 1 : 0;
     if (Math.random() < 0.35) minR = Math.min(4, minR + 1);
     return { type: 'item', label: '무작위 장비 1개', minRarity: minR };
@@ -608,6 +827,10 @@
     if (rw.gems) { run.loot.gems += rw.gems; lines.push('보석 +' + rw.gems); }
     if (rw.mats) { run.loot.mats += rw.mats; lines.push('강화석 +' + rw.mats); }
     if (rw.tickets) { run.loot.tickets += rw.tickets; lines.push('가챠 티켓 +1'); }
+    if (rw.potions) {
+      var ppg = potionGain(rw.potions);
+      if (ppg > 0) { lines.push('체력 포션 +' + ppg); potionDropFx(computeLayout().w * 0.5, computeLayout().h * 0.35, '체력 포션 +' + ppg); }
+    }
     if (rw.type === 'item') {
       var tier = OMD.gacha.rollTierWeighted(rw.minRarity, Math.random);
       var item = OMD.gacha.pickItem(tier, Math.random);
@@ -656,6 +879,11 @@
         text = '떠돌이 상인에게 작별 인사를 하고 지나갔다.';
         OMD.audio.sfx('click');
       }
+    }
+    // 이벤트 방에서 확률적으로 체력 포션 발견
+    if (!(ed.kind === 'merchant' && opt === 'skip') && Math.random() < POTION.eventDropChance) {
+      var evg = potionGain(1);
+      if (evg > 0) text += ' 체력 포션 +1개를 주웠다.';
     }
     ed.done = true;
     ed.result = text;
@@ -967,21 +1195,55 @@
       syncHud(true);
     });
     window.addEventListener('resize', function () { if (run) resize(); });
-    // 전투 화면 탭(또는 스페이스) → 타이밍 공격
+    // 체력 포션 버튼 (전투 중 즉시 사용 · 풀피/0개면 안내만)
+    var potBtn = document.getElementById('btPotion');
+    if (potBtn) potBtn.addEventListener('click', function () {
+      if (!run || run.phase !== 'battle') return;
+      var r = usePotion();
+      if (!r.ok) {
+        if (r.reason === 'full') OMD.ui.toast('체력이 이미 가득 찼습니다.', '', 1300);
+        else if (r.reason === 'no_potions') OMD.ui.toast('체력 포션이 없습니다. 상점에서 구매하세요.', 'bad', 1500);
+        if (r.reason === 'full' || r.reason === 'no_potions') OMD.audio.sfx('error');
+      } else {
+        OMD.audio.sfx('click');
+      }
+      syncHud(true);
+    });
+    // 패링 버튼 (텔레그래프 중에만 유효)
+    var parBtn = document.getElementById('btParry');
+    if (parBtn) parBtn.addEventListener('click', function () {
+      if (!run || run.phase !== 'battle') return;
+      var r = tapParry();
+      if (!r.ok) {
+        OMD.audio.sfx('error');
+        parBtn.classList.remove('deny');
+        void parBtn.offsetWidth;
+        parBtn.classList.add('deny');
+        setTimeout(function () { parBtn.classList.remove('deny'); }, 170);
+      }
+      syncHud(true);
+    });
+    // 전투 화면 탭(또는 스페이스) → 패링 텔레그래프 중이면 패링, 아니면 타이밍 공격 · Shift = 패링
     var cv = document.getElementById('battleCanvas');
     if (cv) cv.addEventListener('pointerdown', function (ev) {
       if (!run || run.phase !== 'battle') return;
       if (ev && ev.preventDefault) ev.preventDefault();
-      tapAttack();
+      if (run.parry && run.parry.active) tapParry(); else tapAttack();
+      syncHud(true);
     });
     window.addEventListener('keydown', function (ev) {
-      if (ev.code === 'Space' || ev.key === ' ') {
-        if (!run || run.phase !== 'battle') return;
-        var tag = (ev.target && ev.target.tagName) || '';
-        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-        if (ev.preventDefault) ev.preventDefault();
-        tapAttack();
-      }
+      var isSpace = ev.code === 'Space' || ev.key === ' ';
+      var isShift = ev.code === 'ShiftLeft' || ev.code === 'ShiftRight' || ev.key === 'Shift';
+      if (!isSpace && !isShift) return;
+      if (!run || run.phase !== 'battle') return;
+      var tag = (ev.target && ev.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (ev.preventDefault) ev.preventDefault();
+      if (ev.repeat) return;
+      if (isShift) tapParry();
+      else if (run.parry && run.parry.active) tapParry();
+      else tapAttack();
+      syncHud(true);
     });
     panelBound = true;
   }
@@ -1046,26 +1308,39 @@
       // 타이밍 게이지 — 실시간 기준(배속과 무관하게 조작 가능)
       var g = run.gauge;
       if (g.result) { g.resultT -= rawDt; if (g.resultT <= 0) g.result = null; }
-      if (g.active) {
-        g.pos += rawDt / TIMING.gaugeDur;
-        if (g.tickStage === 0 && g.pos >= 0.5 - TIMING.goodHalf) { g.tickStage = 1; OMD.audio.sfx('gaugeTick', 1); }
-        if (g.tickStage === 1 && g.pos >= 0.5 - TIMING.perfectHalf) { g.tickStage = 2; OMD.audio.sfx('gaugeTick', 2); }
-        if (g.pos >= 1) resolveTiming(1); // 끝까지 누르지 않으면 MISS
-      } else if (currentTarget() && !run.pendingClear) {
-        g.cd -= rawDt;
-        if (g.cd <= 0) startGauge();
+      var pr = run.parry;
+      if (pr.result) { pr.resultT -= rawDt; if (pr.resultT <= 0) pr.result = null; }
+      if (run.potionCd > 0) run.potionCd = Math.max(0, run.potionCd - rawDt);
+      // 기절 타이머는 패링 중에도 흐른다
+      for (var si2 = 0; si2 < run.enemies.length; si2++) {
+        var se = run.enemies[si2];
+        if (se.alive && se.stun > 0) se.stun -= step;
       }
-      // 몬스터 공격
-      for (var i = 0; i < run.enemies.length; i++) {
-        var en = run.enemies[i];
-        if (!en.alive) continue;
-        if (en.stun > 0) { en.stun -= step; continue; }
-        en.atkTimer -= step;
-        if (en.atkTimer <= 0) {
-          en.atkTimer = en.interval;
-          enemyAttack(en);
-          if (run.phase !== 'battle') break;
+      if (pr.active) {
+        // 패링 게이지 — 실시간(rawDt) 기준이라 ×3 배속에서도 같은 속도로 조작 가능
+        pr.pos += rawDt / PARRY.gaugeDur;
+        if (pr.tickStage === 0 && pr.pos >= 0.5 - PARRY.guardHalf) { pr.tickStage = 1; OMD.audio.sfx('parryTick', 1); }
+        if (pr.tickStage === 1 && pr.pos >= 0.5 - PARRY.perfectHalf) { pr.tickStage = 2; OMD.audio.sfx('parryTick', 2); }
+        if (pr.pos >= 1) parryTimeout();
+      } else {
+        if (g.active) {
+          g.pos += rawDt / TIMING.gaugeDur;
+          if (g.tickStage === 0 && g.pos >= 0.5 - TIMING.goodHalf) { g.tickStage = 1; OMD.audio.sfx('gaugeTick', 1); }
+          if (g.tickStage === 1 && g.pos >= 0.5 - TIMING.perfectHalf) { g.tickStage = 2; OMD.audio.sfx('gaugeTick', 2); }
+          if (g.pos >= 1) resolveTiming(1); // 끝까지 누르지 않으면 MISS
+        } else if (currentTarget() && !run.pendingClear) {
+          g.cd -= rawDt;
+          if (g.cd <= 0) startGauge();
         }
+        // 몬스터 공격 타이머 → 0 도달 시 즉시 공격 대신 패링 텔레그래프 시작
+        var readyEnemy = null;
+        for (var i = 0; i < run.enemies.length; i++) {
+          var en = run.enemies[i];
+          if (!en.alive || en.stun > 0) continue;
+          en.atkTimer -= step;
+          if (en.atkTimer <= 0 && !readyEnemy) { en.atkTimer = 0; readyEnemy = en; }
+        }
+        if (readyEnemy && run.phase === 'battle') startParryTelegraph(readyEnemy);
       }
       if (run.phase === 'battle' && run.pendingClear !== null && run.pendingClear !== undefined) {
         run.pendingClear -= step;
@@ -1186,15 +1461,26 @@
         b.fillRect(bx, by, Math.max(0, Math.round(bw2 * Math.max(0, e.hp / e.maxHp))), bh2);
         b.fillStyle = '#ffffff'; b.fillRect(bx, by, 1, 1);
       }
+      // 패링 텔레그래프: 적 머리 위 빨간 ! 경보 (깜박임 · 미니 HP 바/게이지와 겹치지 않게 배치)
+      if (e.alive && run.parry && run.parry.active && run.parry.enemyIdx === i) {
+        var alertY = e.kind === 'boss' ? Math.max(64, Math.round(ey - wantH) - 8) : (by - 11);
+        var alertBlink = (Math.floor(run.time * 14) & 1) === 0;
+        OMD.pixel.drawText(b, '!', ex, alertY, { scale: 2, color: alertBlink ? '#ff3b30' : '#ffd447', outline: '#2a0404', align: 'center' });
+      }
     }
 
     // 4) 픽셀 FX (파티클 · 슬래시 · 데미지 텍스트 · 플래시)
     run.fx.draw(b, PS);
     b.restore();
 
-    // 5) 타이밍 게이지 · 콤보 카운터 (아트 픽셀)
+    // 5) 타이밍 게이지 · 패링 게이지 · 콤보 카운터 (아트 픽셀)
     if (run.phase === 'battle') {
-      OMD.pixel.drawGauge(b, bw, bh, run.gauge, { perfectHalf: TIMING.perfectHalf, goodHalf: TIMING.goodHalf, time: run.time });
+      if (run.parry && run.parry.active) {
+        // 적 공격 텔레그래프 중에는 빨강/주황 PARRY! 게이지만 표시 (공격 게이지는 잠잠)
+        OMD.pixel.drawParryGauge(b, bw, bh, run.parry, { perfectHalf: PARRY.perfectHalf, guardHalf: PARRY.guardHalf, time: run.time, top: 44 });
+      } else {
+        OMD.pixel.drawGauge(b, bw, bh, run.gauge, { perfectHalf: TIMING.perfectHalf, goodHalf: TIMING.goodHalf, time: run.time });
+      }
     }
     OMD.pixel.drawCombo(b, bw, run.combo, { pop: run.comboPop });
 
@@ -1276,6 +1562,25 @@
         }
       }
     }
+    // 체력 포션 버튼: 남은 개수 배지 · 풀피/0개 비활성 표시
+    var pb = document.getElementById('btPotion');
+    if (pb) {
+      var cnt = Math.max(0, Math.floor(run.potions || 0));
+      var bc = document.getElementById('btPotionCount');
+      if (bc) bc.textContent = '×' + cnt;
+      var isEmpty = cnt <= 0, isFull = p.hp >= p.maxHp;
+      pb.classList.toggle('is-empty', isEmpty);
+      pb.classList.toggle('is-full', isFull && !isEmpty);
+      pb.setAttribute('aria-disabled', (isEmpty || isFull) ? 'true' : 'false');
+      pb.title = isEmpty ? '체력 포션이 없습니다' : isFull ? '체력이 이미 가득 찼습니다' : '최대 체력 40% 회복';
+    }
+    // 패링 버튼: 적 공격 텔레그래프 중 강조
+    var qb = document.getElementById('btParry');
+    if (qb) {
+      var pact = !!(run.parry && run.parry.active);
+      qb.classList.toggle('active', pact);
+      qb.setAttribute('aria-disabled', pact ? 'false' : 'true');
+    }
   }
 
   function getState() { return run; }
@@ -1304,13 +1609,21 @@
     isEventActive: isEventActive,
     defeat: defeat,
     tapAttack: tapAttack,
+    tapParry: tapParry,
+    usePotion: usePotion,
     TIMING: TIMING,
     KILL_HEAL_PCT: KILL_HEAL_PCT,
+    POTION: POTION,
+    PARRY: PARRY,
     judgeTiming: judgeTiming,
     nextCombo: nextCombo,
     timingMultiplier: timingMultiplier,
     applyKillHeal: applyKillHeal,
     calcTimingDamage: calcTimingDamage,
+    applyPotion: applyPotion,
+    judgeParry: judgeParry,
+    applyParryToIncoming: applyParryToIncoming,
+    calcParryCounter: calcParryCounter,
     _genFloors: genFloors
   };
 })();

@@ -36,6 +36,7 @@
       gems: 800,
       tickets: 10,
       mats: 30,
+      potions: 3,
       equipped: { weapon: null, armor: null, ring: null, pet: null, skill1: null, skill2: null },
       inventory: [],
       codex: {},

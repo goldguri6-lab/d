@@ -943,6 +943,92 @@
     ctx.restore();
   }
 
+  /* 패링 게이지 (빨강/주황 · PARRY! 라벨) — 타이밍 공격 게이지(금/파랑 · TAP!)와 색·라벨 구분 */
+  function drawParryGauge(ctx, bw, bh, parry, opt) {
+    opt = opt || {};
+    if (!parry) return;
+    var GW = Math.min(140, bw - 18);
+    var gx = Math.round((bw - GW) / 2);
+    var GH = 8;
+    var gy = opt.top !== undefined ? opt.top : 42;
+    var pHalf = opt.perfectHalf !== undefined ? opt.perfectHalf : 0.07;
+    var gHalf = opt.guardHalf !== undefined ? opt.guardHalf : 0.22;
+    var active = !!parry.active;
+    var result = parry.result || null;
+    var time = opt.time || 0;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+
+    // 바깥 경고 프레임 (활성 중 깜박임)
+    var pulse = active ? ((Math.floor(time * 10) & 1) === 0) : false;
+    var frameCol = result === 'PARRY' ? '#ffd447' : result === 'GUARD' ? '#7fc8ff' : result === 'MISS' ? '#8b96c8' : active ? (pulse ? '#ff9a4d' : '#ff4a3d') : '#5a2a24';
+    ctx.fillStyle = '#0a0406';
+    ctx.fillRect(gx - 4, gy - 4, GW + 8, GH + 8);
+    ctx.fillStyle = frameCol;
+    ctx.fillRect(gx - 3, gy - 3, GW + 6, 1); ctx.fillRect(gx - 3, gy + GH + 2, GW + 6, 1);
+    ctx.fillRect(gx - 3, gy - 3, 1, GH + 6); ctx.fillRect(gx + GW + 2, gy - 3, 1, GH + 6);
+    // 코너 장식
+    ctx.fillStyle = '#ffe8c0';
+    ctx.fillRect(gx - 3, gy - 3, 1, 1); ctx.fillRect(gx + GW + 2, gy - 3, 1, 1);
+    ctx.fillRect(gx - 3, gy + GH + 2, 1, 1); ctx.fillRect(gx + GW + 2, gy + GH + 2, 1, 1);
+
+    // 트랙
+    ctx.fillStyle = active ? '#2a0f14' : '#180a0c';
+    ctx.fillRect(gx, gy, GW, GH);
+
+    // GUARD 구간 (주황/빨강 체커)
+    var gx0 = gx + Math.round((0.5 - gHalf) * GW), gx1 = gx + Math.round((0.5 + gHalf) * GW);
+    for (var yy = gy; yy < gy + GH; yy++) {
+      for (var xx = gx0; xx < gx1; xx++) {
+        var chk = ((xx - gx0) + (yy - gy)) & 1;
+        ctx.fillStyle = active ? (chk ? '#a8391c' : '#d2542a') : '#3a1a14';
+        ctx.fillRect(xx, yy, 1, 1);
+      }
+    }
+    // PARRY! 코어 구간 (밝은 불꽃 섬광)
+    var px0 = gx + Math.round((0.5 - pHalf) * GW), px1 = gx + Math.round((0.5 + pHalf) * GW);
+    var inPerfect = active && parry.pos >= 0.5 - pHalf && parry.pos <= 0.5 + pHalf;
+    ctx.fillStyle = inPerfect ? '#fff6c0' : (active ? '#ffcf3d' : '#5a4418');
+    ctx.fillRect(px0, gy, px1 - px0, GH);
+    ctx.fillStyle = inPerfect ? '#ffffff' : '#ffe27a';
+    ctx.fillRect(px0 + 1, gy + 1, Math.max(0, px1 - px0 - 2), GH - 2);
+    ctx.fillStyle = '#b03a10';
+    ctx.fillRect(px0, gy + GH - 1, px1 - px0, 1);
+    // 구간 경계 눈금
+    ctx.fillStyle = '#ffd8b0';
+    ctx.fillRect(gx0, gy - 1, 1, GH + 2); ctx.fillRect(gx1 - 1, gy - 1, 1, GH + 2);
+    ctx.fillStyle = '#fff0a0';
+    ctx.fillRect(px0, gy - 1, 1, GH + 2); ctx.fillRect(px1 - 1, gy - 1, 1, GH + 2);
+    // 10분위 눈금
+    ctx.fillStyle = 'rgba(255,210,190,0.25)';
+    for (var ti = 1; ti < 10; ti++) { if (ti === 5) continue; ctx.fillRect(gx + Math.round((ti / 10) * GW), gy + GH - 2, 1, 2); }
+
+    if (active) {
+      // 흐르는 포인터 (빨간 경고등)
+      var pxp = gx + Math.round(parry.pos * GW);
+      ctx.fillStyle = '#120408';
+      ctx.fillRect(pxp - 2, gy - 5, 5, GH + 10);
+      ctx.fillStyle = inPerfect ? '#ffffff' : '#ff6a4d';
+      ctx.fillRect(pxp - 1, gy - 5, 3, GH + 10);
+      ctx.fillStyle = '#ffe8d0';
+      ctx.fillRect(pxp, gy - 5, 1, GH + 10);
+      // PARRY! 라벨 (깜박임)
+      var blink = (Math.floor(time * 9) & 1) === 0;
+      if (blink || parry.pos > 0.25) {
+        drawText(ctx, 'PARRY!', Math.round(bw / 2), gy - 11, { scale: 1, color: inPerfect ? '#fff6c0' : (pulse ? '#ff9a4d' : '#ff5a3d'), outline: '#2a0404' });
+      }
+      // 좌우 작은 픽셀 방패 표식
+      ctx.fillStyle = '#ff8a4d';
+      ctx.fillRect(gx - 8, gy + 1, 3, 4); ctx.fillRect(gx - 7, gy + 5, 1, 2);
+      ctx.fillRect(gx + GW + 5, gy + 1, 3, 4); ctx.fillRect(gx + GW + 6, gy + 5, 1, 2);
+    } else if (result) {
+      var rtxt = result === 'PARRY' ? 'PARRY!' : result === 'GUARD' ? 'GUARD' : 'MISS';
+      var rcol = result === 'PARRY' ? '#ffd447' : result === 'GUARD' ? '#8fd4ff' : '#9aa3c0';
+      drawText(ctx, rtxt, Math.round(bw / 2), gy - 11, { scale: 1, color: rcol, outline: '#120408' });
+    }
+    ctx.restore();
+  }
+
   function comboColor(combo) {
     if (combo >= 30) return '#7ffff4';
     if (combo >= 20) return '#ff4fd8';
@@ -996,6 +1082,7 @@
     buildStaticBg: buildStaticBg,
     drawBackground: drawBackground,
     drawGauge: drawGauge,
+    drawParryGauge: drawParryGauge,
     comboColor: comboColor,
     drawCombo: drawCombo
   };

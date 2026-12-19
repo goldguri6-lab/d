@@ -986,3 +986,55 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 .gacha-skip { border-radius: 3px !important; border-width: 2px !important; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5) !important; }
 .modal-backdrop { backdrop-filter: blur(2px); }
 .skill-cd { font-family: 'Galmuri11', monospace; }
+
+/* ============ 하단 전투 컨트롤: 스킬 + 체력 포션 + 패링 ============ */
+.battle-actions { display: flex; align-items: stretch; gap: 5px; }
+#btSkills { flex: 1 1 auto; min-width: 0; padding: 3px; gap: 4px; justify-content: center; }
+#btSkills .skill-btn { max-width: 64px; }
+#btSkills.many .skill-btn { max-width: 52px; }
+.act-btn {
+  position: relative; flex: 0 0 auto; width: 54px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  padding: 4px 2px 3px; border-radius: 12px;
+  border: 2px solid var(--line2);
+  background: rgba(18, 24, 52, 0.92);
+  transition: transform 0.07s, filter 0.15s, box-shadow 0.15s;
+  overflow: hidden;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.14);
+}
+.act-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55); }
+.act-btn canvas { width: 30px !important; height: 30px !important; flex: 0 0 auto; }
+.act-name { font-size: 9px; font-weight: 900; color: #e8eefc; white-space: nowrap; line-height: 1.1; }
+.act-badge {
+  position: absolute; top: 2px; right: 1px;
+  min-width: 17px; padding: 1px 3px; border-radius: 6px;
+  font-size: 9.5px; font-weight: 900; line-height: 1.15; text-align: center;
+  background: #0d2a18; color: #7dffb0; border: 1px solid #3fbf6f;
+}
+.act-flag {
+  position: absolute; top: 0; right: 4px;
+  font-size: 12px; font-weight: 900; color: #ffcf8a; opacity: 0; transition: opacity 0.15s;
+}
+.potion-act { border-color: #2f9a5a; background: linear-gradient(180deg, #12301f, #0a1a12); }
+.potion-act .act-name { color: #9dffc2; }
+.potion-act.is-full, .potion-act.is-empty { filter: grayscale(0.85) brightness(0.62); }
+.potion-act.is-full .act-badge, .potion-act.is-empty .act-badge { color: #ff9aa8; border-color: #d63a50; background: #2a0d14; }
+.parry-act { border-color: #c04a2a; background: linear-gradient(180deg, #3a1510, #1e0a08); }
+.parry-act .act-name { color: #ffb08a; }
+.parry-act.active {
+  border-color: #ffd447; background: linear-gradient(180deg, #6a1e10, #3a0d08);
+  animation: parryPulse 0.36s steps(2, end) infinite;
+}
+.parry-act.active .act-flag { opacity: 1; color: #ffe066; }
+.parry-act.active .act-name { color: #fff6c0; }
+.parry-act.deny { animation: parryDeny 0.16s linear 1; }
+@keyframes parryPulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 120, 60, 0.85), 0 3px 0 rgba(0, 0, 0, 0.55); }
+  100% { box-shadow: 0 0 0 5px rgba(255, 120, 60, 0), 0 3px 0 rgba(0, 0, 0, 0.55); }
+}
+@keyframes parryDeny {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-3px); }
+}
+#btSkills.many .skill-btn canvas { width: 27px !important; height: 27px !important; }
+#btSkills.many .skill-name { font-size: 8px; }

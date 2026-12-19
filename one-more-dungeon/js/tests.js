@@ -411,6 +411,68 @@
       return { pass: themes.length >= 9 && nonEmpty === themes.length && glit > 300, detail: 'themes=' + nonEmpty + '/' + themes.length + ' full-canvas, gauge+combo pixels=' + glit };
     });
 
+    /* 21. 체력 포션: 40% 회복 · 최대 체력 상한 · 개수 차감 · 0개/풀피 방지 */
+    check('potion: 40% heal, max HP cap, count decrement, blocked at 0/full', function () {
+      var B = OMD.battle, P = B.POTION;
+      var a = B.applyPotion(100, 300, 3); // +120 → 220, count 2
+      var b = B.applyPotion(290, 300, 2); // +120 → 300 (10만 적용), count 1
+      var c = B.applyPotion(300, 300, 3); // 이미 최대 → 거부
+      var d = B.applyPotion(100, 300, 0); // 포션 0개 → 거부
+      var e = B.applyPotion(1, 275, 1);   // +110 → 111, count 0
+      var ok = P.healPct === 0.40 && a.ok && a.healed === 120 && a.hp === 220 && a.count === 2 &&
+        b.ok && b.healed === 10 && b.hp === 300 && b.count === 1 &&
+        !c.ok && c.reason === 'full' && c.count === 3 && c.healed === 0 &&
+        !d.ok && d.reason === 'no_potions' && d.count === 0 &&
+        e.ok && e.healed === 110 && e.hp === 111 && e.count === 0;
+      return { pass: ok, detail: '40%: 100/300→' + a.hp + '(+' + a.healed + ', ×' + a.count + ') | cap 290/300→' + b.hp + '(+' + b.healed + ') | full→' + c.reason + ' (×' + c.count + ' 유지) | 0개→' + d.reason + ' | 275: +' + e.healed };
+    });
+
+    /* 22. 체력 포션: 기본 보유 3 · 던전 최소 보급 3 · 상점 골드 구매 · 드랍 확률 */
+    check('potion: default stock 3, dungeon min 3, shop sells for gold, drops configured', function () {
+      var B = OMD.battle;
+      var def = OMD.save.defaultState();
+      var shop = D.SHOP.filter(function (x) { return x.give && x.give.potions; });
+      var p1 = shop.filter(function (x) { return x.give.potions === 1 && x.price.gold > 0 && x.limit > 0; })[0];
+      var bundle = shop.filter(function (x) { return x.give.potions >= 3 && x.price.gold > 0 && x.limit > 0; })[0];
+      var ok = def.potions === 3 && B.POTION.dungeonMin === 3 && B.POTION.max >= 50 && !!p1 && !!bundle &&
+        B.POTION.eliteDropChance > 0 && B.POTION.eliteDropChance <= 1 && B.POTION.eventDropChance > 0 && B.POTION.eventDropChance <= 1;
+      return { pass: ok, detail: 'default potions=' + def.potions + ', dungeonMin=' + B.POTION.dungeonMin + ', shop=[' + shop.map(function (x) { return x.id + ' ' + x.give.potions + '개 ' + x.price.gold + 'G(하루 ' + x.limit + ')'; }).join(', ') + '], eliteDrop=' + (B.POTION.eliteDropChance * 100) + '%, eventDrop=' + (B.POTION.eventDropChance * 100) + '%' };
+    });
+
+    /* 23. 패링 판정 구간: PARRY! 코어 / GUARD / MISS 경계 */
+    check('parry: judgeParry PARRY/GUARD/MISS zone boundaries', function () {
+      var B = OMD.battle, P = B.PARRY;
+      var ok = true, checks = [];
+      function eq(pos, exp) { var g = B.judgeParry(pos); checks.push(pos.toFixed(3) + '→' + g); if (g !== exp) ok = false; }
+      eq(0.5, 'PARRY');
+      eq(0.5 - P.perfectHalf, 'PARRY');
+      eq(0.5 + P.perfectHalf, 'PARRY');
+      eq(0.5 - P.perfectHalf - 0.0001, 'GUARD');
+      eq(0.5 + P.perfectHalf + 0.0001, 'GUARD');
+      eq(0.5 - P.guardHalf, 'GUARD');
+      eq(0.5 + P.guardHalf, 'GUARD');
+      eq(0.5 - P.guardHalf - 0.0001, 'MISS');
+      eq(0.5 + P.guardHalf + 0.0001, 'MISS');
+      eq(0.05, 'MISS'); eq(0.95, 'MISS'); eq(0, 'MISS'); eq(1, 'MISS'); eq(-0.1, 'MISS'); eq(1.2, 'MISS');
+      var zones = 'PARRY ±' + P.perfectHalf + ' (' + (P.perfectHalf * 2 * 100).toFixed(0) + '% 구간) · GUARD ±' + P.guardHalf + ' (' + (P.guardHalf * 2 * 100).toFixed(0) + '% 구간) · 게이지 ' + P.gaugeDur + '초(실시간)';
+      return { pass: ok, detail: zones + ' | ' + checks.slice(0, 9).join(', ') + ' …' };
+    });
+
+    /* 24. 패링 피해 규칙: PARRY! 피해 0 + 반격 피해 · GUARD 50% 경감 · MISS 전체 피해 */
+    check('parry: PARRY 0 dmg + counter, GUARD 50% reduction, MISS full damage', function () {
+      var B = OMD.battle, P = B.PARRY;
+      var p = B.applyParryToIncoming(100, 'PARRY');
+      var g = B.applyParryToIncoming(100, 'GUARD');
+      var m = B.applyParryToIncoming(100, 'MISS');
+      var gMin = B.applyParryToIncoming(1, 'GUARD'); // 1 피해도 최소 1
+      var gOdd = B.applyParryToIncoming(37, 'GUARD'); // 18.5 → 19
+      var counter = B.calcParryCounter(200, 10); // 200×0.85=170 − 6 = 164
+      var counterLow = B.calcParryCounter(20, 200); // 방어력이 커도 공격력×0.25 바닥 보장 → round(4.25)=4
+      var ok = P.guardReduce === 0.5 && p.dmg === 0 && g.dmg === 50 && m.dmg === 100 && gMin.dmg === 1 && gOdd.dmg === 19 &&
+        P.counterMult >= 0.7 && P.counterMult <= 1.0 && counter === 164 && counter > 0 && counterLow === 4;
+      return { pass: ok, detail: 'incoming 100: PARRY→' + p.dmg + ', GUARD→' + g.dmg + ' (50%), MISS→' + m.dmg + ' | GUARD 1→' + gMin.dmg + ', 37→' + gOdd.dmg + ' | counter 200atk/10def→' + counter + ' (atk×' + P.counterMult + '), 20atk/200def→' + counterLow };
+    });
+
     var passed = results.filter(function (r) { return r.pass; }).length;
     var summary = { total: results.length, passed: passed, failed: results.length - passed, results: results };
     if (typeof console !== 'undefined') {
