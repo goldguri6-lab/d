@@ -44,6 +44,7 @@
       gacha: { totalPulls: 0, pity: { rare: 0, epic: 0, legend: 0, mythic: 0 }, history: [] },
       skills: {},
       dungeons: {},
+      endlessBest: 0,
       streak: 0,
       bestStreak: 0,
       daily: { date: '', counts: { clear: 0, pull: 0, enhance: 0, boss: 0 }, claimed: {} },
@@ -51,7 +52,7 @@
       event: { points: 0, claimed: [], firstClearAt: null, runs: 0 },
       shop: { date: '', bought: {}, supplyClaimed: false },
       tutorialDone: false,
-      settings: { sfx: true, music: true },
+      settings: { sfx: true, music: true, lang: 'en' },
       stats: { kills: 0, bosses: 0, totalGold: 0, totalPulls: 0, totalClears: 0, totalEnhance: 0, totalSynthesize: 0 },
       uidSeq: 1
     };

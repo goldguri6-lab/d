@@ -21,21 +21,22 @@
 </head>
 <body>
   <h1>ONE MORE DUNGEON — 단위 테스트 / 확률 시뮬레이션</h1>
-  <p>가챠 확률(합계 100.00%) · 천장(50/100/200/300회) · 몬테카를로 3,000,000회 · 장비/합성/미션/저장 로직 · 타이밍 공격(PERFECT/GOOD/MISS·콤보·배율) · 처치 회복(5%/10%/30%·최대 체력 상한) · 체력 포션(40% 회복·상한·개수/상점) · 패링(PARRY!/GUARD/MISS·피해 0/50%/반격) · 픽셀 스프라이트 양자화를 검증합니다.</p>
+  <p>가챠 확률(합계 100.00%) · 천장(50/100/200/300회) · 몬테카를로 3,000,000회 · 장비/합성/미션/저장 로직 · 타이밍 공격(PERFECT/GOOD/MISS·콤보·배율) · 처치 회복(5%/10%/30%·최대 체력 상한) · 체력 포션(40% 회복·상한·개수/상점) · 패링(PARRY!/GUARD/MISS·피해 0/50%/반격) · 턴·터치 분리(0.4초 전환) · 무한 모드(단계 진행·endlessBest 저장·타이밍 가속·보스 진화 티어) · i18n(영어 기본 시작·KO 토글) · 픽셀 스프라이트 양자화를 검증합니다.</p>
   <button id="run">다시 실행</button>
   <div id="summary" class="summary">실행 중…</div>
   <div id="out"></div>
 
-  <script src="../js/data.js?v=3"></script>
-  <script src="../js/save.js?v=3"></script>
+  <script src="../js/data.js?v=4"></script>
+  <script src="../js/save.js?v=5"></script>
+  <script src="../js/i18n.js?v=1"></script>
   <script src="../js/audio.js?v=3"></script>
   <script src="../js/fx.js?v=3"></script>
-  <script src="../js/render.js?v=3"></script>
-  <script src="../js/pixel.js?v=3"></script>
+  <script src="../js/render.js?v=4"></script>
+  <script src="../js/pixel.js?v=4"></script>
   <script src="../js/core.js?v=3"></script>
   <script src="../js/gacha.js?v=3"></script>
-  <script src="../js/battle.js?v=4"></script>
-  <script src="../js/tests.js?v=4"></script>
+  <script src="../js/battle.js?v=6"></script>
+  <script src="../js/tests.js?v=6"></script>
   <script>
     function runTests() {
       var res = OMD.tests.run();

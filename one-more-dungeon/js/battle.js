@@ -77,6 +77,24 @@
     return Math.max(1, Math.round(Math.max(raw * 0.25, raw - (targetDef || 0) * 0.6)));
   }
 
+  /* ============ 무한 모드 (Endless Mode) — 순수 로직 (단위 테스트 공유) ============ */
+  var ENDLESS_RULES = {
+    floorsPerStage: 2,      // 단계당 2개 층: 웨이브 → 보스
+    eliteEvery: 3,          // 3단계마다 정예 웨이브
+    eliteExtraFrom: 6       // 6단계부터 정예 웨이브에 일반 몬스터 1마리 추가
+  };
+  function endlessStageFloors(stage) {
+    var s = Math.max(1, Math.floor(stage || 1));
+    return [
+      { floor: s * 2 - 1, type: (s % ENDLESS_RULES.eliteEvery === 0) ? 'elite' : 'normal', stage: s, wave: true },
+      { floor: s * 2, type: 'boss', stage: s, wave: false }
+    ];
+  }
+  /* 현재 런의 타이밍 게이지 길이(실시간 초) — 무한 모드는 단계별 단축값, 그 외에는 기본값 */
+  function atkGaugeDur() { return (run && run.isEndless) ? run.endless.timing.atkDur : TIMING.gaugeDur; }
+  function parryGaugeDur() { return (run && run.isEndless) ? run.endless.timing.parryDur : PARRY.gaugeDur; }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
   function judgeTiming(pos) {
     if (typeof pos !== 'number' || pos < 0 || pos > 1) return 'MISS';
     var d = Math.abs(pos - 0.5);
@@ -124,6 +142,12 @@
     return now >= new Date(ev.start).getTime() && now < new Date(ev.end).getTime();
   }
   function getDungeonDef(id) {
+    if (id === 'endless') {
+      var e2 = JSON.parse(JSON.stringify(D.ENDLESS));
+      e2.isEndless = true;
+      e2.theme = D.endlessThemeForStage(1);
+      return e2;
+    }
     if (id === 'weekly') {
       var wk = OMD.save.isoWeekNumber();
       var d = JSON.parse(JSON.stringify(D.WEEKLY));
@@ -203,6 +227,24 @@
     };
   }
 
+  /* 무한 모드 단계별 몬스터/보스 생성 — 단계가 오를수록 HP·공격력·방어력·공격 빈도가 상승 */
+  function makeEndlessEnemy(stage, monsterId, kind) {
+    var M = D.MONSTERS[monsterId];
+    var sc = D.endlessScale(stage);
+    var kindHp = { normal: 1, elite: 2.0, boss: 6.0 }[kind] || 1;
+    var kindAtk = { normal: 1, elite: 1.2, boss: 1.4 }[kind] || 1;
+    var hp = Math.max(1, Math.round(46 * 2.2 * (M.hpM || 1) * kindHp * sc.hp));
+    var atk = Math.max(1, Math.round(7 * 1.25 * (M.atkM || 1) * kindAtk * sc.atk));
+    var dfn = Math.round(3 * (kind === 'boss' ? 1.25 : kind === 'elite' ? 1.15 : 1) * sc.def);
+    var interval = (M.spd || 1.6) * (kind === 'boss' ? 0.95 : 1) * sc.intervalMul;
+    return {
+      monsterId: monsterId, name: M.name, kind: kind, arch: M.arch,
+      hp: hp, maxHp: hp, atk: atk, def: dfn, interval: interval,
+      atkTimer: 0.7 + Math.random() * 0.7, stun: 0, alive: true,
+      hitFlash: 0, dyingT: 0, atkAnim: 0, enraged: false, evoTier: 0
+    };
+  }
+
   function buildRun(state, def, dungeonId) {
     var stats = OMD.core.computeStats(state);
     var skills = OMD.core.unlockedSkills(state).map(function (s) {
@@ -210,7 +252,9 @@
     });
     run = {
       dungeonId: dungeonId, def: def,
-      floors: genFloors(def),
+      floors: def.isEndless ? endlessStageFloors(1) : genFloors(def),
+      isEndless: !!def.isEndless,
+      endless: def.isEndless ? { stage: 1, cleared: 0, timing: D.endlessTiming(1), tier: D.endlessTierForStage(1), bestAtStart: (state.endlessBest || 0), badgeKey: '' } : null,
       floor: 0,
       phase: 'intro',
       time: 0,
@@ -254,8 +298,12 @@
       healFlash: 0,
       totalHealed: 0,
       timingStats: { attacks: 0, perfect: 0, good: 0, miss: 0 },
-      gauge: { active: false, pos: 0, cd: 0.5, result: null, resultT: 0, tickStage: 0 }
+      gauge: { active: false, pos: 0, cd: 0.5, result: null, resultT: 0, tickStage: 0, dur: TIMING.gaugeDur }
     };
+    if (def.isEndless) {
+      run.def.theme = D.endlessThemeForStage(1);
+      run.gauge.dur = run.endless.timing.atkDur;
+    }
   }
 
   /* ============ 시작 / 종료 ============ */
@@ -327,7 +375,7 @@
     var slots = [];
     for (var i = 0; i < n; i++) {
       var x;
-      if (n === 1) x = w * 0.72;
+      if (n === 1) x = w * ((run && run.isEndless) ? 0.66 : 0.72);
       else if (n === 2) x = w * (0.6 + i * 0.22);
       else x = w * (0.54 + i * 0.17);
       slots.push({ x: x, groundY: groundY + (i % 2) * 4, size: sizeBase });
@@ -370,25 +418,61 @@
     run.atkTimer = 0.5;
     run.battleTime = 0;
     run.pendingClear = null;
-    run.gauge = { active: false, pos: 0, cd: 0.55, result: null, resultT: 0, tickStage: 0 };
+    if (run.isEndless) {
+      var stg = Math.ceil(n / 2);
+      run.endless.stage = stg;
+      run.endless.timing = D.endlessTiming(stg);
+      run.endless.tier = D.endlessTierForStage(stg);
+      run.def.theme = D.endlessThemeForStage(stg);
+    }
+    run.gauge = { active: false, pos: 0, cd: 0.55, result: null, resultT: 0, tickStage: 0, dur: atkGaugeDur() };
     run.parry = freshParry();
     run.turnGap = 0;
     run.potionCd = 0;
     var def = run.def;
-    var list = [];
-    if (f.type === 'boss') list.push({ id: def.bossId, kind: 'boss' });
-    else if (f.type === 'midboss') list.push({ id: def.midBossId, kind: 'midboss' });
-    else if (f.type === 'elite') { list.push({ id: def.eliteId, kind: 'elite' }); list.push({ id: pickNormal(null), kind: 'normal' }); }
-    else {
-      var cnt = n <= 2 ? 2 : 3;
-      var prev = null;
-      for (var i = 0; i < cnt; i++) { var id = pickNormal(prev); prev = id; list.push({ id: id, kind: 'normal' }); }
+    if (run.isEndless) {
+      var eStage = run.endless.stage;
+      var eList = [];
+      if (f.type === 'boss') eList.push({ id: 'endlessLord', kind: 'boss' });
+      else if (f.type === 'elite') {
+        eList.push({ id: def.eliteId, kind: 'elite' });
+        eList.push({ id: pickNormal(null), kind: 'normal' });
+        if (eStage >= ENDLESS_RULES.eliteExtraFrom) eList.push({ id: pickNormal(null), kind: 'normal' });
+      } else {
+        var eCnt = eStage >= 4 ? 3 : 2;
+        var ePrev = null;
+        for (var ei0 = 0; ei0 < eCnt; ei0++) { var eid = pickNormal(ePrev); ePrev = eid; eList.push({ id: eid, kind: 'normal' }); }
+      }
+      run.enemies = eList.map(function (x) {
+        var en = makeEndlessEnemy(eStage, x.id, x.kind);
+        if (x.kind === 'boss' && run.endless.tier) {
+          var tr = run.endless.tier;
+          en.evoTier = tr.tier; en.tierTitle = tr.title; en.tierName = tr.name;
+          en.name = tr.title + ' ' + tr.name;
+        }
+        return en;
+      });
+    } else {
+      var list = [];
+      if (f.type === 'boss') list.push({ id: def.bossId, kind: 'boss' });
+      else if (f.type === 'midboss') list.push({ id: def.midBossId, kind: 'midboss' });
+      else if (f.type === 'elite') { list.push({ id: def.eliteId, kind: 'elite' }); list.push({ id: pickNormal(null), kind: 'normal' }); }
+      else {
+        var cnt = n <= 2 ? 2 : 3;
+        var prev = null;
+        for (var i = 0; i < cnt; i++) { var id = pickNormal(prev); prev = id; list.push({ id: id, kind: 'normal' }); }
+      }
+      run.enemies = list.map(function (x) { return makeEnemy(def, n, x.id, x.kind); });
     }
-    run.enemies = list.map(function (x) { return makeEnemy(def, n, x.id, x.kind); });
     if (f.type === 'boss' || f.type === 'midboss') {
       OMD.audio.sfx('bossRoar');
       run.fx.shake(10);
-      run.banner = { text: (f.type === 'boss' ? 'BOSS · ' : '중간 보스 · ') + D.MONSTERS[run.enemies[0].monsterId].name, t: 1.7, dur: 1.7, color: f.type === 'boss' ? '#ffcf6b' : '#b46bff' };
+      var bName = run.enemies[0].name;
+      if (OMD.i18n) bName = OMD.i18n.translateString(bName);
+      var bColor = run.isEndless ? (run.endless.tier.c[2] || '#ffcf6b') : (f.type === 'boss' ? '#ffcf6b' : '#b46bff');
+      var bPrefix = run.isEndless ? ('STAGE ' + run.endless.stage + ' BOSS · ') : (f.type === 'boss' ? 'BOSS · ' : '중간 보스 · ');
+      if (OMD.i18n) bPrefix = OMD.i18n.translateString(bPrefix);
+      run.banner = { text: bPrefix + bName, t: 1.7, dur: 1.7, color: bColor };
     }
     OMD.ui.onBattleFloorStart();
   }
@@ -423,6 +507,7 @@
   function startGauge() {
     var g = run.gauge;
     g.active = true; g.pos = 0; g.tickStage = 0;
+    g.dur = atkGaugeDur();
     OMD.audio.sfx('gaugeStart');
   }
 
@@ -536,7 +621,7 @@
     var sp = enemyScreenPos(e);
     run.kills++;
     // 픽셀 붕파 파티클 산개 (스프라이트 색 기반)
-    var pal = OMD.pixel ? OMD.pixel.monsterColors(e.monsterId) : ['#ffd9a0'];
+    var pal = OMD.pixel ? OMD.pixel.monsterColors(e.monsterId, e.evoTier || 0) : ['#ffd9a0'];
     run.fx.burst(sp.x, sp.y, pal, e.kind === 'normal' ? 22 : e.kind === 'elite' ? 30 : 42, { speed: 230, life: 0.8, size: 4.5, gravity: 260, shape: 'px' });
     run.fx.burst(sp.x, sp.y, ['#ffffff', '#ffe066'], e.kind === 'normal' ? 6 : 12, { speed: 170, life: 0.45, size: 3.5, gravity: 60, shape: 'star' });
     run.fx.ring(sp.x, sp.y, e.kind === 'normal' ? '#ffcf6b' : '#ffe066', 8, sp.size * (e.kind === 'boss' ? 1.7 : 1.2), 0.5, 4);
@@ -560,21 +645,38 @@
 
     // 경험치
     var kindExp = { normal: 1, elite: 2.2, midboss: 3.5, boss: 6 }[e.kind] || 1;
-    run.pendingExp += Math.round((4 + run.def.lv * 0.9) * kindExp);
-
-    // 골드/재료 드롭
-    var def = run.def;
-    var goldBase = (def.gold[0] + Math.random() * (def.gold[1] - def.gold[0])) / def.floors;
-    var kindGold = { normal: 0.42, elite: 0.85, midboss: 1.25, boss: 0 }[e.kind] || 0.4;
-    var gold = Math.round(goldBase * kindGold * (1 + (run.player.goldPct || 0) / 100));
-    if (gold > 0) run.loot.gold += gold;
-    if (e.kind !== 'normal') {
-      run.loot.mats += 1;
-      if (Math.random() < 0.35) run.loot.tickets += 1;
-      if (Math.random() < 0.5) run.loot.gems += 1 + Math.floor(Math.random() * 2);
+    if (run.isEndless) {
+      var eStageK = run.endless.stage, scK = D.endlessScale(eStageK);
+      run.pendingExp += Math.round((4 + eStageK * 2.4) * kindExp * scK.expMul);
+      // 단계 비례 드롭 (보스 확정 보상은 보스 클리어 패널에서 별도 지급)
+      var eGoldBase = (8 + 5 * eStageK) * scK.goldMul * (1 + (run.player.goldPct || 0) / 100);
+      var eKindGold = { normal: 0.5, elite: 1.1, boss: 0 }[e.kind] || 0.4;
+      var eGold = Math.round(eGoldBase * eKindGold);
+      if (eGold > 0) run.loot.gold += eGold;
+      if (e.kind === 'elite') {
+        run.loot.mats += 1;
+        if (Math.random() < 0.4) run.loot.tickets += 1;
+        if (Math.random() < 0.6) run.loot.gems += 1;
+      } else if (e.kind === 'normal') {
+        if (Math.random() < 0.25) run.loot.mats += 1;
+        if (Math.random() < 0.1) run.loot.gems += 1;
+      }
     } else {
-      if (Math.random() < 0.22) run.loot.mats += 1;
-      if (Math.random() < 0.08) run.loot.gems += 1;
+      run.pendingExp += Math.round((4 + run.def.lv * 0.9) * kindExp);
+      // 골드/재료 드롭
+      var def = run.def;
+      var goldBase = (def.gold[0] + Math.random() * (def.gold[1] - def.gold[0])) / def.floors;
+      var kindGold = { normal: 0.42, elite: 0.85, midboss: 1.25, boss: 0 }[e.kind] || 0.4;
+      var gold = Math.round(goldBase * kindGold * (1 + (run.player.goldPct || 0) / 100));
+      if (gold > 0) run.loot.gold += gold;
+      if (e.kind !== 'normal') {
+        run.loot.mats += 1;
+        if (Math.random() < 0.35) run.loot.tickets += 1;
+        if (Math.random() < 0.5) run.loot.gems += 1 + Math.floor(Math.random() * 2);
+      } else {
+        if (Math.random() < 0.22) run.loot.mats += 1;
+        if (Math.random() < 0.08) run.loot.gems += 1;
+      }
     }
     // 정예 몬스터 처치 시 확률적으로 체력 포션 드랍
     if (e.kind === 'elite' && Math.random() < POTION.eliteDropChance) {
@@ -679,7 +781,7 @@
     // 적 공격 차례 — 내 공격 게이지는 즉시 닫고 입력을 받지 않는다
     if (run.gauge) { run.gauge.active = false; run.gauge.pos = 0; run.gauge.tickStage = 0; }
     run.turnGap = 0;
-    run.parry = { active: true, pos: 0, dur: PARRY.gaugeDur, enemyIdx: idx, result: null, resultT: 0, pressed: false, tickStage: 0 };
+    run.parry = { active: true, pos: 0, dur: parryGaugeDur(), enemyIdx: idx, result: null, resultT: 0, pressed: false, tickStage: 0 };
     run.parryStats.total++;
     OMD.audio.sfx('parryAlert');
     var sp = enemyScreenPos(e);
@@ -909,11 +1011,106 @@
     showEventPanel();
   }
 
+  /* ============ 무한 모드 층 클리어 / 단계 보상 / 종료 ============ */
+  function endlessWaveClear() {
+    run.pendingClear = null;
+    var stage = run.endless.stage, sc = D.endlessScale(stage);
+    var gold = Math.round((16 + 8 * stage) * sc.goldMul * (1 + (run.player.goldPct || 0) / 100));
+    run.loot.gold += gold;
+    var exp = Math.round((10 + 5 * stage) * sc.expMul);
+    run.pendingExp += exp;
+    if (Math.random() < 0.45) run.loot.mats += 1;
+    var lines = ['골드 +' + gold];
+    if (Math.random() < 0.25) { run.loot.mats += 1; lines.push('강화석 +1'); }
+    run.phase = 'clear';
+    run.fx.flash('#ffe9a0', 0.22, 0.3);
+    OMD.audio.sfx('floorClear');
+    showClearPanel(lines);
+  }
+  function rollEndlessItem(minRarity) {
+    var tier = OMD.gacha.rollTierWeighted(minRarity || 0, Math.random);
+    return OMD.gacha.pickItem(tier, Math.random);
+  }
+  function endlessBossClear() {
+    run.pendingClear = null;
+    var stage = run.endless.stage;
+    var rw = D.endlessReward(stage);
+    var state = OMD.game.state, loot = run.loot;
+    var g = Math.round(rw.gold * (1 + (run.player.goldPct || 0) / 100));
+    loot.gold += g; loot.gems += rw.gems; loot.mats += rw.mats;
+    var lines = ['골드 +' + g, '보석 +' + rw.gems, '강화석 +' + rw.mats];
+    if (Math.random() < rw.ticketChance) { loot.tickets += 1; lines.push('가챠 티켓 +1'); }
+    if (Math.random() < rw.itemChance) {
+      var it = rollEndlessItem(rw.itemMinRarity);
+      loot.itemIds.push({ id: it.id, source: 'endless' });
+      lines.push('[' + D.RARITIES[it.rarity].name + '] ' + it.name + ' 획득!');
+    }
+    var exp = Math.round(rw.exp * (1 + 0.02 * stage));
+    run.pendingExp += exp;
+    lines.push('경험치 +' + exp);
+    run.endless.cleared = stage;
+    var prevBest = state.endlessBest || 0;
+    var newBest = Math.max(prevBest, stage);
+    var isNewBest = newBest > prevBest;
+    state.endlessBest = newBest;
+    state.stats.bosses = (state.stats.bosses || 0) + 1;
+    OMD.core.dailyAdd(state, 'boss', 1);
+    OMD.core.dailyAdd(state, 'clear', 1);
+    OMD.save.saveState(state, true);
+    run.phase = 'clear';
+    run.fx.flash('#ffe9a0', 0.3, 0.35);
+    OMD.audio.sfx('victory');
+    showEndlessClearPanel(stage, lines, isNewBest, newBest);
+  }
+  /* 무한 모드 종료(쓰러짐·포기·여기서 마치기) — 모은 보상을 전부 지급하고 결과 기록 */
+  function finishEndless(reason) {
+    if (!run || !run.isEndless) return;
+    if (run.phase === 'defeat' || run.phase === 'victory') return;
+    run.pendingClear = null;
+    run.phase = 'defeat';
+    var state = OMD.game.state, loot = run.loot;
+    var reached = run.endless.stage;
+    var cleared = run.endless.cleared || 0;
+    var prevBest = run.endless.bestAtStart || 0;
+    var best = Math.max(state.endlessBest || 0, cleared, reached);
+    var isNewBest = best > prevBest;
+    state.endlessBest = best;
+    var lines = [];
+    if (loot.gold) { state.gold += loot.gold; state.stats.totalGold = (state.stats.totalGold || 0) + loot.gold; lines.push('골드 +' + loot.gold); }
+    if (loot.gems) { state.gems += loot.gems; lines.push('보석 +' + loot.gems); }
+    if (loot.mats) { state.mats += loot.mats; lines.push('강화석 +' + loot.mats); }
+    if (loot.tickets) { state.tickets += loot.tickets; lines.push('가챠 티켓 +' + loot.tickets); }
+    var itemsOut = [];
+    loot.itemIds.forEach(function (entry) {
+      var gr = OMD.core.grantItem(state, entry.id);
+      if (gr) {
+        itemsOut.push({ item: gr.item, isNew: gr.isNew, converted: gr.converted, source: entry.source });
+        lines.push('[' + D.RARITIES[gr.item.rarity].name + '] ' + gr.item.name + (gr.isNew ? ' 획득!' : ' (중복 → 강화석 +' + gr.converted.mats + ')'));
+      }
+    });
+    state.stats.kills = (state.stats.kills || 0) + run.kills;
+    var ups = OMD.core.gainExp(state, run.pendingExp);
+    if (run.pendingExp) lines.push('경험치 +' + run.pendingExp);
+    if (ups > 0) lines.push('레벨 업! Lv ' + state.level);
+    OMD.save.saveState(state, true);
+    run.result = {
+      lines: lines, items: itemsOut, bonusPct: 0, ups: ups, kind: 'endless', reason: reason,
+      reached: reached, cleared: cleared, best: best, isNewBest: isNewBest, prevBest: prevBest,
+      kills: run.kills, maxCombo: run.maxCombo
+    };
+    if (reason === 'defeat') OMD.audio.sfx('defeat'); else OMD.audio.sfx('chest');
+    showResultPanel('endless');
+  }
+
   /* ============ 층 클리어 / 승리 / 패배 ============ */
   function floorClear() {
     run.pendingClear = null;
     var f = run.floors[run.floor - 1];
     var def = run.def;
+    if (run.isEndless) {
+      if (f.type === 'boss') { endlessBossClear(); return; }
+      endlessWaveClear(); return;
+    }
     if (f.type === 'boss') { bossChest(); victory(); return; }
     var floorGold = Math.round(((def.gold[0] + def.gold[1]) / 2 / def.floors) * 0.5 * (1 + (run.player.goldPct || 0) / 100) * (f.type === 'elite' ? 1.3 : f.type === 'midboss' ? 1.5 : 1));
     run.loot.gold += floorGold;
@@ -1036,6 +1233,7 @@
 
   function defeat() {
     if (!run || run.phase === 'defeat' || run.phase === 'victory') return;
+    if (run.isEndless) { finishEndless('defeat'); return; }
     run.phase = 'defeat';
     run.pendingClear = null;
     var state = OMD.game.state, def = run.def, loot = run.loot;
@@ -1090,11 +1288,37 @@
   function showClearPanel(lines) {
     var f = run.floors[run.floor - 1];
     var html = '<div class="bp-card bp-clear">';
+    if (run.isEndless) {
+      var st = run.endless.stage;
+      html += '<div class="bp-kicker">∞ ENDLESS · STAGE ' + st + ' WAVE CLEAR</div>';
+      html += '<div class="bp-title">STAGE ' + st + ' 웨이브 돌파!</div>';
+      html += '<div class="bp-sub">다음은 BOSS · ' + esc(run.endless.tier.title + ' ' + run.endless.tier.name) + ' · 타이밍 ×' + run.endless.timing.speedMult.toFixed(2) + '</div>';
+      html += '<div class="bp-lines">' + lines.map(function (l) { return '<div class="bp-line">' + esc(l) + '</div>'; }).join('') + '</div>';
+      html += '<button class="btn btn-primary bp-btn" data-act="next">BOSS 도전 ▶</button>';
+      html += '<button class="btn ghost bp-btn-second" data-act="endlessQuit">여기서 마치기</button>';
+      html += '</div>';
+      openPanel(html);
+      return;
+    }
     html += '<div class="bp-kicker">' + floorLabel(f) + ' 클리어</div>';
     html += '<div class="bp-title">' + run.floor + '층 돌파!</div>';
     html += '<div class="bp-sub">' + run.def.name + ' · ' + run.floor + ' / ' + run.floors.length + '층</div>';
     html += '<div class="bp-lines">' + lines.map(function (l) { return '<div class="bp-line">' + l + '</div>'; }).join('') + '</div>';
     html += '<button class="btn btn-primary bp-btn" data-act="next">다음 층으로 ▶</button>';
+    html += '</div>';
+    openPanel(html);
+  }
+  function showEndlessClearPanel(stage, lines, isNewBest, best) {
+    var next = D.endlessTiming(stage + 1);
+    var html = '<div class="bp-card bp-clear bp-endless-clear">';
+    html += '<div class="bp-kicker">∞ ENDLESS · STAGE ' + stage + ' CLEAR</div>';
+    html += '<div class="bp-title">STAGE ' + stage + ' 돌파!</div>';
+    html += '<div class="bp-sub">' + esc(run.endless.tier.title + ' ' + run.endless.tier.name) + ' 격파! · 다음 STAGE ' + (stage + 1) + ' 타이밍 ×' + next.speedMult.toFixed(2) + '</div>';
+    if (isNewBest) html += '<div class="bp-streak">✦ NEW BEST · 최고 ' + best + '단계!</div>';
+    else html += '<div class="bp-sub">최고 기록 ' + best + '단계</div>';
+    html += '<div class="bp-lines">' + lines.map(function (l) { return '<div class="bp-line highlight">' + esc(l) + '</div>'; }).join('') + '</div>';
+    html += '<button class="btn btn-primary bp-btn" data-act="next">STAGE ' + (stage + 1) + ' 도전 ▶</button>';
+    html += '<button class="btn ghost bp-btn-second" data-act="endlessQuit">여기서 마치기</button>';
     html += '</div>';
     openPanel(html);
   }
@@ -1152,11 +1376,44 @@
     openPanel(html);
   }
   function showAbandonConfirm() {
+    if (run && run.isEndless) {
+      openPanel('<div class="bp-card bp-abandon"><div class="bp-title">무한 모드를 포기할까요?</div><div class="bp-sub">지금까지 모은 보상과 도달 기록은 <b>그대로</b> 챙겨 떠납니다.</div><div class="bp-choices row"><button class="btn btn-choice ghost" data-act="abandonCancel"><b>계속 싸운다</b></button><button class="btn btn-choice danger" data-act="abandonConfirm"><b>포기한다</b></button></div></div>');
+      return;
+    }
     openPanel('<div class="bp-card bp-abandon"><div class="bp-title">던전을 포기할까요?</div><div class="bp-sub">지금까지 모은 보상의 <b>절반</b>만 챙겨 떠납니다.</div><div class="bp-choices row"><button class="btn btn-choice ghost" data-act="abandonCancel"><b>계속 싸운다</b></button><button class="btn btn-choice danger" data-act="abandonConfirm"><b>포기한다</b></button></div></div>');
   }
   function showResultPanel(kind) {
     var res = run.result;
-    var html = '<div class="bp-card bp-result ' + (kind === 'victory' ? 'is-victory' : 'is-defeat') + '">';
+    if (kind === 'endless') {
+      var html = '<div class="bp-card bp-result bp-endless ' + (res.reason === 'defeat' ? 'is-defeat' : 'is-victory') + '">';
+      html += '<div class="bp-kicker">∞ ENDLESS MODE</div>';
+      html += '<div class="bp-title">' + (res.reason === 'defeat' ? 'STAGE ' + res.reached + '에서 쓰러졌다…' : '무한 모드 도전 완료!') + '</div>';
+      if (res.isNewBest) html += '<div class="bp-streak">✦ NEW BEST · 최고 ' + res.best + '단계 달성!</div>';
+      else html += '<div class="bp-sub">최고 기록 ' + res.best + '단계 · 이번 도달 STAGE ' + res.reached + '</div>';
+      html += '<div class="endless-stats">';
+      html += '<div class="es-cell"><span>도달 단계</span><b>STAGE ' + res.reached + '</b></div>';
+      html += '<div class="es-cell"><span>돌파한 단계</span><b>' + res.cleared + '단계</b></div>';
+      html += '<div class="es-cell"><span>처치 수</span><b>' + res.kills + '</b></div>';
+      html += '<div class="es-cell"><span>최대 콤보</span><b>' + res.maxCombo + '</b></div>';
+      html += '</div>';
+      html += '<div class="bp-reward-box">';
+      if (res.items && res.items.length) {
+        html += '<div class="bp-item-row">';
+        res.items.forEach(function (it) {
+          html += '<div class="bp-item"><canvas data-ic="item:' + it.item.id + '" data-s="44"></canvas><div class="bp-item-meta"><div class="bp-item-name">' + it.item.name + '</div><div class="bp-item-tag" style="color:' + D.RARITIES[it.item.rarity].color + '">' + D.RARITIES[it.item.rarity].name + (it.isNew ? ' · NEW' : '') + '</div></div></div>';
+        });
+        html += '</div>';
+      }
+      html += '<div class="bp-lines">' + res.lines.map(function (l) { return '<div class="bp-line">' + esc(l) + '</div>'; }).join('') + '</div>';
+      html += '</div>';
+      html += '<div class="bp-choices row">';
+      html += '<button class="btn btn-primary" data-act="restart">한 번 더! ⚔</button>';
+      html += '<button class="btn ghost" data-act="exit">나가기</button>';
+      html += '</div></div>';
+      openPanel(html);
+      return;
+    }
+    html = '<div class="bp-card bp-result ' + (kind === 'victory' ? 'is-victory' : 'is-defeat') + '">';
     if (kind === 'victory') {
       html += '<div class="bp-burst">✦</div><div class="bp-kicker">DUNGEON CLEAR</div>';
       html += '<div class="bp-title">' + run.def.name + ' 클리어!</div>';
@@ -1195,6 +1452,7 @@
     else if (act === 'exit') { exitToMenu(); }
     else if (act === 'abandonConfirm') { hidePanel(); defeat(); }
     else if (act === 'abandonCancel') { hidePanel(); }
+    else if (act === 'endlessQuit') { hidePanel(); finishEndless('quit'); }
   }
 
   function init() {
@@ -1284,6 +1542,15 @@
   function advance() {
     if (!run) return;
     if (run.phase === 'victory' || run.phase === 'defeat') return;
+    if (run.isEndless) {
+      var nextN = run.floor + 1;
+      if (nextN > run.floors.length) {
+        var nextStage = Math.floor(run.floors.length / 2) + 1;
+        run.floors = run.floors.concat(endlessStageFloors(nextStage));
+      }
+      startFloor(nextN);
+      return;
+    }
     if (run.floor >= run.floors.length) return;
     startFloor(run.floor + 1);
   }
@@ -1338,8 +1605,8 @@
         if (se.alive && se.stun > 0) se.stun -= step;
       }
       if (pr.active) {
-        // 패링 게이지 — 실시간(rawDt) 기준이라 ×3 배속에서도 같은 속도로 조작 가능
-        pr.pos += rawDt / PARRY.gaugeDur;
+        // 패링 게이지 — 실시간(rawDt) 기준이라 ×3 배속에서도 같은 속도로 조작 가능 (무한 모드는 단계별 dur)
+        pr.pos += rawDt / (pr.dur || parryGaugeDur());
         if (pr.tickStage === 0 && pr.pos >= 0.5 - PARRY.guardHalf) { pr.tickStage = 1; OMD.audio.sfx('parryTick', 1); }
         if (pr.tickStage === 1 && pr.pos >= 0.5 - PARRY.perfectHalf) { pr.tickStage = 2; OMD.audio.sfx('parryTick', 2); }
         if (pr.pos >= 1) parryTimeout();
@@ -1347,7 +1614,7 @@
         // 전환 대기 0.4초: 내 공격 게이지·적 공격 타이머 모두 멈춤 (늦은 탭/연타는 무시)
       } else {
         if (g.active) {
-          g.pos += rawDt / TIMING.gaugeDur;
+          g.pos += rawDt / (g.dur || atkGaugeDur());
           if (g.tickStage === 0 && g.pos >= 0.5 - TIMING.goodHalf) { g.tickStage = 1; OMD.audio.sfx('gaugeTick', 1); }
           if (g.tickStage === 1 && g.pos >= 0.5 - TIMING.perfectHalf) { g.tickStage = 2; OMD.audio.sfx('gaugeTick', 2); }
           if (g.pos >= 1) resolveTiming(1); // 끝까지 누르지 않으면 MISS
@@ -1450,25 +1717,29 @@
       var hMul = e.kind === 'boss' ? 1.72 : e.kind === 'midboss' ? 1.48 : e.kind === 'elite' ? 1.2 : 1;
       if (M.big) hMul *= M.big;
       var wantH = (slot.size * k) * hMul;
-      var nominal = OMD.pixel.monsterNominalHeight(e.kind);
-      var sc = wantH / nominal;
       var frameIdx = Math.floor(run.time * 3 + i * 0.7) % 2;
+      var evoTier = e.evoTier || 0;
+      var sprA = OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx, evoTier);
+      var nominal = sprA.nominalH || OMD.pixel.monsterNominalHeight(e.kind);
+      var sc = wantH / nominal;
       if (!e.alive) {
         // 사망: 점멸(첫 순간 화이트 플래시) → 점멸 페이드아웃 + 미세 붕괴 하강
         var dk = Math.max(0, e.dyingT / 0.55);
         var sink = Math.round((1 - dk) * 4);
         var blink = (Math.floor(run.time * 30) & 1) === 0;
         var al = dk * (dk > 0.25 ? (blink ? 1 : 0.4) : 1);
-        OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx), ex, ey + sink, sc, { alpha: al });
+        OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx, evoTier), ex, ey + sink, sc, { alpha: al });
         if (dk > 0.7 && blink) {
           var wf = Math.min(1, (dk - 0.7) / 0.3);
-          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash'), ex, ey + sink, sc, { alpha: 0.55 * wf });
+          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash', evoTier), ex, ey + sink, sc, { alpha: 0.55 * wf });
         }
       } else {
-        OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx), ex, ey, sc, {});
+        // 무한 모드 고티어 보스: 실시간 오라 링·번개·별빛·성스러운 불꽃 파티클
+        if (evoTier >= 3 && OMD.pixel.drawBossAura) OMD.pixel.drawBossAura(b, ex, ey, wantH, evoTier, run.time);
+        OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx, evoTier), ex, ey, sc, {});
         if (e.hitFlash > 0) {
           var fa = Math.min(1, e.hitFlash / 0.12) * 0.5;
-          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash'), ex, ey, sc, { alpha: fa });
+          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash', evoTier), ex, ey, sc, { alpha: fa });
         }
       }
       // 미니 HP 바 (일반 몬스터)
@@ -1557,15 +1828,33 @@
     if (tgt) {
       if (en) en.textContent = tgt.name;
       if (ek) {
-        ek.textContent = tgt.kind === 'boss' ? 'BOSS' : tgt.kind === 'midboss' ? '중간 보스' : tgt.kind === 'elite' ? '엘리트' : '일반';
-        ek.className = 'kind-tag kind-' + tgt.kind;
+        ek.textContent = tgt.kind === 'boss' ? (tgt.evoTier ? 'BOSS · ' + tgt.tierTitle : 'BOSS') : tgt.kind === 'midboss' ? '중간 보스' : tgt.kind === 'elite' ? '엘리트' : '일반';
+        ek.className = 'kind-tag kind-' + tgt.kind + (tgt.evoTier ? ' kind-evo' + tgt.evoTier : '');
       }
       setBar(ef, et, tgt.hp, tgt.maxHp);
     }
     var dtxt = document.getElementById('btDungeon');
-    if (dtxt) dtxt.textContent = run.def.name;
+    if (dtxt) dtxt.textContent = run.isEndless ? '∞ 무한 모드' : run.def.name;
     var ftxt = document.getElementById('btFloor');
-    if (ftxt) ftxt.textContent = run.floor + ' / ' + run.floors.length + '층';
+    if (ftxt) ftxt.textContent = run.isEndless ? ('STAGE ' + run.endless.stage) : (run.floor + ' / ' + run.floors.length + '층');
+    // 무한 모드 배지: STAGE · 타이밍 배율 · 보스 티어
+    var eb = document.getElementById('btEndlessBadge');
+    if (eb) {
+      if (run.isEndless) {
+        var es = run.endless.stage, tm = run.endless.timing, tr = run.endless.tier;
+        var stepTxt = (run.floor % 2 === 1) ? '웨이브' : 'BOSS';
+        var ebKey = es + '|' + tm.speedMult + '|' + tr.tier + '|' + stepTxt;
+        if (run.endless.badgeKey !== ebKey) {
+          run.endless.badgeKey = ebKey;
+          eb.classList.remove('hidden');
+          eb.innerHTML = '<span class="eb eb-stage">STAGE ' + es + ' · ' + stepTxt + '</span>' +
+            '<span class="eb eb-speed">타이밍 ×' + tm.speedMult.toFixed(2) + '</span>' +
+            '<span class="eb eb-tier" style="color:' + (tr.c[2] || '#ffcf6b') + '">' + esc(tr.title + ' ' + tr.name) + '</span>';
+        }
+      } else if (!eb.classList.contains('hidden')) {
+        eb.classList.add('hidden'); eb.innerHTML = '';
+      }
+    }
     // 스킬 쿨타임 표시
     var skWrap = document.getElementById('btSkills');
     if (skWrap) {
@@ -1647,6 +1936,11 @@
     judgeParry: judgeParry,
     applyParryToIncoming: applyParryToIncoming,
     calcParryCounter: calcParryCounter,
-    _genFloors: genFloors
+    _genFloors: genFloors,
+    ENDLESS_RULES: ENDLESS_RULES,
+    endlessStageFloors: endlessStageFloors,
+    atkGaugeDur: atkGaugeDur,
+    parryGaugeDur: parryGaugeDur,
+    finishEndless: finishEndless
   };
 })();

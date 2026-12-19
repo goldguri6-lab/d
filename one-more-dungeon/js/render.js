@@ -1154,10 +1154,253 @@
     ctx.restore();
   }
 
+  /* =========================================================
+     무한 모드 보스 진화 장식 (티어 1~6)
+     : 왕관·무기 → 뿔·망토·갑옷·어깨 → 날개·불꽃 무기·마법진 → 황금 왕관·광륜·쌍날개·번개 → 별빛 → 신성 백금
+  ========================================================= */
+  function evoFlags(tierCfg) {
+    var f = {};
+    (tierCfg.features || []).forEach(function (k) { f[k] = true; });
+    return f;
+  }
+  function drawEvoMagicCircle(ctx, t, col, col2, rx, ry) {
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = col; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(0, 2, rx, ry, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = col2; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(0, 2, rx * 0.72, ry * 0.72, 0, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 2, rx * 0.42, ry * 0.42, 0, 0, TAU); ctx.stroke();
+    ctx.fillStyle = col2;
+    for (var i = 0; i < 10; i++) {
+      var ang = t * 0.8 + i * (TAU / 10);
+      ctx.fillRect(Math.cos(ang) * rx * 0.86 - 1.3, 2 + Math.sin(ang) * ry * 0.86 - 1.3, 2.6, 2.6);
+    }
+    ctx.strokeStyle = hexA(col2, 0.55); ctx.lineWidth = 1.2;
+    for (var k = 0; k < 4; k++) {
+      var a1 = t * 0.5 + k * (Math.PI / 4);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a1) * rx * 0.66, 2 + Math.sin(a1) * ry * 0.66);
+      ctx.lineTo(-Math.cos(a1) * rx * 0.66, 2 - Math.sin(a1) * ry * 0.66);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawEvoCape(ctx, t, col, colDark) {
+    var sw = Math.sin(t * 2.2) * 5;
+    ctx.save();
+    ctx.fillStyle = grad(ctx, 0, -68, 0, 4, col, colDark);
+    ctx.beginPath();
+    ctx.moveTo(-20, -64);
+    ctx.quadraticCurveTo(-46, -34, -46 + sw, 4);
+    ctx.lineTo(-30 + sw, -4); ctx.lineTo(-18, 3); ctx.lineTo(-6, -6); ctx.lineTo(6, 3); ctx.lineTo(18, -4); ctx.lineTo(30 + sw, 3);
+    ctx.quadraticCurveTo(46, -34, 20, -64);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = hexA('#ffffff', 0.18); ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+  }
+  function drawEvoWings(ctx, t, col, colRim, span, top, dy) {
+    var flap = Math.sin(t * 3.2) * 0.25;
+    dy = dy || 0;
+    for (var sd = -1; sd <= 1; sd += 2) {
+      ctx.save(); ctx.scale(sd, 1);
+      ctx.beginPath();
+      ctx.moveTo(5, -60 + dy);
+      ctx.quadraticCurveTo(span * 0.42, top * 0.70 - flap * 14, span, top - flap * 10);
+      ctx.quadraticCurveTo(span * 0.86, top * 0.70, span * 0.82, top * 0.52 + 8);
+      ctx.quadraticCurveTo(span * 0.66, top * 0.62 + 6, span * 0.58, top * 0.44 + 10);
+      ctx.quadraticCurveTo(span * 0.42, top * 0.54 + 4, span * 0.30, top * 0.36 + 8);
+      ctx.quadraticCurveTo(span * 0.20, top * 0.44, 5, -42 + dy);
+      ctx.closePath();
+      ctx.fillStyle = grad(ctx, 6, top, span, top * 0.5, col, colRim);
+      ctx.fill();
+      ctx.shadowColor = colRim; ctx.shadowBlur = 8;
+      ctx.strokeStyle = hexA(colRim, 0.95); ctx.lineWidth = 2; ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = hexA('#ffffff', 0.28); ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(7, -58 + dy); ctx.lineTo(span * 0.72, top * 0.78 - flap * 10);
+      ctx.moveTo(7, -52 + dy); ctx.lineTo(span * 0.62, top * 0.58 + 8);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  function drawEvoCrown(ctx, t, gold, gemCol, big) {
+    ctx.save();
+    ctx.translate(0, -86 + Math.sin(t * 3) * 1.5);
+    var s = big ? 1.25 : 0.92;
+    ctx.scale(s, s);
+    ctx.fillStyle = gold; ctx.strokeStyle = '#7a4a08'; ctx.lineWidth = 1.6;
+    ctx.shadowColor = gemCol; ctx.shadowBlur = big ? 16 : 10;
+    ctx.beginPath();
+    if (big) {
+      ctx.moveTo(-18, 4); ctx.lineTo(-21, -14); ctx.lineTo(-10, -5); ctx.lineTo(-6, -19); ctx.lineTo(0, -8);
+      ctx.lineTo(6, -19); ctx.lineTo(10, -5); ctx.lineTo(21, -14); ctx.lineTo(18, 4);
+    } else {
+      ctx.moveTo(-15, 4); ctx.lineTo(-17, -10); ctx.lineTo(-8, -3); ctx.lineTo(0, -14); ctx.lineTo(8, -3); ctx.lineTo(17, -10); ctx.lineTo(15, 4);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = gemCol;
+    ctx.beginPath(); ctx.arc(0, -2, big ? 3.4 : 2.8, 0, TAU); ctx.fill();
+    if (big) {
+      ctx.fillStyle = '#ff4f6d';
+      ctx.beginPath(); ctx.arc(-10, -1, 2.2, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(10, -1, 2.2, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawEvoHalo(ctx, t, col, col2, rays) {
+    ctx.save();
+    var hy = -125 + Math.sin(t * 2.4) * 1.5;
+    ctx.shadowColor = col; ctx.shadowBlur = 16;
+    ctx.strokeStyle = col; ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.ellipse(0, hy, 26, 8, 0, 0, TAU); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = col2; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(0, hy, 19.5, 5.6, 0, 0, TAU); ctx.stroke();
+    for (var i = 0; i < 8; i++) {
+      var ang = t * 1.8 + i * (TAU / 8);
+      ctx.fillStyle = i % 2 ? '#ffffff' : col2;
+      ctx.fillRect(Math.cos(ang) * 26 - 1, hy + Math.sin(ang) * 8 - 1, 2, 2);
+    }
+    if (rays) {
+      ctx.strokeStyle = hexA(col2, 0.9); ctx.lineWidth = 2;
+      for (var r = 0; r < 9; r++) {
+        var a2 = -Math.PI / 2 + (r - 4) * 0.32 + Math.sin(t * 1.5) * 0.06;
+        var r0 = 29, r1 = 40 + (r % 2) * 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a2) * r0, hy + Math.sin(a2) * r0 * 0.34 - 2);
+        ctx.lineTo(Math.cos(a2) * r1, hy + Math.sin(a2) * r1 * 0.34 - 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  function drawEvoWeapon(ctx, t, f, a, b, g) {
+    var px = 24, top = -94;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = f.platinumArmor ? '#d8e4f4' : (f.obsidianArmor ? '#3a2a5a' : '#6a4a2a');
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(px, -26); ctx.lineTo(px + 2, top); ctx.stroke();
+    if (f.flamingWeapon) {
+      ctx.save();
+      ctx.shadowColor = '#ffb347'; ctx.shadowBlur = 16;
+      glow(ctx, px + 2, top - 8, 20 + Math.sin(t * 10) * 4, g, 0.85);
+      ctx.fillStyle = grad(ctx, 0, top - 28, 0, top + 4, '#fff6d0', a);
+      ctx.beginPath(); ctx.moveTo(px + 2, top - 28); ctx.lineTo(px + 12, top - 2); ctx.lineTo(px + 2, top + 8); ctx.lineTo(px - 8, top - 2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.restore();
+      for (var i = 0; i < 6; i++) {
+        var fy = top - 24 - (((t * 34 + i * 9) % 22) | 0);
+        var fx = px + 2 + Math.sin(t * 7 + i * 2.1) * 6;
+        ctx.fillStyle = i % 2 ? '#ffd447' : '#ff7a2d';
+        ctx.fillRect(fx, fy, 3, 4);
+        ctx.fillStyle = '#fff6d0'; ctx.fillRect(fx + 1, fy + 1, 1, 2);
+      }
+    } else {
+      ctx.fillStyle = f.armor ? '#c8d4e4' : '#aab4c4';
+      ctx.beginPath(); ctx.moveTo(px + 2, top - 22); ctx.lineTo(px + 10, top - 2); ctx.lineTo(px + 2, top + 7); ctx.lineTo(px - 6, top - 2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#7a8494'; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.fillStyle = '#ffd447'; ctx.fillRect(px - 6, top - 3, 16, 3);
+    }
+    ctx.fillStyle = g; ctx.fillRect(px - 2, -30, 8, 3);
+    ctx.restore();
+  }
+  function drawEvoOrnaments(ctx, tierCfg, t, behind) {
+    var f = evoFlags(tierCfg);
+    var c = tierCfg.c, a = c[0], b = c[1], g = c[2];
+    var tn = tierCfg.tier;
+    if (behind) {
+      if (f.magicCircle) drawEvoMagicCircle(ctx, t, a, g, tn >= 4 ? 40 : 36, tn >= 4 ? 12 : 11);
+      if (f.aura) { ctx.save(); ctx.globalAlpha = 0.55; glow(ctx, 0, -52, 56, g, 0.5); ctx.restore(); }
+      if (f.cape) drawEvoCape(ctx, t, shade(b, 0.28), b);
+      if (f.doubleWings) drawEvoWings(ctx, t, shade(g, 0.15), a, 26, -112, 8);
+      if (f.wings) {
+        var wSpan = tn >= 6 ? 44 : tn >= 5 ? 42 : f.doubleWings ? 40 : 36;
+        var wTop = tn >= 6 ? -148 : tn >= 5 ? -140 : f.doubleWings ? -134 : -126;
+        drawEvoWings(ctx, t, shade(b, 0.1), g, wSpan, wTop, 0);
+      }
+      return;
+    }
+    if (f.armor) {
+      ctx.save();
+      ctx.fillStyle = grad(ctx, 0, -56, 0, -22, shade(a, 0.28), shade(b, -0.05));
+      ctx.beginPath(); ctx.moveTo(-15, -52); ctx.lineTo(15, -52); ctx.lineTo(12, -30); ctx.lineTo(0, -20); ctx.lineTo(-12, -30); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = hexA(g, 0.8); ctx.lineWidth = 1.6; ctx.stroke();
+      if (f.layeredArmor) {
+        ctx.fillStyle = hexA(g, 0.55);
+        ctx.fillRect(-10, -44, 20, 2); ctx.fillRect(-8, -36, 16, 2);
+        ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(-14, -50); ctx.lineTo(14, -50); ctx.stroke();
+      }
+      if (f.obsidianArmor) {
+        ctx.fillStyle = '#120a20'; ctx.beginPath(); ctx.moveTo(-7, -48); ctx.lineTo(7, -48); ctx.lineTo(0, -34); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = g; ctx.lineWidth = 1.2; ctx.stroke();
+      }
+      if (f.platinumArmor) {
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-9, -49); ctx.lineTo(9, -49); ctx.lineTo(0, -32); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#ffd447'; ctx.lineWidth = 1.4; ctx.stroke();
+      }
+      ctx.save(); ctx.shadowColor = g; ctx.shadowBlur = 10; ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, -40, 3.6, 0, TAU); ctx.fill(); ctx.restore();
+      ctx.restore();
+    }
+    if (f.shoulders) {
+      for (var sd = -1; sd <= 1; sd += 2) {
+        ctx.save(); ctx.scale(sd, 1);
+        ctx.translate(23, -58);
+        ctx.fillStyle = grad(ctx, -10, -10, 10, 10, shade(a, 0.2), shade(b, 0.05));
+        ell(ctx, 0, 0, 12, 10); ctx.fill();
+        ctx.strokeStyle = hexA(g, 0.85); ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.fillStyle = shade(a, 0.3);
+        ctx.beginPath(); ctx.moveTo(2, -8); ctx.lineTo(12 + (f.spikes ? 4 : 0), -24 - (f.spikes ? 4 : 0)); ctx.lineTo(11, -3); ctx.closePath(); ctx.fill();
+        if (f.spikes) {
+          ctx.beginPath(); ctx.moveTo(8, -8); ctx.lineTo(15, -14); ctx.lineTo(10, 0); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+    if (f.horns) {
+      for (var sh = -1; sh <= 1; sh += 2) {
+        ctx.save(); ctx.scale(sh, 1);
+        ctx.fillStyle = shade(b, 0.45);
+        ctx.beginPath();
+        ctx.moveTo(7, -80);
+        ctx.quadraticCurveTo(31, -90, 27, -112);
+        ctx.quadraticCurveTo(20, -97, 5, -88);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = hexA(g, 0.65); ctx.lineWidth = 1.3; ctx.stroke();
+        ctx.strokeStyle = hexA('#ffffff', 0.25); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(12, -86); ctx.lineTo(22, -96); ctx.moveTo(18, -90); ctx.lineTo(25, -102); ctx.stroke();
+        ctx.restore();
+      }
+    }
+    if (f.glowEyes) {
+      glow(ctx, -6, -70, 9, g, 0.8); glow(ctx, 6, -70, 9, g, 0.8);
+      eye(ctx, -6, -69, 3.8, g, true);
+      eye(ctx, 6, -69, 3.8, g, true);
+    }
+    if (f.weapon) drawEvoWeapon(ctx, t, f, a, b, g);
+    if (f.goldCrown) drawEvoCrown(ctx, t, '#ffe066', g, true);
+    else if (f.crown) drawEvoCrown(ctx, t, '#ffd447', g, false);
+    if (f.halo) drawEvoHalo(ctx, t, f.goldCrown ? '#ffe066' : g, '#ffffff', !!f.rays);
+    if (f.crown || f.goldCrown) {
+      var sx = ((Math.floor(t * 4) % 3) - 1) * 20;
+      ctx.save(); ctx.globalAlpha = 0.7 + 0.3 * Math.sin(t * 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx, -110 + Math.sin(t * 5) * 2, 2, 2);
+      ctx.restore();
+    }
+  }
+
   function drawCreature(ctx, monsterId, x, groundY, size, t, opt) {
     opt = opt || {};
     var D = OMD.DATA.MONSTERS[monsterId] || { arch: 'slime', c: ['#888', '#444', '#fff'] };
-    var c = D.c;
+    var evoTier = opt.evoTier || 0;
+    var tierCfg = (evoTier && OMD.DATA.endlessTierByNumber) ? OMD.DATA.endlessTierByNumber(evoTier) : null;
+    var c = tierCfg ? tierCfg.c : D.c;
     var kind = opt.kind || D.kind || 'normal';
     // 크기 계산: 기본 size = 화면 기준 픽셀 높이(약 110)
     var hMul = 1;
@@ -1165,6 +1408,7 @@
     if (kind === 'midboss') hMul = 1.48;
     if (kind === 'boss') hMul = 1.72;
     if (D.big) hMul *= D.big;
+    if (tierCfg) hMul *= (tierCfg.evoScale || 1);
     var h = size * hMul;
     var s = h / 100;
 
@@ -1185,8 +1429,10 @@
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.beginPath(); ctx.ellipse(0, 2 * s, 34 * s, 7 * s, 0, 0, TAU); ctx.fill();
     ctx.scale(s, s);
+    // 무한 모드 진화: 몸 뒤 장식 (마법진·오라·망토·날개·광륜)
+    if (tierCfg) drawEvoOrnaments(ctx, tierCfg, t, true);
     // 날개 (flags)
-    if (D.wings) {
+    if (D.wings && !tierCfg) {
       var fl = Math.sin(t * 3.5) * 0.3;
       ctx.fillStyle = hexA(shade(c[1], 0.1), 0.95);
       for (var sd = -1; sd <= 1; sd += 2) {
@@ -1201,9 +1447,9 @@
         ctx.restore();
       }
     }
-    drawArch(ctx, D.arch, t, c, { crown: D.crown, wings: D.wings, seed: (monsterId.charCodeAt(0) % 7) });
+    drawArch(ctx, D.arch, t, c, { crown: D.crown && !tierCfg, wings: D.wings && !tierCfg, seed: (monsterId.charCodeAt(0) % 7) });
     // 왕관
-    if (D.crown) {
+    if (D.crown && !tierCfg) {
       ctx.save();
       ctx.translate(0, -98 + Math.sin(t * 3) * 1.5);
       ctx.fillStyle = '#ffd447'; ctx.strokeStyle = '#8a5a10'; ctx.lineWidth = 1.5;
@@ -1215,6 +1461,8 @@
       ctx.fillStyle = c[2]; ctx.beginPath(); ctx.arc(0, -3, 3, 0, TAU); ctx.fill();
       ctx.restore();
     }
+    // 무한 모드 진화: 몸 앞 장식 (갑옷·어깨·뿔·무기·왕관)
+    if (tierCfg) drawEvoOrnaments(ctx, tierCfg, t, false);
     ctx.restore();
   }
 
@@ -1795,6 +2043,41 @@
     ctx.drawImage(buf, 0, 0, bw, bh, 0, 0, cv.width, cv.height);
   }
 
+  /* 무한 모드 카드 미리보기 (단계 티어 보스 픽셀 스프라이트) */
+  function drawEndlessCard(cv, stage, t, opt) {
+    opt = opt || {};
+    var w = opt.w || 84, h = opt.h || 84;
+    var PS = 2;
+    var bw = Math.max(20, Math.ceil(w / PS)), bh = Math.max(12, Math.ceil(h / PS));
+    var buf = makeArtCanvas(bw, bh);
+    var b = buf.getContext('2d');
+    b.imageSmoothingEnabled = false;
+    OMD.pixel.drawBackground(b, bw, bh, OMD.DATA.endlessThemeForStage(stage), t, { small: true });
+    for (var y = Math.round(bh * 0.45); y < bh; y++) {
+      var vk = (y - bh * 0.45) / (bh * 0.55);
+      if ((y & 1) === 0) { b.fillStyle = 'rgba(4,6,12,' + (0.2 + vk * 0.4).toFixed(2) + ')'; b.fillRect(0, y, bw, 1); }
+    }
+    var tierCfg = OMD.DATA.endlessTierForStage(stage);
+    var sp = OMD.pixel.getMonsterSprite('endlessLord', 'boss', Math.floor(t * 2) % 2, tierCfg.tier);
+    var sc = (bh * 0.82) / sp.nominalH;
+    var maxW = bw * 0.94;
+    if (sp.canvas.width * sc > maxW) sc = maxW / sp.canvas.width;
+    var bx = Math.round(bw * 0.5), by = Math.round(bh * 0.98);
+    b.fillStyle = OMD.pixel.rgbaCss(OMD.pixel.hexToRgb(tierCfg.c[2]), 0.6);
+    var rx = Math.round(bw * 0.24), ry = Math.max(2, Math.round(bh * 0.07));
+    for (var a = 0; a < 40; a++) { var an = a / 40 * Math.PI * 2; b.fillRect(Math.round(bx + Math.cos(an) * rx), Math.round(by + Math.sin(an) * ry), 1, 1); }
+    OMD.pixel.drawSprite(b, sp, bx, by, sc, {});
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    cv.style.imageRendering = 'pixelated';
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(buf, 0, 0, bw, bh, 0, 0, cv.width, cv.height);
+    return tierCfg;
+  }
+
   /* 모든 canvas[data-ic] 아이콘 페인트 */
   function paintIcons(root) {
     root = root || document;
@@ -1854,6 +2137,7 @@
     paintGenericIcon: paintGenericIcon,
     drawSkillIcon: drawSkillIcon,
     drawDungeonCard: drawDungeonCard,
+    drawEndlessCard: drawEndlessCard,
     drawAltarScene: drawAltarScene,
     paintIcons: paintIcons,
     prepareCanvas: prepareCanvas,

@@ -138,9 +138,13 @@
   var MONSTER_BUCKET = { normal: 0.60, elite: 0.72, midboss: 0.88, boss: 1.02 };
   var monsterCache = {};
 
-  function monsterPaletteRgb(monsterId) {
+  function monsterBaseColors(monsterId, evoTier) {
     var M = OMD.DATA.MONSTERS[monsterId] || { c: ['#888888', '#444444', '#ffffff'] };
-    var c = M.c;
+    if (evoTier && OMD.DATA.endlessTierByNumber) return OMD.DATA.endlessTierByNumber(evoTier).c;
+    return M.c;
+  }
+  function monsterPaletteRgb(monsterId, evoTier) {
+    var c = monsterBaseColors(monsterId, evoTier);
     var out = [];
     function add(hex, k) { out.push(shadeRgb(hexToRgb(hex), k)); }
     [-0.45, -0.22, 0, 0.2, 0.42].forEach(function (k) { add(c[0], k); });
@@ -150,23 +154,29 @@
     return out;
   }
 
-  function monsterColors(monsterId) {
-    var M = OMD.DATA.MONSTERS[monsterId] || { c: ['#888888', '#444444', '#ffffff'] };
-    return [M.c[0], M.c[1], shade(M.c[0], 0.35), shade(M.c[1], -0.3), M.c[2], '#ffffff'];
+  function monsterColors(monsterId, evoTier) {
+    var c = monsterBaseColors(monsterId, evoTier);
+    return [c[0], c[1], shade(c[0], 0.35), shade(c[1], -0.3), c[2], '#ffffff'];
   }
 
-  /* kind: 'normal' | 'elite' | 'midboss' | 'boss' / frame: 0 | 1 | 'flash' */
+  /* kind: 'normal' | 'elite' | 'midboss' | 'boss' / frame: 0 | 1 | 'flash' / evoTier: 0(일반) 또는 무한 모드 보스 진화 티어 1~6 */
   function monsterNominalHeight(kind) {
     var b = MONSTER_BUCKET[kind] || MONSTER_BUCKET.normal;
     return 100 * b;
   }
-  function getMonsterSprite(monsterId, kind, frame) {
+  function getMonsterSprite(monsterId, kind, frame, evoTier) {
     if (!MONSTER_BUCKET[kind]) kind = 'normal';
-    var key = monsterId + '|' + kind + '|' + frame;
+    evoTier = Math.max(0, evoTier | 0);
+    var key = monsterId + '|' + kind + '|' + frame + (evoTier ? '|e' + evoTier : '');
     if (monsterCache[key]) return monsterCache[key];
     var s = MONSTER_BUCKET[kind];
-    var W = Math.ceil(150 * s) + 10;
-    var H = Math.ceil(124 * s) + 10;
+    var ext = 1, spread = 1;
+    if (evoTier) {
+      var tc = OMD.DATA.endlessTierByNumber(evoTier);
+      ext = tc.spriteExtent || 1; spread = tc.spriteSpread || 1;
+    }
+    var W = Math.ceil(150 * s * spread) + 10;
+    var H = Math.ceil(124 * s * ext) + 10;
     var ax = Math.round(W / 2);
     var ay = H - Math.round(8 * s) - 3;
     var src = makeCanvas(W, H);
@@ -174,15 +184,15 @@
     sc.save();
     sc.translate(ax, ay);
     var tt = frame === 1 ? 0.95 : 0.2;
-    OMD.render.drawCreature(sc, monsterId, 0, 0, 100 * s, tt, { kind: 'normal' });
+    OMD.render.drawCreature(sc, monsterId, 0, 0, 100 * s, tt, { kind: 'normal', evoTier: evoTier });
     sc.restore();
     var cv;
     if (frame === 'flash') {
       cv = quantizeCanvas(src, [[255, 255, 255]], { flatColor: [255, 255, 255], alphaThreshold: 120 });
     } else {
-      cv = quantizeCanvas(src, monsterPaletteRgb(monsterId), { outline: OUTLINE, alphaThreshold: 115 });
+      cv = quantizeCanvas(src, monsterPaletteRgb(monsterId, evoTier), { outline: OUTLINE, alphaThreshold: 115 });
     }
-    var sp = { canvas: cv, ax: ax, ay: ay, nominalH: 100 * s };
+    var sp = { canvas: cv, ax: ax, ay: ay, nominalH: 100 * s * ext };
     monsterCache[key] = sp;
     return sp;
   }
@@ -1029,6 +1039,50 @@
     ctx.restore();
   }
 
+  /* 무한 모드 고티어 보스 실시간 오라 (아트 픽셀 좌표계 · cx/feetY는 버퍼 픽셀 좌표) */
+  function drawBossAura(ctx, cx, feetY, hpx, tierN, t) {
+    if (!tierN || tierN < 3 || !OMD.DATA.endlessTierByNumber) return;
+    var tier = OMD.DATA.endlessTierByNumber(tierN);
+    var f = {};
+    (tier.features || []).forEach(function (k) { f[k] = true; });
+    var c = tier.c, g = c[2], a = c[0];
+    var gRgb = hexToRgb(g), aRgb = hexToRgb(a);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    // 오라 링 (도트 타원)
+    var R = Math.max(6, Math.round(hpx * 0.62));
+    for (var i = 0; i < 28; i++) {
+      var ang = (i / 28) * Math.PI * 2 + t * 0.7;
+      var rr = R * (0.82 + 0.16 * Math.sin(t * 2 + i));
+      var x = Math.round(cx + Math.cos(ang) * rr);
+      var y = Math.round(feetY - hpx * 0.48 + Math.sin(ang) * rr * 0.78);
+      ctx.fillStyle = rgbaCss(gRgb, 0.55 + 0.3 * Math.sin(t * 4 + i));
+      ctx.fillRect(x, y, 1 + (i % 3 === 0 ? 1 : 0), 1 + (i % 2));
+    }
+    // 떠오르는 파티클
+    var n = tierN >= 5 ? 18 : 14;
+    for (var k = 0; k < n; k++) {
+      var ph = ((t * (0.25 + (k % 4) * 0.07) + k * 0.37) % 1 + 1) % 1;
+      var px = Math.round(cx + Math.sin(k * 2.1 + t * 1.3) * hpx * 0.36 + (hash(k * 3.3) - 0.5) * hpx * 0.42);
+      var py = Math.round(feetY - ph * hpx * 1.12);
+      if (f.lightning && k % 3 === 0) {
+        ctx.fillStyle = rgbCss([255, 250, 210]);
+        ctx.fillRect(px, py, 1, 3); ctx.fillRect(px + 2, py + 2, 1, 3); ctx.fillRect(px - 2, py + 4, 1, 2);
+      } else if (f.starlight && k % 2 === 0) {
+        ctx.fillStyle = rgbaCss(gRgb, 0.95);
+        ctx.fillRect(px - 1, py, 3, 1); ctx.fillRect(px, py - 1, 1, 3);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(px, py, 1, 1);
+      } else if (f.holyFlame) {
+        ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.fillRect(px, py - 2, 2, 4);
+        ctx.fillStyle = rgbaCss(gRgb, 0.85); ctx.fillRect(px - 1, py, 4, 2);
+      } else {
+        ctx.fillStyle = rgbaCss(k % 2 ? gRgb : aRgb, 0.85); ctx.fillRect(px, py, 2, 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(px, py, 1, 1);
+      }
+    }
+    ctx.restore();
+  }
+
   function comboColor(combo) {
     if (combo >= 30) return '#7ffff4';
     if (combo >= 20) return '#ff4fd8';
@@ -1075,6 +1129,7 @@
     monsterNominalHeight: monsterNominalHeight,
     monsterPaletteRgb: monsterPaletteRgb,
     monsterColors: monsterColors,
+    drawBossAura: drawBossAura,
     drawSprite: drawSprite,
     FONT: FONT,
     textWidth: textWidth,

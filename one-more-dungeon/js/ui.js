@@ -148,6 +148,22 @@
     h += '<button class="banner b-event" data-act="open-modal" data-open="event"><span class="bn-ic">✹</span><span class="bn-title">한정 이벤트</span><span class="bn-sub">' + (ev.active ? ev.dday + ' · 별조각 ' + (s.event.points || 0) : ev.label) + '</span>' + (ev.active ? '<span class="bn-badge">' + (s.event.claimed ? (D.EVENT.milestones.length - (s.event.claimed || []).length) : D.EVENT.milestones.length) + '</span>' : '') + '</button>';
     h += '</div>';
 
+    // ∞ 무한 모드 진입 카드 (던전 탭 최상단 고정 · 눈에 띄게)
+    var eBest = s.endlessBest || 0;
+    var eNextStage = Math.max(1, eBest + 1);
+    var eNextTier = D.endlessTierForStage(eNextStage);
+    var eNextTime = D.endlessTiming(eNextStage);
+    h += '<div class="endless-card">';
+    h += '<canvas id="endlessPreview" class="ec-art" width="84" height="84"></canvas>';
+    h += '<div class="ec-info">';
+    h += '<div class="ec-top"><span class="ec-inf">∞</span><span class="ec-title">무한 모드</span><span class="ec-tag">ENDLESS</span></div>';
+    h += '<div class="ec-sub">끝없이 오르는 심연 · 보스 진화 · 타이밍 가속</div>';
+    h += '<div class="ec-rec">최고 <b>' + eBest + '단계</b>' + (eBest > 0 ? ' · 도전 <b>STAGE ' + eNextStage + '</b>' : ' · 첫 도전!') + '</div>';
+    h += '<div class="ec-next">다음 보스 <b style="color:' + eNextTier.c[2] + '">' + esc(eNextTier.title + ' ' + eNextTier.name) + '</b> · 타이밍 ×' + eNextTime.speedMult.toFixed(2) + '</div>';
+    h += '</div>';
+    h += '<button class="ec-go" data-act="enter-endless" aria-label="무한 모드 도전"><span class="ec-go-big">도전</span><span class="ec-go-sub">∞ START</span></button>';
+    h += '</div>';
+
     // 연속 클리어 보너스
     h += '<div class="streak-card"><span class="streak-ic">✦</span><div class="streak-body"><div class="streak-title">연속 클리어 ' + (s.streak || 0) + '회' + (s.bestStreak ? ' <span class="section-sub">· 최고 ' + s.bestStreak + '회</span>' : '') + '</div><div class="streak-desc">' + (s.streak ? '다음 클리어 보상에 +' + Math.min(50, s.streak * 10) + '% 적용' : '연속으로 클리어할수록 보상이 최대 +50%까지 증가!') + '</div></div><span class="streak-pct">+' + streakPct + '%</span></div>';
 
@@ -568,11 +584,16 @@
   function renderSettingsBody() {
     var s = S();
     var h = '';
+    var curLang = (s.settings.lang === 'ko') ? 'ko' : 'en';
+    h += '<div class="setting-row"><span>Language · 언어</span><span class="lang-toggle"><button class="toggle-btn' + (curLang === 'en' ? ' on' : '') + '" data-act="set-lang" data-lang="en">EN</button><button class="toggle-btn' + (curLang === 'ko' ? ' on' : '') + '" data-act="set-lang" data-lang="ko">KO</button></span></div>';
     h += '<div class="setting-row"><span>효과음 (SFX)</span><button class="toggle-btn' + (s.settings.sfx ? ' on' : '') + '" data-act="toggle-sfx">' + (s.settings.sfx ? '켜짐' : '꺼짐') + '</button></div>';
     h += '<div class="setting-row"><span>배경 음악 (BGM)</span><button class="toggle-btn' + (s.settings.music ? ' on' : '') + '" data-act="toggle-music">' + (s.settings.music ? '켜짐' : '꺼짐') + '</button></div>';
     h += '<div class="setting-row"><span>튜토리얼 다시 보기</span><button class="btn small" data-act="replay-tutorial">시작</button></div>';
     h += '<div class="setting-row"><span>저장 초기화</span><button class="btn small danger" data-act="reset-data">초기화</button></div>';
-    h += '<div class="note-box" style="margin-top:10px"><b>ONE MORE DUNGEON</b> v1.0<br>데이터는 이 기기의 브라우저 저장소(LocalStorage)에 자동 저장됩니다.<br>최근 저장: ' + new Date(s.lastSeen || Date.now()).toLocaleString('ko-KR') + '</div>';
+    var lastD = new Date(s.lastSeen || Date.now());
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    var lastTxt = lastD.getFullYear() + '-' + pad2(lastD.getMonth() + 1) + '-' + pad2(lastD.getDate()) + ' ' + pad2(lastD.getHours()) + ':' + pad2(lastD.getMinutes()) + ':' + pad2(lastD.getSeconds());
+    h += '<div class="note-box" style="margin-top:10px"><b>ONE MORE DUNGEON</b> v1.0<br>데이터는 이 기기의 브라우저 저장소(LocalStorage)에 자동 저장됩니다.<br>최근 저장: ' + lastTxt + '</div>';
     return h;
   }
 
@@ -928,10 +949,23 @@
     var dots = $('btDots');
     if (dots) {
       var h = '';
-      run.floors.forEach(function (f, idx) {
-        var cls = 'b-dot dot-' + f.type + (idx + 1 < run.floor ? ' done' : '') + (idx + 1 === run.floor ? ' current' : '');
-        h += '<span class="' + cls + '"></span>';
-      });
+      if (run.isEndless) {
+        var st0 = run.endless.stage;
+        var startIdx0 = (st0 - 1) * 2;
+        h += '<span class="b-endless-label">∞ STAGE ' + st0 + '</span>';
+        for (var k0 = 0; k0 < 2; k0++) {
+          var idx0 = startIdx0 + k0;
+          var f0 = run.floors[idx0];
+          if (!f0) continue;
+          var cls0 = 'b-dot dot-' + f0.type + (idx0 + 1 < run.floor ? ' done' : '') + (idx0 + 1 === run.floor ? ' current' : '');
+          h += '<span class="' + cls0 + '"></span>';
+        }
+      } else {
+        run.floors.forEach(function (f, idx) {
+          var cls = 'b-dot dot-' + f.type + (idx + 1 < run.floor ? ' done' : '') + (idx + 1 === run.floor ? ' current' : '');
+          h += '<span class="' + cls + '"></span>';
+        });
+      }
       dots.innerHTML = h;
     }
     buildBattleSkills();
@@ -952,6 +986,11 @@
         var def = OMD.battle.getDungeonDef(ui.selectedDungeon);
         if (def) OMD.render.drawDungeonCard(cv, def, t, { w: cv.clientWidth, h: 138 });
       }
+      var ecv = $('endlessPreview');
+      if (ecv && ecv.clientWidth > 0) {
+        var eBest2 = S().endlessBest || 0;
+        OMD.render.drawEndlessCard(ecv, Math.max(1, eBest2 + 1), t, { w: ecv.clientWidth, h: ecv.clientHeight || 84 });
+      }
     } else if (ui.tab === 'gacha' && !ui.modal) {
       var acv = $('altarCanvas');
       if (acv && acv.clientWidth > 0) OMD.render.drawAltarScene(acv, t, acv.clientWidth, 126);
@@ -971,6 +1010,12 @@
       case 'enter-dungeon': {
         var r = OMD.battle.start(ui.selectedDungeon);
         if (!r.ok) { toast(r.reason || '입장할 수 없습니다.', 'bad'); OMD.audio.sfx('error'); }
+        break;
+      }
+      case 'enter-endless': {
+        OMD.audio.unlock();
+        var rEndless = OMD.battle.start('endless');
+        if (!rEndless.ok) { toast(rEndless.reason || '입장할 수 없습니다.', 'bad'); OMD.audio.sfx('error'); }
         break;
       }
       case 'pull': doPull(parseInt(el.getAttribute('data-count'), 10)); break;
@@ -1055,6 +1100,15 @@
         OMD.audio.setSfx(s.settings.sfx);
         save(); renderModal(); if (s.settings.sfx) OMD.audio.sfx('click');
         break;
+      case 'set-lang': {
+        var nl = el.getAttribute('data-lang') === 'ko' ? 'ko' : 'en';
+        s.settings.lang = nl;
+        if (OMD.i18n) OMD.i18n.setLang(nl);
+        save();
+        OMD.audio.sfx('tab');
+        renderModal();
+        break;
+      }
       case 'toggle-music':
         s.settings.music = !s.settings.music;
         OMD.audio.setMusic(s.settings.music);

@@ -183,8 +183,85 @@
     starSprite:      { name: '별똥별 정령', kind: 'normal', arch: 'sprite',   c: ['#7ffff4', '#1a4a6a', '#ffffff'], hpM: 0.85, atkM: 1.05, spd: 1.5 },
     starGuardian:    { name: '별빛 수호자', kind: 'elite',  arch: 'knight',   c: ['#ffe066', '#5a4a1a', '#7ffff4'], hpM: 1,    atkM: 1,    spd: 1.6 },
     starGolem:       { name: '별빛 골렘',   kind: 'midboss', arch: 'golem',   c: ['#ffe066', '#4a3a1a', '#7ffff4'], hpM: 1,    atkM: 1,    spd: 2.0, big: 1.4 },
-    celestialDevourer: { name: '별을 삼킨 괴물', kind: 'boss', arch: 'dragon', c: ['#7ffff4', '#1a2a4a', '#ffe066'], hpM: 1,   atkM: 1,    spd: 1.8, crown: true }
+    celestialDevourer: { name: '별을 삼킨 괴물', kind: 'boss', arch: 'dragon', c: ['#7ffff4', '#1a2a4a', '#ffe066'], hpM: 1,   atkM: 1,    spd: 1.8, crown: true },
+    /* 무한 모드 진화 보스 (단계 티어에 따라 외형이 진화한다) */
+    endlessLord:     { name: '혼돈의 문지기', kind: 'boss', arch: 'imp',    c: ['#9a6bff', '#241040', '#ff5c7a'], hpM: 1,    atkM: 1,    spd: 1.5, crown: true, big: 1.12 }
   };
+
+  /* ============ 무한 모드 (Endless Mode) ============ */
+  const ENDLESS = {
+    id: 'endless', name: '무한 모드', tag: '∞ 무한', lv: 1,
+    desc: '끝이 없는 심연의 계단. 단계가 오를수록 보스가 진화하고, 타이밍 게이지가 짧아진다. 최고 단계에 도전하라!',
+    bossId: 'endlessLord', eliteId: 'abyssKnight',
+    normals: ['abyssWraith', 'chaosFiend', 'cursedEye', 'imp', 'skeleton', 'frostWolf'],
+    base: { hp: 46, atk: 7, def: 3 },
+    themes: ['abyss', 'magma', 'frost', 'grave', 'swamp', 'cave'],
+    accent: '#ffcf6b',
+    gold: [80, 140], gems: [10, 18], mats: 2, floors: 2
+  };
+  /* 단계별 보스 진화 티어 — newFeatures 는 누적되어 features 로 합쳐진다 */
+  const ENDLESS_TIERS = [
+    { tier: 1, minStage: 1,  title: 'Ⅰ',   name: '혼돈의 문지기',  c: ['#9a6bff', '#241040', '#ff5c7a'], spriteExtent: 1.00, spriteSpread: 1.00, evoScale: 1.00,
+      newFeatures: ['crown', 'weapon'], desc: '기본 보스 + 작은 왕관과 무기' },
+    { tier: 2, minStage: 3,  title: 'Ⅱ',   name: '각성한 문지기',  c: ['#ff5c6d', '#3a0a1a', '#ffb347'], spriteExtent: 1.16, spriteSpread: 1.00, evoScale: 1.02,
+      newFeatures: ['horns', 'shoulders', 'cape', 'armor', 'glowEyes'], desc: '커진 체격 + 거대 뿔 · 어깨 갑옷 · 붉은 망토 · 빛나는 눈' },
+    { tier: 3, minStage: 5,  title: 'Ⅲ',   name: '심연의 군주',    c: ['#ff7a3d', '#2a0a14', '#ffe066'], spriteExtent: 1.30, spriteSpread: 1.00, evoScale: 1.04,
+      newFeatures: ['wings', 'flamingWeapon', 'magicCircle', 'spikes', 'aura'], desc: '거대한 날개 + 불타는 무기 + 발밑 마법진/오라' },
+    { tier: 4, minStage: 10, title: 'Ⅳ',   name: '폭풍의 지배자',  c: ['#ff4f6d', '#2a0812', '#ffe066'], spriteExtent: 1.38, spriteSpread: 1.02, evoScale: 1.05,
+      newFeatures: ['goldCrown', 'halo', 'doubleWings', 'layeredArmor', 'lightning'], desc: '황금 왕관 · 광륜(헤일로) · 쌍날개 · 번개 오라 · 다층 갑옷' },
+    { tier: 5, minStage: 15, title: 'Ⅴ',   name: '심연의 제왕',    c: ['#b46bff', '#12061f', '#ff4fd8'], spriteExtent: 1.44, spriteSpread: 1.04, evoScale: 1.06,
+      newFeatures: ['starlight', 'obsidianArmor'], desc: '흑요석·자수정 갑주 + 별빛 오라 파티클' },
+    { tier: 6, minStage: 20, title: '초월', name: '태초의 존재',    c: ['#eef8ff', '#2a3a5a', '#7ffff4'], spriteExtent: 1.52, spriteSpread: 1.06, evoScale: 1.08,
+      newFeatures: ['platinumArmor', 'holyFlame', 'rays'], desc: '신성 백금 갑주 + 광휘 · 성스러운 불꽃 · 빛살' }
+  ];
+  (function () {
+    var acc = [];
+    ENDLESS_TIERS.forEach(function (t) { acc = acc.concat(t.newFeatures || []); t.features = acc.slice(); });
+  })();
+  function endlessTierIndexForStage(stage) {
+    var s = Math.max(1, Math.floor(stage || 1)), idx = 0;
+    for (var i = 0; i < ENDLESS_TIERS.length; i++) if (s >= ENDLESS_TIERS[i].minStage) idx = i;
+    return idx;
+  }
+  function endlessTierForStage(stage) { return ENDLESS_TIERS[endlessTierIndexForStage(stage)]; }
+  function endlessTierByNumber(n) { return ENDLESS_TIERS[Math.max(0, Math.min(ENDLESS_TIERS.length - 1, Math.floor(n || 1) - 1))]; }
+  /* 단계가 오를수록 타이밍 게이지가 짧아진다 — 공격 1.15s→하한 0.50s(단계당 -0.05s), 패링 1.05s→하한 0.48s(단계당 -0.045s) */
+  function endlessTiming(stage) {
+    var s = Math.max(1, Math.floor(stage || 1));
+    var atk = Math.max(0.50, Math.round((1.15 - 0.05 * (s - 1)) * 1000) / 1000);
+    var parry = Math.max(0.48, Math.round((1.05 - 0.045 * (s - 1)) * 1000) / 1000);
+    return {
+      stage: s, atkDur: atk, parryDur: parry,
+      speedMult: Math.round((1.15 / atk) * 100) / 100,
+      parrySpeedMult: Math.round((1.05 / parry) * 100) / 100
+    };
+  }
+  /* 단계별 몬스터·보스 스탯 배율과 보상 배율 */
+  function endlessScale(stage) {
+    var s = Math.max(1, Math.floor(stage || 1));
+    return {
+      hp: Math.round(Math.pow(1.20, s - 1) * 1000) / 1000,
+      atk: Math.round(Math.pow(1.13, s - 1) * 1000) / 1000,
+      def: Math.round(Math.pow(1.10, s - 1) * 1000) / 1000,
+      goldMul: Math.round(Math.pow(1.06, s - 1) * 100) / 100,
+      expMul: Math.round(Math.pow(1.05, s - 1) * 100) / 100,
+      intervalMul: Math.max(0.75, Math.round((1 - 0.012 * (s - 1)) * 100) / 100)
+    };
+  }
+  function endlessReward(stage) {
+    var s = Math.max(1, Math.floor(stage || 1));
+    return {
+      stage: s,
+      gold: Math.round((90 + 40 * s) * Math.pow(1.05, s - 1)),
+      gems: Math.round((8 + 2 * s) * Math.pow(1.03, s - 1)),
+      mats: 2 + Math.floor(s * 0.6),
+      exp: Math.round((30 + 12 * s) * Math.pow(1.04, s - 1)),
+      ticketChance: Math.min(0.6, Math.round((0.2 + s * 0.02) * 100) / 100),
+      itemChance: 0.6,
+      itemMinRarity: s >= 20 ? 2 : s >= 8 ? 1 : 0
+    };
+  }
+  function endlessThemeForStage(stage) { return ENDLESS.themes[(Math.max(1, Math.floor(stage || 1)) - 1) % ENDLESS.themes.length]; }
 
   /* ============ 던전 ============ */
   const DUNGEONS = [
@@ -326,6 +403,14 @@
     CODEX_REWARDS: CODEX_REWARDS,
     BOX_DEFS: BOX_DEFS,
     TYPE_NAMES: TYPE_NAMES,
-    TYPE_ORDER: TYPE_ORDER
+    TYPE_ORDER: TYPE_ORDER,
+    ENDLESS: ENDLESS,
+    ENDLESS_TIERS: ENDLESS_TIERS,
+    endlessTierForStage: endlessTierForStage,
+    endlessTierByNumber: endlessTierByNumber,
+    endlessTiming: endlessTiming,
+    endlessScale: endlessScale,
+    endlessReward: endlessReward,
+    endlessThemeForStage: endlessThemeForStage
   };
 })();

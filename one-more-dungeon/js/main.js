@@ -26,6 +26,7 @@
     OMD.battle.init();
     applySettings();
     OMD.ui.refreshAll();
+    if (OMD.i18n) OMD.i18n.init(state);
     if (didReset) OMD.save.saveState(state, true);
     if (!state.tutorialDone) OMD.ui.showTutorial();
 

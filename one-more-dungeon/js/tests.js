@@ -508,6 +508,21 @@
       }
       return { t: t, openedAt350: openedAt350 };
     }
+    /* 무한 모드 테스트용: 현재 층을 자동 클리어(적 hp 1 + PERFECT 타이밍) → phase 'clear'/'victory' 될 때까지 진행 */
+    function autoClear(B) {
+      var r = B.getState();
+      var guard = 0;
+      while (r.phase === 'battle' && guard++ < 600) {
+        for (var i = 0; i < r.enemies.length; i++) {
+          var e = r.enemies[i];
+          if (e.alive) { e.hp = 1; e.atkTimer = 999; }
+        }
+        if (r.parry && r.parry.active) { r.parry.pos = 0.5; B.tapParry(); }
+        else if (r.gauge && r.gauge.active) { r.gauge.pos = 0.5; B.tapAttack(); }
+        B.update(1 / 60);
+      }
+      return r.phase;
+    }
 
     check('turn: enemy telegraph closes attack gauge, only parry input (PARRY), 0.4s real-time gap then attack gauge (x3)', function () {
       return withBattleEnv(function () {
@@ -582,6 +597,211 @@
         var ok = m1.gaugeOpen && m3.gaugeOpen && m1.openAt >= 0.4 - 1e-6 && m1.openAt <= 0.44 && m3.openAt >= 0.4 - 1e-6 && m3.openAt <= 0.44 && m1.ignored && m3.ignored && Math.abs(m1.openAt - m3.openAt) < 0.03;
         return { pass: ok, detail: '×1 open ' + m1.openAt.toFixed(3) + 's, ×3 open ' + m3.openAt.toFixed(3) + 's (diff ' + Math.abs(m1.openAt - m3.openAt).toFixed(3) + 's), taps in gap ignored ×1=' + m1.ignored + ' ×3=' + m3.ignored };
       });
+    });
+
+    /* 28. 무한 모드: 단계 진행(웨이브→보스→다음 단계) · endlessBest 저장 · 구세이브 호환 */
+    check('endless: wave→boss clear advances stage, saves state.endlessBest, legacy save compatible', function () {
+      return withBattleEnv(function () {
+        var B = OMD.battle;
+        var backup = null; try { backup = localStorage.getItem(OMD.save.SAVE_KEY); } catch (e) {}
+        try {
+          var fresh = OMD.save.defaultState();
+          var defaultOk = fresh.endlessBest === 0;
+          // 구세이브(endlessBest 없는 세이브) 로드 시 0으로 보충
+          var legacyOk = false;
+          try {
+            var old = OMD.save.defaultState(); delete old.endlessBest; old.gold = 777;
+            localStorage.setItem(OMD.save.SAVE_KEY, JSON.stringify(old));
+            var loaded = OMD.save.loadState();
+            legacyOk = loaded.endlessBest === 0 && loaded.gold === 777;
+          } catch (e) {}
+          OMD.game.state = OMD.save.defaultState();
+          OMD.game.state.endlessBest = 0;
+          var s0 = B.start('endless');
+          if (!s0.ok) return { pass: false, detail: 'start failed: ' + s0.reason };
+          var r = B.getState();
+          B.setSpeed(3);
+          var startOk = r.isEndless === true && r.endless.stage === 1 && r.floors.length === 2 && r.floors[0].type === 'normal' && r.floors[1].type === 'boss' && r.enemies.length >= 1;
+          var t1 = r.endless.timing;
+          var ph1 = autoClear(B);
+          var waveOk = ph1 === 'clear' && r.floor === 1 && r.endless.stage === 1;
+          B.advance();
+          var floor2Ok = r.floor === 2 && r.phase === 'battle' && r.enemies.length === 1 && r.enemies[0].kind === 'boss' && r.enemies[0].monsterId === 'endlessLord' && r.enemies[0].evoTier === OMD.DATA.endlessTierForStage(1).tier;
+          var bossName1 = r.enemies[0].name;
+          var ph2 = autoClear(B);
+          var best1 = OMD.game.state.endlessBest;
+          var saved1 = OMD.save.loadState().endlessBest;
+          var bossClearOk = ph2 === 'clear' && best1 === 1 && saved1 === 1 && r.endless.cleared === 1;
+          B.advance();
+          var stage2Ok = r.floor === 3 && r.endless.stage === 2 && r.floors.length === 4 && r.endless.timing.atkDur < t1.atkDur && r.endless.timing.parryDur < t1.parryDur;
+          autoClear(B); B.advance(); var phBoss2 = autoClear(B);
+          var best2 = OMD.game.state.endlessBest;
+          var saved2 = OMD.save.loadState().endlessBest;
+          B.advance();
+          var stage3 = r.endless.stage === 3 && r.enemies.every(function (e) { return e.kind === 'elite' || e.kind === 'normal'; }) && r.enemies.some(function (e) { return e.kind === 'elite'; });
+          var ok = defaultOk && legacyOk && startOk && waveOk && floor2Ok && bossClearOk && stage2Ok && phBoss2 === 'clear' && best2 === 2 && saved2 === 2 && stage3;
+          return { pass: ok, detail: 'default=' + defaultOk + ', legacy→0=' + legacyOk + ', start=' + startOk + ', wave clear=' + waveOk + ', boss floor evoTier=' + OMD.DATA.endlessTierForStage(1).tier + ' (' + bossName1 + '), stage1 clear→best ' + best1 + '/saved ' + saved1 + ', advance→STAGE ' + r.endless.stage + ' floors=' + r.floors.length + ', stage2 clear→best ' + best2 + '/saved ' + saved2 + ', stage3 elite wave=' + stage3 };
+        } finally { try { if (backup === null) localStorage.removeItem(OMD.save.SAVE_KEY); else localStorage.setItem(OMD.save.SAVE_KEY, backup); } catch (e) {} }
+      });
+    });
+
+    /* 29. 무한 모드 타이밍 곡선: 단계가 오를수록 짧아지고 하한 준수 */
+    check('endless: timing durations shorten per stage (atk 1.15s→0.50s, parry 1.05s→0.48s floors)', function () {
+      var D0 = OMD.DATA;
+      var t1 = D0.endlessTiming(1), t3 = D0.endlessTiming(3), t5 = D0.endlessTiming(5), t10 = D0.endlessTiming(10), t14 = D0.endlessTiming(14), t30 = D0.endlessTiming(30), t60 = D0.endlessTiming(60);
+      var mono = true;
+      for (var s = 2; s <= 40; s++) {
+        var a = D0.endlessTiming(s - 1), b = D0.endlessTiming(s);
+        if (b.atkDur > a.atkDur + 1e-9 || b.parryDur > a.parryDur + 1e-9) mono = false;
+        if (b.atkDur < 0.50 - 1e-9 || b.parryDur < 0.48 - 1e-9) mono = false;
+      }
+      var ok = t1.atkDur === 1.15 && t1.parryDur === 1.05 && t1.speedMult === 1 &&
+        t3.atkDur === 1.05 && t3.parryDur === 0.96 && t5.atkDur === 0.95 && t5.parryDur === 0.87 &&
+        t10.atkDur === 0.70 && t10.parryDur === 0.645 && t10.speedMult > 1.6 &&
+        t14.atkDur === 0.50 && t14.parryDur === 0.48 && t30.atkDur === 0.50 && t60.atkDur === 0.50 && t60.parryDur === 0.48 &&
+        t5.speedMult > t3.speedMult && t10.speedMult > t5.speedMult && t30.speedMult > t10.speedMult && mono &&
+        1.15 - 0.05 * (t1.stage - 1) === t1.atkDur;
+      return { pass: ok, detail: 'S1 ' + t1.atkDur + '/' + t1.parryDur + ' ×' + t1.speedMult.toFixed(2) + ' → S3 ' + t3.atkDur + '/' + t3.parryDur + ' ×' + t3.speedMult.toFixed(2) + ' → S5 ' + t5.atkDur + '/' + t5.parryDur + ' ×' + t5.speedMult.toFixed(2) + ' → S10 ' + t10.atkDur + '/' + t10.parryDur + ' ×' + t10.speedMult.toFixed(2) + ' → S14 floor ' + t14.atkDur + '/' + t14.parryDur + ' ×' + t14.speedMult.toFixed(2) + ' → S60 ' + t60.atkDur + '/' + t60.parryDur + ' ×' + t60.speedMult.toFixed(2) + ' | monotonic=' + mono };
+    });
+
+    /* 30. 무한 모드 실제 전투 적용: STAGE 5에서 공격/패링 게이지가 짧아지고 0.4초 전환 대기는 유지 */
+    check('endless: stage gauge durations applied live (attack & parry faster at STAGE 5), 0.4s turn gap kept', function () {
+      return withBattleEnv(function () {
+        var B = OMD.battle, D0 = OMD.DATA, P = B.PARRY;
+        OMD.game.state = OMD.save.defaultState();
+        OMD.game.state.level = 60;
+        var s0 = B.start('endless');
+        if (!s0.ok) return { pass: false, detail: 'start failed' };
+        var r = B.getState();
+        B.setSpeed(3);
+        for (var st = 1; st <= 4; st++) { autoClear(B); B.advance(); autoClear(B); B.advance(); }
+        var stageNow = r.endless.stage, tm = r.endless.timing;
+        var atkExp = D0.endlessTiming(5).atkDur, parryExp = D0.endlessTiming(5).parryDur;
+        for (var i0 = 0; i0 < r.enemies.length; i0++) r.enemies[i0].atkTimer = 999;
+        var guard = 0; while (!r.gauge.active && guard++ < 600) { for (var i1 = 0; i1 < r.enemies.length; i1++) r.enemies[i1].atkTimer = 999; B.update(1 / 60); }
+        var atkMeasured = 0, gd = r.gauge.dur;
+        while (r.gauge.active && atkMeasured < 3) { B.update(1 / 60); atkMeasured += 1 / 60; }
+        // 패링 텔레그래프 시간 (×3 배속에서도 실시간)
+        r.enemies[0].atkTimer = 0; B.update(1 / 60);
+        var teleOk = r.parry.active === true && Math.abs(r.parry.dur - parryExp) < 1e-9 && r.gauge.active === false;
+        var parryMeasured = 0;
+        while (r.parry.active && parryMeasured < 3) { B.update(1 / 60); parryMeasured += 1 / 60; }
+        var gap0 = r.turnGap;
+        var gapOk = Math.abs(gap0 - 0.4) < 1e-9 && P.transitionGap === 0.4;
+        var gapT = 0; while (r.turnGap > 0 && gapT < 2) { B.update(1 / 60); gapT += 1 / 60; }
+        var ok = stageNow === 5 && Math.abs(tm.atkDur - atkExp) < 1e-9 && Math.abs(tm.parryDur - parryExp) < 1e-9 && Math.abs(gd - atkExp) < 1e-9 &&
+          teleOk && Math.abs(atkMeasured - atkExp) <= 0.06 && Math.abs(parryMeasured - parryExp) <= 0.06 && gapOk && Math.abs(gapT - 0.4) <= 0.05;
+        return { pass: ok, detail: 'STAGE ' + stageNow + ' at ×3: attack gauge dur ' + gd + 's measured ' + atkMeasured.toFixed(3) + 's (STAGE1 1.15s), parry dur ' + r.parry.dur + 's measured ' + parryMeasured.toFixed(3) + 's (STAGE1 1.05s) | turn gap ' + gap0.toFixed(3) + 's measured ' + gapT.toFixed(3) + 's (0.4s real-time kept)' };
+      });
+    });
+
+    /* 31. 무한 모드 보스 진화 티어: 단계→티어·이름·기능 단조 상승 + 스프라이트 외형 실제 변화 */
+    check('endless: boss evolution tiers rise with stage (features/name/palette) and sprites really change', function () {
+      var D0 = OMD.DATA;
+      var s1 = D0.endlessTierForStage(1), s2 = D0.endlessTierForStage(2), s3 = D0.endlessTierForStage(3), s5 = D0.endlessTierForStage(5), s9 = D0.endlessTierForStage(9), s10 = D0.endlessTierForStage(10), s15 = D0.endlessTierForStage(15), s20 = D0.endlessTierForStage(20), s50 = D0.endlessTierForStage(50);
+      function has(t, f) { return t.features.indexOf(f) >= 0; }
+      var tiers = D0.ENDLESS_TIERS.length;
+      var ok = tiers >= 5 && s1.tier === 1 && s2.tier === 1 && s3.tier === 2 && s5.tier === 3 && s9.tier === 3 && s10.tier === 4 && s15.tier === 5 && s20.tier === 6 && s50.tier === 6 &&
+        has(s1, 'crown') && has(s1, 'weapon') && !has(s1, 'wings') && !has(s1, 'halo') && !has(s1, 'cape') &&
+        has(s3, 'horns') && has(s3, 'shoulders') && has(s3, 'cape') && has(s3, 'armor') && has(s3, 'glowEyes') &&
+        has(s5, 'wings') && has(s5, 'flamingWeapon') && has(s5, 'magicCircle') &&
+        has(s10, 'goldCrown') && has(s10, 'halo') && has(s10, 'doubleWings') && has(s10, 'lightning') && has(s10, 'layeredArmor') &&
+        has(s15, 'starlight') && has(s20, 'platinumArmor') && has(s20, 'holyFlame') && has(s20, 'rays') &&
+        s1.name !== s3.name && s3.name !== s5.name && s5.name !== s10.name && s10.name !== s15.name && s15.name !== s20.name &&
+        !!(s1.title && s5.title && s10.title && s20.title) &&
+        s1.c.join() !== s5.c.join() && s5.c.join() !== s10.c.join() && s10.c.join() !== s20.c.join();
+      for (var i = 1; i < tiers; i++) {
+        var prev = D0.ENDLESS_TIERS[i - 1], cur = D0.ENDLESS_TIERS[i];
+        if (cur.minStage <= prev.minStage) ok = false;
+        for (var pi = 0; pi < prev.features.length; pi++) if (cur.features.indexOf(prev.features[pi]) < 0) ok = false;
+      }
+      for (var st = 2; st <= 30; st++) if (D0.endlessTierForStage(st).tier < D0.endlessTierForStage(st - 1).tier) ok = false;
+      var spriteDetail = 'pixel engine missing';
+      if (OMD.pixel) {
+        function stats(cv) {
+          var d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, opaque = 0;
+          for (var k = 0; k < d.length; k += 4) if (d[k + 3] > 0) opaque++;
+          return { w: cv.width, h: cv.height, opaque: opaque };
+        }
+        function sig(sp) {
+          var d = sp.canvas.getContext('2d').getImageData(0, 0, sp.canvas.width, sp.canvas.height).data, h2 = 0;
+          for (var k = 0; k < d.length; k += 16) h2 = (h2 * 31 + d[k] + d[k + 1] * 3 + d[k + 2] * 7 + d[k + 3] * 11) >>> 0;
+          return h2 + ':' + sp.canvas.width + 'x' + sp.canvas.height;
+        }
+        var sp1 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 1), sp2 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 2), sp3 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 3), sp4 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 4), sp5 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 5), sp6 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 6);
+        var a = stats(sp1.canvas), b2 = stats(sp2.canvas), c3 = stats(sp3.canvas), c4 = stats(sp4.canvas), c5 = stats(sp5.canvas), c6 = stats(sp6.canvas);
+        var grow = b2.opaque > a.opaque && c3.opaque > b2.opaque * 1.15 && c4.opaque > c3.opaque && c5.opaque > a.opaque * 1.4 && c6.opaque > a.opaque * 1.5 && c6.w > a.w && c6.h > a.h && sp6.nominalH > sp1.nominalH;
+        var sigs = [sp1, sp2, sp3, sp4, sp5, sp6].map(sig);
+        var distinct = true;
+        for (var x = 0; x < sigs.length; x++) for (var y = x + 1; y < sigs.length; y++) if (sigs[x] === sigs[y]) distinct = false;
+        // 플레시 프레임도 티어별로 생성 가능해야 함
+        var flashOk = stats(OMD.pixel.getMonsterSprite('endlessLord', 'boss', 'flash', 4).canvas).opaque > 100;
+        ok = ok && grow && distinct && flashOk;
+        spriteDetail = 'T1 ' + a.w + 'x' + a.h + '/' + a.opaque + 'px → T2 ' + b2.opaque + ' → T3 ' + c3.w + 'x' + c3.h + '/' + c3.opaque + ' → T4 ' + c4.opaque + ' → T5 ' + c5.opaque + ' → T6 ' + c6.w + 'x' + c6.h + '/' + c6.opaque + ' (grow=' + grow + ', distinct=' + distinct + ', flash=' + flashOk + ')';
+      }
+      return { pass: ok, detail: 'tiers=' + tiers + ' | ' + D0.ENDLESS_TIERS.map(function (t) { return 'S' + t.minStage + '+→T' + t.tier + ' ' + t.title + ' ' + t.name + '(' + t.features.length + ')'; }).join(', ') + ' | ' + spriteDetail };
+    });
+
+    /* 32. 무한 모드 스탯·보상 스케일 & 종료 결과(도달 단계·처치·최대 콤보·보상 100%·최고 기록 갱신) */
+    check('endless: monster/reward scaling rises per stage and run end records stage/kills/maxCombo/full loot', function () {
+      return withBattleEnv(function () {
+        var B = OMD.battle, D0 = OMD.DATA;
+        var r1 = D0.endlessReward(1), r5 = D0.endlessReward(5), r10 = D0.endlessReward(10), r20 = D0.endlessReward(20);
+        var sc1 = D0.endlessScale(1), sc10 = D0.endlessScale(10), sc20 = D0.endlessScale(20);
+        var scaleOk = sc1.hp === 1 && sc1.atk === 1 && sc10.hp > 4 && sc10.atk > 2.5 && sc10.def > 2 && sc20.hp > sc10.hp * 4 && sc20.atk > sc10.atk * 2 &&
+          r5.gold > r1.gold && r10.gold > r5.gold && r20.gold > r10.gold && r10.gems > r5.gems && r20.mats > r10.mats && r10.exp > r5.exp && r20.itemMinRarity >= 2 && r10.itemChance > 0;
+        OMD.game.state = OMD.save.defaultState();
+        var goldStart = OMD.game.state.gold, gemsStart = OMD.game.state.gems, matsStart = OMD.game.state.mats;
+        var s0 = B.start('endless');
+        if (!s0.ok) return { pass: false, detail: 'start failed' };
+        var r = B.getState();
+        B.setSpeed(3);
+        autoClear(B); B.advance(); autoClear(B);
+        var lootAtStage1 = { gold: r.loot.gold, gems: r.loot.gems, mats: r.loot.mats, kills: r.kills, cleared: r.endless.cleared };
+        r.maxCombo = Math.max(r.maxCombo, 3);
+        var maxComboAtEnd = r.maxCombo, killsAtEnd = r.kills;
+        // 쓰러짐 → 결과 기록
+        B.defeat();
+        var res = r.result, st = OMD.game.state;
+        var resOk = r.phase === 'defeat' && res && res.kind === 'endless' && res.reached === 1 && res.cleared === 1 && res.kills === killsAtEnd && res.maxCombo === maxComboAtEnd && res.best === 1 && res.isNewBest === true && res.lines.length > 0;
+        var fullLoot = st.gold >= goldStart + lootAtStage1.gold && st.gems >= gemsStart + lootAtStage1.gems && st.mats >= matsStart + lootAtStage1.mats;
+        var saved = OMD.save.loadState().endlessBest === 1;
+        // 두 번째 런: STAGE 2 진입 후 죽어도 최고 기록은 2로 갱신(도달 단계)
+        B.restart(); var r2 = B.getState(); B.setSpeed(3);
+        var restartOk = r2.isEndless && r2.endless.stage === 1 && r2.endless.bestAtStart === 1 && r2.endless.cleared === 0;
+        autoClear(B); B.advance(); autoClear(B); B.advance();
+        var atStage2 = r2.endless.stage === 2 && r2.endless.timing.atkDur < 1.15;
+        r2.player.hp = 1; B.defeat();
+        var res2 = r2.result;
+        var endOk = res2 && res2.reached === 2 && res2.cleared === 1 && res2.best === 2 && OMD.game.state.endlessBest === 2;
+        var ok = scaleOk && resOk && fullLoot && saved && restartOk && atStage2 && endOk;
+        return { pass: ok, detail: 'scale S10 hp×' + sc10.hp + ' atk×' + sc10.atk + ' def×' + sc10.def + ' S20 hp×' + sc20.hp + ' atk×' + sc20.atk + ' | reward S1 g' + r1.gold + '/gem' + r1.gems + '/m' + r1.mats + ' → S5 g' + r5.gold + ' → S10 g' + r10.gold + '/gem' + r10.gems + '/m' + r10.mats + ' → S20 g' + r20.gold + '/m' + r20.mats + ' | run1 reached=' + res.reached + ' cleared=' + res.cleared + ' kills=' + res.kills + ' maxCombo=' + res.maxCombo + ' best=' + res.best + ' newBest=' + res.isNewBest + ' loot(' + lootAtStage1.gold + 'g/' + lootAtStage1.gems + 'gem/' + lootAtStage1.mats + 'm) full=' + fullLoot + ' saved=' + saved + ' | run2 restart=' + restartOk + ' stage2=' + atStage2 + ' end best=' + (res2 && res2.best) + ' reached=' + (res2 && res2.reached) };
+      });
+    });
+
+    /* 33. i18n: 기본 언어 영어(en) — 신규/구세이브 모두, KO 토글 시 한국어 복원 */
+    check('i18n: English is the default language (new & legacy saves), KO toggle restores Korean', function () {
+      if (!OMD.i18n) return { pass: false, detail: 'OMD.i18n missing' };
+      var def = OMD.save.defaultState();
+      var defOk = def.settings.lang === 'en';
+      var legacyOk = false;
+      try {
+        var backup = localStorage.getItem(OMD.save.SAVE_KEY);
+        var old = OMD.save.defaultState(); delete old.settings.lang; old.gold = 321;
+        localStorage.setItem(OMD.save.SAVE_KEY, JSON.stringify(old));
+        var loaded = OMD.save.loadState();
+        legacyOk = loaded.settings.lang === 'en' && loaded.gold === 321;
+        if (backup === null) localStorage.removeItem(OMD.save.SAVE_KEY); else localStorage.setItem(OMD.save.SAVE_KEY, backup);
+      } catch (e) {}
+      var prevLang = OMD.i18n.lang;
+      OMD.i18n.setLang('en');
+      var enOk = OMD.i18n.translateString('던전 입장 ⚔') === 'Enter Dungeon ⚔' && OMD.i18n.translateString('골드 +12') === 'Gold +12' &&
+        OMD.i18n.translateString('무한 모드') === 'Endless Mode' && OMD.i18n.translateString('Ⅰ 혼돈의 문지기') === 'Ⅰ Gatekeeper of Chaos' &&
+        OMD.i18n.translateString('PERFECT!') === 'PERFECT!' && OMD.i18n.translateString('1 / 5층') === '1 / 5';
+      OMD.i18n.setLang('ko');
+      var koOk = OMD.i18n.translateString('던전 입장 ⚔') === '던전 입장 ⚔' && OMD.i18n.translateString('무한 모드') === '무한 모드';
+      OMD.i18n.setLang(prevLang);
+      return { pass: defOk && legacyOk && enOk && koOk, detail: 'default lang=' + def.settings.lang + ', legacy merge lang=en: ' + legacyOk + ', EN sample ok=' + enOk + ' ("던전 입장 ⚔"→"' + OMD.i18n.translateString('던전 입장 ⚔') + '"), KO toggle ok=' + koOk + ', dict keys=' + Object.keys(OMD.i18n.dict).length };
     });
 
     var passed = results.filter(function (r) { return r.pass; }).length;
