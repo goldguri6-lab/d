@@ -506,7 +506,7 @@
       if (Math.random() < 0.08) run.loot.gems += 1;
     }
     if (e.kind === 'boss') {
-      run.fx.flash('#ffe9a0', 0.5, 0.5);
+      run.fx.flash('#ffe9a0', 0.32, 0.42);
       OMD.audio.sfx('bossRoar');
     }
     if (run.enemies.every(function (x) { return !x.alive; }) && run.phase === 'battle') {
@@ -1156,13 +1156,15 @@
       var sc = wantH / nominal;
       var frameIdx = Math.floor(run.time * 3 + i * 0.7) % 2;
       if (!e.alive) {
-        // 사망: 점멸(화이트 플래시) → 페이드아웃 + 미세 붕괴 하강
+        // 사망: 점멸(첫 순간 화이트 플래시) → 점멸 페이드아웃 + 미세 붕괴 하강
         var dk = Math.max(0, e.dyingT / 0.55);
         var sink = Math.round((1 - dk) * 4);
-        if (dk > 0.6 && (Math.floor(run.time * 34) & 1) === 0) {
-          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash'), ex, ey + sink, sc, { alpha: dk });
-        } else {
-          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx), ex, ey + sink, sc, { alpha: dk });
+        var blink = (Math.floor(run.time * 30) & 1) === 0;
+        var al = dk * (dk > 0.25 ? (blink ? 1 : 0.4) : 1);
+        OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx), ex, ey + sink, sc, { alpha: al });
+        if (dk > 0.7 && blink) {
+          var wf = Math.min(1, (dk - 0.7) / 0.3);
+          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash'), ex, ey + sink, sc, { alpha: 0.55 * wf });
         }
       } else {
         OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx), ex, ey, sc, {});
