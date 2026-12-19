@@ -29,6 +29,7 @@ const EN = {
   "시작을 누르면 바로 전투 준비 상태가 됩니다.\n왼쪽 큰 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 공격/점프/스킬 1~5 버튼으로 전투하세요.\n\n[🆕 최신 업데이트 v1.3]\n• 🤖 AI 봇 대전: 우측 '🤖 봇 대전 (B)' 버튼으로 봇 소환!\n• 🎥 3인칭 시점: 우측 '📷 1인칭 (V)' 버튼으로 전환!\n→ 자세한 내역은 왼쪽 '🆕 업데이트 내역'을 눌러 확인하세요.":
     "Tap Start to get combat-ready right away.\nUse the larger left stick to move, drag to look, and tap Attack / Jump / Skills 1–5 on the right.\n\n[🆕 Latest Update v1.3]\n• 🤖 AI Bot Battle: Tap '🤖 Bot Battle (B)' on the right to spawn bots!\n• 🎥 3rd-Person View: Tap '📷 1st Person (V)' on the right to switch!\n→ Tap '🆕 Update Notes' on the left for full details.",
   "📷 1인칭 (V)": "📷 1st Person (V)",
+  "🎥 3인칭 (V)": "🎥 3rd Person (V)",
   "🤖 봇 대전 (B)": "🤖 Bot Battle (B)",
   "시점 전환 (1인칭/3인칭)": "Toggle camera view (1st/3rd person)",
   "AI 봇 대전 켜기/끄기": "Toggle AI Bot Battle",

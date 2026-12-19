@@ -3788,6 +3788,7 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
     const groundHeight = 2.35;
 
     const state = {
+      lang: getLang(),
       thirdPerson: new URLSearchParams(window.location.search).get("view") === "3rd",
       botBattleActive: false,
       pointerLocked: false,
@@ -4707,7 +4708,9 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
 
     function syncViewToggleUi() {
       if (!viewToggleButton) return;
-      viewToggleButton.textContent = state.thirdPerson ? "🎥 3인칭 (V)" : "📷 1인칭 (V)";
+      viewToggleButton.textContent = state.thirdPerson
+        ? L("🎥 3인칭 (V)", "🎥 3rd Person (V)")
+        : L("📷 1인칭 (V)", "📷 1st Person (V)");
       viewToggleButton.classList.toggle("third", state.thirdPerson);
     }
 
@@ -15075,6 +15078,7 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
        정적 마크업은 i18n 쪽에서 다시 칠하고, 스크립트가 그리는 UI는
        지금 언어로 다시 렌더한다. -------------------------------------------------- */
     document.addEventListener("bfa:langchange", () => {
+      state.lang = getLang();
       syncLangSwitches();
       applyDomTranslations();
       renderInteractiveTutorial();
