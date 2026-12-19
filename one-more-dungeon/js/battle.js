@@ -7,6 +7,63 @@
   var canvas = null, ctx = null;
   var hudTick = 0;
   var panelBound = false;
+  var bufCanvas = null, bufCtx = null, bufW = 0, bufH = 0;
+
+  /* ============ 타이밍 공격 시스템 (순수 로직 — 단위 테스트 공유) ============ */
+  var TIMING = {
+    gaugeDur: 1.15,        // 포인터가 게이지를 가로지르는 실시간(초)
+    startDelay: 0.36,      // 공격 후 다음 게이지까지 대기(초)
+    perfectHalf: 0.055,    // 중앙 기준 PERFECT 판정 반폭 (게이지 비율)
+    goodHalf: 0.17,        // 중앙 기준 GOOD 판정 반폭
+    perfectMult: 1.9,      // PERFECT 기본 배율
+    goodMult: 1.08,        // GOOD 배율
+    missMult: 0.3,         // MISS 빗나간 최소 피해 배율
+    comboStep: 0.05,       // PERFECT 연속 콤보 1당 +5% 추가 배율
+    comboCap: 20,          // 콤보 보너스 상한(+100% → 최대 2.9x)
+    perfectCritBonus: 25,  // PERFECT 시 추가 치명타 확률(%p)
+    hitstopPerfect: 0.085  // PERFECT 히트스톱(초)
+  };
+  var KILL_HEAL_PCT = { normal: 0.05, elite: 0.10, midboss: 0.30, boss: 0.30 };
+
+  function judgeTiming(pos) {
+    if (typeof pos !== 'number' || pos < 0 || pos > 1) return 'MISS';
+    var d = Math.abs(pos - 0.5);
+    var eps = 1e-9;
+    if (d <= TIMING.perfectHalf + eps) return 'PERFECT';
+    if (d <= TIMING.goodHalf + eps) return 'GOOD';
+    return 'MISS';
+  }
+  function nextCombo(combo, grade) {
+    return grade === 'PERFECT' ? (combo || 0) + 1 : 0;
+  }
+  function timingMultiplier(grade, comboAfter) {
+    if (grade === 'PERFECT') {
+      var bonus = Math.min(TIMING.comboCap, Math.max(0, (comboAfter || 1) - 1)) * TIMING.comboStep;
+      return TIMING.perfectMult + bonus;
+    }
+    if (grade === 'GOOD') return TIMING.goodMult;
+    return TIMING.missMult;
+  }
+  /* 몬스터 처치 회복: 일반 5% · 정예 10% · 중간보스/보스 30%, 최대 체력 초과 불가 */
+  function applyKillHeal(hp, maxHp, kind) {
+    var pct = KILL_HEAL_PCT[kind] !== undefined ? KILL_HEAL_PCT[kind] : 0;
+    var want = Math.round(maxHp * pct);
+    var before = Math.max(0, Math.min(maxHp, hp));
+    var after = Math.min(maxHp, before + want);
+    var healed = Math.round(after - before);
+    return { hp: after, healed: healed, pct: pct, want: want };
+  }
+  function calcTimingDamage(atk, targetDef, grade, comboAfter, opt) {
+    opt = opt || {};
+    var crit = !!opt.crit;
+    var critDmg = opt.critDmg || 150;
+    var bossPct = opt.bossDmgPct || 0;
+    var mult = timingMultiplier(grade, comboAfter);
+    var dmg = atk * mult * (crit ? critDmg / 100 : 1);
+    if (opt.isBoss) dmg *= (1 + bossPct / 100);
+    dmg = Math.max(1, Math.round(Math.max(dmg * 0.25, dmg - (targetDef || 0) * 0.6)));
+    return dmg;
+  }
 
   /* ============ 던전 정의 조회 ============ */
   function isEventActive() {
@@ -128,7 +185,18 @@
       fx: new OMD.FXSystem(),
       view: { w: 390, h: 320 },
       result: null,
-      dmgDealt: 0
+      dmgDealt: 0,
+      /* --- 타이밍 전투 상태 --- */
+      combo: 0,
+      maxCombo: 0,
+      comboPop: 0,
+      lastGrade: null,
+      gradeFlash: 0,
+      hitstop: 0,
+      healFlash: 0,
+      totalHealed: 0,
+      timingStats: { attacks: 0, perfect: 0, good: 0, miss: 0 },
+      gauge: { active: false, pos: 0, cd: 0.5, result: null, resultT: 0, tickStage: 0 }
     };
   }
 
@@ -238,6 +306,8 @@
     run.phase = 'battle';
     run.atkTimer = 0.5;
     run.battleTime = 0;
+    run.pendingClear = null;
+    run.gauge = { active: false, pos: 0, cd: 0.55, result: null, resultT: 0, tickStage: 0 };
     var def = run.def;
     var list = [];
     if (f.type === 'boss') list.push({ id: def.bossId, kind: 'boss' });
@@ -284,40 +354,138 @@
     }
   }
 
-  function playerAttack(target) {
-    var p = run.player;
-    var crit = Math.random() * 100 < p.crit;
-    var dmg = playerAtkValue() * (0.95 + Math.random() * 0.1) * (crit ? p.critDmg / 100 : 1);
-    if (target.kind === 'boss' || target.kind === 'midboss') dmg *= (1 + p.bossDmgPct / 100);
-    dmg = Math.max(1, Math.round(Math.max(dmg * 0.25, dmg - target.def * 0.6)));
-    applyDamage(target, dmg, crit, false);
-    OMD.audio.sfx(crit ? 'crit' : 'hit');
-    setPlayerAnim('attack', 0.3);
+  function startGauge() {
+    var g = run.gauge;
+    g.active = true; g.pos = 0; g.tickStage = 0;
+    OMD.audio.sfx('gaugeStart');
   }
 
-  function applyDamage(target, dmg, crit, isSkill) {
+  /* 화면 탭 / 버튼 → 현재 게이지 위치로 공격 판정 */
+  function tapAttack() {
+    if (!run || run.phase !== 'battle') return { ok: false, reason: '전투 중이 아닙니다.' };
+    var g = run.gauge;
+    if (!g || !g.active) return { ok: false, reason: '게이지 준비 중' };
+    var pos = g.pos;
+    var grade = judgeTiming(pos);
+    resolveTiming(pos);
+    return { ok: true, grade: grade };
+  }
+
+  function resolveTiming(pos) {
+    var g = run.gauge;
+    if (!g || !g.active) return null;
+    g.active = false;
+    var grade = judgeTiming(pos);
+    g.result = grade;
+    g.resultT = 0.55;
+    run.timingStats.attacks++;
+    if (grade === 'PERFECT') run.timingStats.perfect++;
+    else if (grade === 'GOOD') run.timingStats.good++;
+    else run.timingStats.miss++;
+    run.combo = nextCombo(run.combo, grade);
+    if (run.combo > run.maxCombo) run.maxCombo = run.combo;
+    run.lastGrade = grade;
+    var target = currentTarget();
+    if (target) playerTimingAttack(target, grade);
+    g.cd = grade === 'PERFECT' ? 0.32 : grade === 'GOOD' ? 0.4 : 0.46;
+    return grade;
+  }
+
+  function playerTimingAttack(target, grade) {
+    var p = run.player;
+    var L = computeLayout();
+    var sp = enemyScreenPos(target);
+    setPlayerAnim('attack', 0.3);
+    OMD.audio.sfx('swing');
+
+    if (grade === 'MISS') {
+      OMD.audio.sfx('missWhiff');
+      run.fx.text(L.w * 0.5, L.h * 0.30, 'MISS!', { color: '#9aa3c0', size: 26, vy: -22, life: 0.75, outline: '#10101c' });
+      var dmgMiss = calcTimingDamage(playerAtkValue(), target.def, 'MISS', 0, {
+        crit: false, isBoss: target.kind === 'boss' || target.kind === 'midboss', bossDmgPct: p.bossDmgPct
+      });
+      run.fx.burst(sp.x, sp.y, ['#6a7392', '#9aa3c0'], 5, { speed: 90, life: 0.35, size: 3, gravity: 150 });
+      applyDamage(target, dmgMiss, false, false, { grade: 'MISS' });
+      return;
+    }
+
+    var critChance = p.crit + (grade === 'PERFECT' ? TIMING.perfectCritBonus : 0);
+    var crit = Math.random() * 100 < critChance;
+    var mult = timingMultiplier(grade, run.combo);
+    var raw = playerAtkValue() * mult * (0.95 + Math.random() * 0.1) * (crit ? p.critDmg / 100 : 1);
+    if (target.kind === 'boss' || target.kind === 'midboss') raw *= (1 + p.bossDmgPct / 100);
+    var dmg = Math.max(1, Math.round(Math.max(raw * 0.25, raw - target.def * 0.6)));
+
+    if (grade === 'PERFECT') {
+      // 금빛/별빛 슬래시 버스트 + 플래시 + 강한 흔들림 + 히트스톱
+      run.fx.slash(sp.x, sp.y, -0.5, '#ffd447', sp.size * 0.58, false, 2);
+      run.fx.slash(sp.x, sp.y, 0.38, '#fff6d0', sp.size * 0.46, true, 2);
+      run.fx.ring(sp.x, sp.y, '#ffe066', 6, sp.size * 0.8, 0.42, 4);
+      run.fx.burst(sp.x, sp.y, ['#ffd447', '#fff6d0', '#ff9a3d', '#ffffff'], 26, { speed: 300, life: 0.65, size: 4, gravity: 80, shape: 'star' });
+      run.fx.burst(sp.x, sp.y, ['#ffd447', '#ffe066', '#ffffff'], 16, { speed: 190, life: 0.85, size: 3.5, gravity: -50, drag: 1.2, shape: 'px' });
+      run.fx.flash('#ffe9a0', 0.26, 0.16);
+      run.fx.text(L.w * 0.5, L.h * 0.30, 'PERFECT!', { color: '#ffd447', size: 46, vy: -22, life: 0.9, crit: true, outline: '#4a2400' });
+      run.fx.shake(10 + Math.min(8, run.combo * 0.5));
+      run.hitstop = TIMING.hitstopPerfect;
+      run.gradeFlash = 1;
+      run.comboPop = 1;
+      OMD.audio.sfx('perfectCrit');
+      if (run.combo >= 2) OMD.audio.sfx('comboUp', run.combo);
+    } else { // GOOD
+      run.fx.slash(sp.x, sp.y, -0.35, '#7fe3ff', sp.size * 0.5, false, 1);
+      run.fx.burst(sp.x, sp.y, ['#7fe3ff', '#ffffff', '#4fa8ff'], 12, { speed: 170, life: 0.45, size: 3, gravity: 120, shape: 'px' });
+      run.fx.text(L.w * 0.5, L.h * 0.30, 'GOOD!', { color: '#9ff0ff', size: 32, vy: -22, life: 0.7, outline: '#0a2a3a' });
+      run.fx.shake(4);
+      OMD.audio.sfx('goodHit');
+    }
+    applyDamage(target, dmg, crit, false, { grade: grade });
+  }
+
+  function applyDamage(target, dmg, crit, isSkill, opts) {
+    opts = opts || {};
     var p = run.player;
     target.hp = Math.max(0, target.hp - dmg);
-    target.hitFlash = crit ? 0.2 : 0.14;
+    target.hitFlash = crit ? 0.2 : 0.15;
     run.dmgDealt += dmg;
     var sp = enemyScreenPos(target);
-    var col = crit ? '#ffe066' : (isSkill ? '#9ff0ff' : '#ffffff');
-    run.fx.text(sp.x, sp.y - sp.size * 0.45, dmg, { color: col, size: crit ? 26 : 20, crit: crit });
-    run.fx.burst(sp.x, sp.y, crit ? '#ffe066' : '#7fe3ff', crit ? 10 : 5, { speed: 150, life: 0.4, size: 3, gravity: 160 });
-    run.fx.shake(crit ? 6 : 3);
+    var col = opts.grade === 'MISS' ? '#9aa3c0' : (crit ? '#ffe066' : (opts.grade === 'PERFECT' ? '#fff2a0' : (isSkill ? '#9ff0ff' : '#ffffff')));
+    run.fx.text(sp.x + (opts.grade ? 12 : 0), sp.y - sp.size * 0.3, dmg, { color: col, size: opts.grade === 'PERFECT' ? 30 : crit ? 26 : 20, crit: crit && opts.grade !== 'MISS', life: 0.95 });
+    if (opts.grade !== 'PERFECT' && opts.grade !== 'GOOD') {
+      run.fx.burst(sp.x, sp.y, crit ? '#ffe066' : '#7fe3ff', crit ? 10 : 5, { speed: 150, life: 0.4, size: 3, gravity: 160 });
+    }
+    if (opts.grade !== 'PERFECT') run.fx.shake(crit ? 6 : 3);
     if (p.lifestealPct > 0) healPlayer(Math.round(dmg * p.lifestealPct / 100), true);
     if (target.hp <= 0 && target.alive) killEnemy(target);
   }
 
   function killEnemy(e) {
     e.alive = false;
-    e.dyingT = 0.45;
+    e.dyingT = 0.55;
     e.hp = 0;
     var sp = enemyScreenPos(e);
     run.kills++;
-    run.fx.burst(sp.x, sp.y, e.kind === 'boss' ? '#ffd35a' : '#ffd9a0', e.kind === 'normal' ? 14 : 26, { speed: 200, life: 0.75, size: 4.5, gravity: 140 });
+    // 픽셀 붕파 파티클 산개 (스프라이트 색 기반)
+    var pal = OMD.pixel ? OMD.pixel.monsterColors(e.monsterId) : ['#ffd9a0'];
+    run.fx.burst(sp.x, sp.y, pal, e.kind === 'normal' ? 22 : e.kind === 'elite' ? 30 : 42, { speed: 230, life: 0.8, size: 4.5, gravity: 260, shape: 'px' });
+    run.fx.burst(sp.x, sp.y, ['#ffffff', '#ffe066'], e.kind === 'normal' ? 6 : 12, { speed: 170, life: 0.45, size: 3.5, gravity: 60, shape: 'star' });
     run.fx.ring(sp.x, sp.y, e.kind === 'normal' ? '#ffcf6b' : '#ffe066', 8, sp.size * (e.kind === 'boss' ? 1.7 : 1.2), 0.5, 4);
+    OMD.audio.sfx('killBurst');
     if (e.kind === 'boss') run.fx.shake(14);
+
+    // 몬스터 처치 체력 회복: 일반 5% · 정예 10% · 보스(중간 보스 포함) 30% (최대 체력 상한)
+    var healRes = applyKillHeal(run.player.hp, run.player.maxHp, e.kind);
+    if (healRes.healed > 0) {
+      run.player.hp = healRes.hp;
+      run.totalHealed += healRes.healed;
+      run.healFlash = 1;
+      var LH = computeLayout();
+      run.fx.text(LH.playerX, LH.groundY - LH.playerH - 8, '+' + healRes.healed, { color: '#4dff88', size: 28, vy: -36, life: 1.2, outline: '#053a16' });
+      run.fx.ring(LH.playerX, LH.groundY - LH.playerH * 0.5, '#4dff88', 8, 50, 0.55, 4);
+      run.fx.rising(LH.playerX, LH.groundY - 8, ['#4dff88', '#a8ffc8', '#b8ffd8'], 14, { life: 0.95, speed: 80, size: 3.5, shape: 'px' });
+      // 초록색 회복 픽셀 십자가 플래시
+      run.fx.burst(LH.playerX, LH.groundY - LH.playerH * 0.6, ['#4dff88', '#ffffff'], 6, { speed: 60, life: 0.6, size: 3, gravity: -40, shape: 'star' });
+      OMD.audio.sfx('killHeal');
+    }
 
     // 경험치
     var kindExp = { normal: 1, elite: 2.2, midboss: 3.5, boss: 6 }[e.kind] || 1;
@@ -386,8 +554,8 @@
         if (t.kind === 'boss' || t.kind === 'midboss') dmg *= (1 + p.bossDmgPct / 100);
         dmg = Math.max(1, Math.round(Math.max(dmg * 0.25, dmg - t.def * 0.5)));
         var sp = enemyScreenPos(t);
-        run.fx.slash(sp.x, sp.y, -0.4, sk.def.color, sp.size * 1.05);
-        run.fx.ring(sp.x, sp.y, sk.def.color, 8, sp.size * 1.6, 0.45, 5);
+        run.fx.slash(sp.x, sp.y, -0.4, sk.def.color, sp.size * 0.55);
+        run.fx.ring(sp.x, sp.y, sk.def.color, 8, sp.size * 0.95, 0.45, 5);
         run.fx.burst(sp.x, sp.y, sk.def.color, 16, { speed: 230, life: 0.55, size: 4 });
         run.fx.shake(9);
         if (sk.def.stun) t.stun = Math.max(t.stun || 0, sk.def.stun);
@@ -405,7 +573,7 @@
       p.buffUntil = run.time + sk.def.buffDur;
       run.fx.ring(ppos.x, ppos.y, '#ff8a3d', 12, 92, 0.5, 5);
       run.fx.rising(ppos.x, L.groundY - 8, '#ffb347', 18, { life: 0.9, speed: 100 });
-      run.fx.text(L.playerX, L.groundY - L.playerH - 8, '공격력 UP!', { color: '#ffb347', size: 19 });
+      run.fx.text(L.playerX, L.groundY - L.playerH - 8, 'ATK UP!', { color: '#ffb347', size: 22, outline: '#3a1a04' });
       OMD.audio.sfx('buff');
       setPlayerAnim('skill', 0.4);
     }
@@ -799,6 +967,22 @@
       syncHud(true);
     });
     window.addEventListener('resize', function () { if (run) resize(); });
+    // 전투 화면 탭(또는 스페이스) → 타이밍 공격
+    var cv = document.getElementById('battleCanvas');
+    if (cv) cv.addEventListener('pointerdown', function (ev) {
+      if (!run || run.phase !== 'battle') return;
+      if (ev && ev.preventDefault) ev.preventDefault();
+      tapAttack();
+    });
+    window.addEventListener('keydown', function (ev) {
+      if (ev.code === 'Space' || ev.key === ' ') {
+        if (!run || run.phase !== 'battle') return;
+        var tag = (ev.target && ev.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (ev.preventDefault) ev.preventDefault();
+        tapAttack();
+      }
+    });
     panelBound = true;
   }
 
@@ -826,10 +1010,16 @@
   /* ============ 업데이트 ============ */
   function update(dt) {
     if (!run) return;
-    var step = Math.min(0.05, Math.max(0, dt)) * run.speed;
+    var rawDt = Math.min(0.05, Math.max(0, dt));
+    // PERFECT 히트스톱 — 짧은 순간 프레임 정지
+    if (run.hitstop > 0) { run.hitstop = Math.max(0, run.hitstop - rawDt); return; }
+    var step = rawDt * run.speed;
     if (step <= 0) return;
     run.time += step;
     run.fx.update(step);
+    if (run.comboPop > 0) run.comboPop = Math.max(0, run.comboPop - rawDt * 4);
+    if (run.gradeFlash > 0) run.gradeFlash = Math.max(0, run.gradeFlash - rawDt * 3);
+    if (run.healFlash > 0) run.healFlash = Math.max(0, run.healFlash - rawDt * 2.2);
 
     if (run.playerAnim.t > 0) {
       run.playerAnim.t -= step;
@@ -853,12 +1043,17 @@
 
     if (run.phase === 'battle') {
       run.battleTime += step;
-      // 플레이어 자동 공격
-      run.atkTimer -= step;
-      if (run.atkTimer <= 0) {
-        run.atkTimer += 1.0;
-        var target = currentTarget();
-        if (target) playerAttack(target);
+      // 타이밍 게이지 — 실시간 기준(배속과 무관하게 조작 가능)
+      var g = run.gauge;
+      if (g.result) { g.resultT -= rawDt; if (g.resultT <= 0) g.result = null; }
+      if (g.active) {
+        g.pos += rawDt / TIMING.gaugeDur;
+        if (g.tickStage === 0 && g.pos >= 0.5 - TIMING.goodHalf) { g.tickStage = 1; OMD.audio.sfx('gaugeTick', 1); }
+        if (g.tickStage === 1 && g.pos >= 0.5 - TIMING.perfectHalf) { g.tickStage = 2; OMD.audio.sfx('gaugeTick', 2); }
+        if (g.pos >= 1) resolveTiming(1); // 끝까지 누르지 않으면 MISS
+      } else if (currentTarget() && !run.pendingClear) {
+        g.cd -= rawDt;
+        if (g.cd <= 0) startGauge();
       }
       // 몬스터 공격
       for (var i = 0; i < run.enemies.length; i++) {
@@ -879,74 +1074,155 @@
     }
   }
 
-  /* ============ 렌더 ============ */
+  /* ============ 렌더 (픽셀 아트 파이프라인) ============ */
+  function pixelScaleFor(w) { return Math.max(2, Math.round(w / 132)); }
+  function ensureBuffer(bw, bh) {
+    if (!bufCanvas || bufW !== bw || bufH !== bh) {
+      bufCanvas = document.createElement('canvas');
+      bufCanvas.width = bw; bufCanvas.height = bh;
+      bufW = bw; bufH = bh;
+      bufCtx = bufCanvas.getContext('2d');
+      bufCtx.imageSmoothingEnabled = false;
+    }
+    return bufCtx;
+  }
+
   function render() {
     if (!run || !ctx || !canvas) return;
     var w = run.view.w, h = run.view.h;
-    ctx.save();
-    ctx.clearRect(0, 0, w, h);
-    OMD.render.drawBackground(ctx, w, h, run.def.theme, run.time, {});
-    var L = computeLayout();
-    // 화면 흔들림
-    ctx.translate(run.fx.shakeX, run.fx.shakeY);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var PS = pixelScaleFor(w);
+    var bw = Math.max(8, Math.ceil(w / PS)), bh = Math.max(8, Math.ceil(h / PS));
+    var b = ensureBuffer(bw, bh);
+    var k = 1 / PS;
 
-    // 플레이어
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.imageSmoothingEnabled = false;
+    b.globalAlpha = 1;
+    b.clearRect(0, 0, bw, bh);
+
+    // 1) 픽셀 배경 (정적 캐시 + 동적 연출)
+    OMD.pixel.drawBackground(b, bw, bh, run.def.theme, run.time, {});
+
+    var L = computeLayout();
+    var shx = Math.round(run.fx.shakeX * k), shy = Math.round(run.fx.shakeY * k);
+    b.save();
+    b.translate(shx, shy);
+
+    // 2) 플레이어 — 픽셀 스프라이트 다중 프레임 (대기 2 · 공격 5 · 피격 1 · 스킬 1)
+    var px = Math.round(L.playerX * k), gy = Math.round(L.groundY * k);
+    var heroH = Math.round(L.playerH * k);
+    var heroScale = heroH / 54;
     var pAnim = run.playerAnim;
     var pp = pAnim.dur > 0 && pAnim.t > 0 ? 1 - pAnim.t / pAnim.dur : 1;
+    var mode = pAnim.mode, frame = 0;
+    if (mode === 'attack') frame = Math.min(4, Math.max(0, Math.floor(pp * 5)));
+    else if (mode === 'idle') frame = Math.floor(run.time * 3.6) % 2;
     if (run.phase === 'defeat' || run.player.hp <= 0) {
-      ctx.save(); ctx.globalAlpha = 0.35; OMD.render.drawPlayer(ctx, L.playerX, L.groundY, L.playerH / 100, run.time, { mode: 'hurt', p: 1 }); ctx.restore();
+      OMD.pixel.drawSprite(b, OMD.pixel.getHeroSprite('hurt', 0), px, gy, heroScale, { alpha: 0.4 });
     } else {
-      OMD.render.drawPlayer(ctx, L.playerX, L.groundY, L.playerH / 100, run.time, { mode: pAnim.mode, p: pp });
+      OMD.pixel.drawSprite(b, OMD.pixel.getHeroSprite(mode, frame), px, gy, heroScale, {});
+      if (mode === 'hurt' && pp < 0.6) {
+        OMD.pixel.drawSprite(b, OMD.pixel.getHeroSprite(mode, 0), px, gy, heroScale, { alpha: 0.5 * (1 - pp) });
+      }
+    }
+    // 회복 순간 플레이어 발밑 초록 링
+    if (run.healFlash > 0) {
+      b.save();
+      b.globalAlpha = Math.min(1, run.healFlash) * 0.6;
+      b.fillStyle = '#4dff88';
+      var hr = Math.round((1 - run.healFlash) * 22) + 8;
+      for (var ha = 0; ha < 18; ha++) {
+        var an = ha / 18 * Math.PI * 2;
+        b.fillRect(Math.round(px + Math.cos(an) * hr), Math.round(gy - 1 + Math.sin(an) * hr * 0.3), 1, 1);
+      }
+      b.restore();
     }
 
-    // 몬스터
+    // 3) 몬스터 — 픽셀 스프라이트 + 피격 화이트 플래시 + 사망 연출 + 미니 HP 바
     for (var i = 0; i < run.enemies.length; i++) {
       var e = run.enemies[i];
       var slot = L.slots[i];
       if (!slot) continue;
       if (!e.alive && e.dyingT <= 0) continue;
-      var alpha = e.alive ? 1 : Math.max(0, e.dyingT / 0.45);
       var offX = e.atkAnim > 0 ? -Math.sin((e.atkAnim / 0.3) * Math.PI) * 22 : 0;
       var hop = e.atkAnim > 0 ? -Math.sin((e.atkAnim / 0.3) * Math.PI) * 6 : 0;
-      OMD.render.drawCreature(ctx, e.monsterId, slot.x + offX, slot.groundY + hop, slot.size, run.time + i * 0.7, { kind: e.kind, hit: e.hitFlash > 0, alpha: alpha });
+      var ex = Math.round((slot.x + offX) * k), ey = Math.round((slot.groundY + hop) * k);
+      var M = OMD.DATA.MONSTERS[e.monsterId] || {};
+      var hMul = e.kind === 'boss' ? 1.72 : e.kind === 'midboss' ? 1.48 : e.kind === 'elite' ? 1.2 : 1;
+      if (M.big) hMul *= M.big;
+      var wantH = (slot.size * k) * hMul;
+      var nominal = OMD.pixel.monsterNominalHeight(e.kind);
+      var sc = wantH / nominal;
+      var frameIdx = Math.floor(run.time * 3 + i * 0.7) % 2;
+      if (!e.alive) {
+        // 사망: 점멸(화이트 플래시) → 페이드아웃 + 미세 붕괴 하강
+        var dk = Math.max(0, e.dyingT / 0.55);
+        var sink = Math.round((1 - dk) * 4);
+        if (dk > 0.6 && (Math.floor(run.time * 34) & 1) === 0) {
+          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash'), ex, ey + sink, sc, { alpha: dk });
+        } else {
+          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx), ex, ey + sink, sc, { alpha: dk });
+        }
+      } else {
+        OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx), ex, ey, sc, {});
+        if (e.hitFlash > 0) {
+          var fa = Math.min(1, e.hitFlash / 0.12) * 0.5;
+          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash'), ex, ey, sc, { alpha: fa });
+        }
+      }
       // 미니 HP 바 (일반 몬스터)
       if (e.alive && e.kind !== 'boss') {
         var eCount = run.enemies.length;
         var capBw = eCount >= 3 ? 52 : eCount === 2 ? 74 : 132;
-        var bw = Math.max(34, Math.min(slot.size * 0.72, capBw)), bh = 6;
-        var bx = Math.max(3, Math.min(w - bw - 3, slot.x - bw / 2));
-        var by = slot.groundY - slot.size * (e.kind === 'normal' ? 1.0 : 1.35) - 16;
-        ctx.save();
-        ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-        ctx.fillStyle = e.kind === 'normal' ? '#ff5c6d' : '#ffb347';
-        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), bh);
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
-        ctx.restore();
+        var bw2 = Math.max(12, Math.min(Math.round(slot.size * 0.72 * k), Math.round(capBw * k)));
+        var bh2 = 2;
+        var bx = Math.max(1, Math.min(bw - bw2 - 1, ex - Math.round(bw2 / 2)));
+        var by = Math.round((slot.groundY - slot.size * (e.kind === 'normal' ? 1.0 : 1.35) - 16) * k);
+        b.fillStyle = '#05060f'; b.fillRect(bx - 1, by - 1, bw2 + 2, bh2 + 2);
+        b.fillStyle = e.kind === 'normal' ? '#ff5c6d' : '#ffb347';
+        b.fillRect(bx, by, Math.max(0, Math.round(bw2 * Math.max(0, e.hp / e.maxHp))), bh2);
+        b.fillStyle = '#ffffff'; b.fillRect(bx, by, 1, 1);
       }
     }
 
-    // FX
-    run.fx.draw(ctx);
+    // 4) 픽셀 FX (파티클 · 슬래시 · 데미지 텍스트 · 플래시)
+    run.fx.draw(b, PS);
+    b.restore();
 
-    // 상단 배너 (보스 등장)
+    // 5) 타이밍 게이지 · 콤보 카운터 (아트 픽셀)
+    if (run.phase === 'battle') {
+      OMD.pixel.drawGauge(b, bw, bh, run.gauge, { perfectHalf: TIMING.perfectHalf, goodHalf: TIMING.goodHalf, time: run.time });
+    }
+    OMD.pixel.drawCombo(b, bw, run.combo, { pop: run.comboPop });
+
+    // 6) 아트 버퍼 → 표시 캔버스 (최근접 이웃 확대, imageSmoothingEnabled=false)
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bufCanvas, 0, 0, bw, bh, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+
+    // 7) 보스 등장 배너 (한글 가독성을 위해 표시 해상도로 오버레이)
     if (run.banner) {
       var bp = 1 - run.banner.t / run.banner.dur;
       var ba = Math.min(1, run.banner.t * 2.2);
       ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalAlpha = ba;
-      var bw2 = w * (0.2 + 0.7 * Math.min(1, bp * 3));
-      var by2 = h * 0.16;
-      var g = ctx.createLinearGradient(w / 2 - bw2 / 2, 0, w / 2 + bw2 / 2, 0);
+      var bw3 = w * (0.2 + 0.7 * Math.min(1, bp * 3));
+      var by3 = h * 0.16;
+      var g = ctx.createLinearGradient(w / 2 - bw3 / 2, 0, w / 2 + bw3 / 2, 0);
       g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.2, 'rgba(0,0,0,0.7)'); g.addColorStop(0.8, 'rgba(0,0,0,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g; ctx.fillRect(w / 2 - bw2 / 2, by2 - 20, bw2, 40);
+      ctx.fillStyle = g; ctx.fillRect(w / 2 - bw3 / 2, by3 - 20, bw3, 40);
       ctx.fillStyle = run.banner.color;
-      ctx.font = '900 20px "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+      ctx.font = '900 20px "Galmuri11", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.shadowColor = run.banner.color; ctx.shadowBlur = 12;
-      ctx.fillText(run.banner.text, w / 2, by2);
+      ctx.fillText(run.banner.text, w / 2, by3);
       ctx.restore();
     }
-    ctx.restore();
   }
 
   /* ============ HUD 동기화 ============ */
@@ -1025,6 +1301,14 @@
     allDungeonChips: allDungeonChips,
     isEventActive: isEventActive,
     defeat: defeat,
+    tapAttack: tapAttack,
+    TIMING: TIMING,
+    KILL_HEAL_PCT: KILL_HEAL_PCT,
+    judgeTiming: judgeTiming,
+    nextCombo: nextCombo,
+    timingMultiplier: timingMultiplier,
+    applyKillHeal: applyKillHeal,
+    calcTimingDamage: calcTimingDamage,
     _genFloors: genFloors
   };
 })();

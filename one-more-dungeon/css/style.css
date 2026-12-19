@@ -906,3 +906,83 @@ canvas { display: block; }
 @keyframes pulseGold { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.25); } }
 @keyframes chestBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(0.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+/* =========================================================
+   픽셀 아트 리마스터 테마 (도트 폰트 · 픽셀 테두리 · 하드 섀도)
+========================================================= */
+@font-face {
+  font-family: 'Galmuri11';
+  src: url('../fonts/Galmuri11.woff2') format('woff2');
+  font-weight: normal; font-style: normal; font-display: swap;
+}
+body, button, input, select, textarea {
+  font-family: 'Galmuri11', "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "NanumGothic", system-ui, sans-serif;
+}
+body { -webkit-font-smoothing: none; }
+canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+#battleCanvas { image-rendering: pixelated; }
+
+/* 은은한 도트 스캔라인 (터치 방해 없음) */
+#phone::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 80;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0 1px, rgba(0,0,0,0) 1px 3px);
+}
+
+/* 픽셀 코너(각진 모서리) */
+.card, .char-card, .dungeon-showcase, .detail-box, .meta-box, .history-card, .shop-item, .shop-head,
+.codex-card, .item-row, .bp-card, .modal-sheet, .toast, .gacha-hero, .banner, .enemy-hud,
+.lv-badge, .power-badge, .res, .kind-tag, .bp-line, .btn, .nav-btn, .icon-btn, .dchip, .chip,
+.entry-btn, .pull-btn, .shop-buy, .skill-up-btn, .codex-reward-btn, .bp-chest, .gr-card, .skill-btn,
+.paymode-btn, .rate-btn, .toggle-btn, .price-chip, .link-btn, .slot, .synth-item, .bp-item, .bp-streak,
+.battle-panel, .bp-reward-box, .slot-plus, .stat-cell, .stage-badge, .item-cost, .bn-badge, .battle-title #btFloor {
+  border-radius: 3px !important;
+}
+.b-dot { border-radius: 2px !important; }
+
+/* 하드 섀도 비벨 버튼 */
+.btn, .pull-btn, .entry-btn, .shop-buy, .skill-up-btn, .codex-reward-btn, .bp-btn, .paymode-btn,
+.rate-btn, .icon-btn, .nav-btn, .dchip, .chip, .bp-chest, .toggle-btn {
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.28) !important;
+  border-width: 2px !important;
+}
+.btn:active, .pull-btn:active, .entry-btn:active, .shop-buy:active, .skill-btn:active, .icon-btn:active,
+.dchip:active, .bp-chest:active, .nav-btn:active, .paymode-btn:active, .rate-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.1) !important;
+}
+.card, .char-card, .dungeon-showcase, .detail-box, .meta-box, .history-card, .shop-item, .codex-card, .bp-card, .modal-sheet {
+  border-width: 2px !important;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.5), 0 10px 30px rgba(0, 0, 0, 0.55) !important;
+}
+.bp-card { box-shadow: 0 6px 0 rgba(0, 0, 0, 0.55), 0 14px 40px rgba(0, 0, 0, 0.7) !important; }
+
+/* 상단바 · 하단 탭 · 전투 HUD */
+#topbar { border-bottom: 2px solid #1b2550; }
+#bottomnav { border-top: 2px solid #1b2550; }
+.nav-btn.active { box-shadow: inset 0 0 0 2px rgba(255, 207, 107, 0.55), 0 3px 0 rgba(0, 0, 0, 0.5) !important; }
+.nav-svg { shape-rendering: crispEdges; }
+.battle-top { border-bottom: 2px solid #1b2550; background: #0c1024; }
+.battle-dots { background: #080b18; border-bottom: 1px solid #141c3a; }
+.enemy-hud { background: linear-gradient(180deg, #101530, #0a0e20); border-bottom: 2px solid #1b2550; }
+.battle-canvas-wrap { background: #05070f; }
+.battle-bottom { border-top: 2px solid #1b2550; background: linear-gradient(0deg, #060814, #0b1026); }
+.skill-btn { border-width: 2px !important; }
+.skill-btn.ready { box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.14) !important; }
+
+/* 세그먼트(도트) 게이지 */
+.hpbar { border-radius: 0 !important; border: 2px solid #05070f !important; background: #0a0d1c !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 2px 0 rgba(0, 0, 0, 0.5) !important; height: 17px; }
+.hpbar.enemy { height: 18px; }
+.hpfill { border-radius: 0 !important; transition: width 0.12s steps(5, end); }
+.hpbar.enemy .hpfill { background: repeating-linear-gradient(90deg, #ff8b98 0 6px, #d63a50 6px 8px) !important; box-shadow: none !important; }
+.hpbar.player .hpfill { background: repeating-linear-gradient(90deg, #7dffb0 0 6px, #2f9a5a 6px 8px) !important; box-shadow: none !important; }
+.exp-bar, .exp-fill, .pity-bar, .pity-fill, .bar, .bar-fill { border-radius: 0 !important; }
+.exp-bar, .pity-bar, .bar { background: #0a0d1c !important; border: 1px solid #05070f; }
+.exp-fill { background: repeating-linear-gradient(90deg, #7fe3ff 0 5px, #3a8ad0 5px 6px) !important; }
+.pity-fill { background: repeating-linear-gradient(90deg, #ffd447 0 5px, #b07a10 5px 6px) !important; }
+.bar-fill { background: repeating-linear-gradient(90deg, #b46bff 0 5px, #6a3ac0 5px 6px) !important; }
+
+/* 가챠 결과 / 모달 */
+.gr-card { border-width: 2px !important; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5) !important; }
+.gacha-skip { border-radius: 3px !important; border-width: 2px !important; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5) !important; }
+.modal-backdrop { backdrop-filter: blur(2px); }
+.skill-cd { font-family: 'Galmuri11', monospace; }

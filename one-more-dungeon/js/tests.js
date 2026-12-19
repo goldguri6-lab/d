@@ -268,6 +268,149 @@
       return { pass: ok, detail: detail.join(', ') + ' | types=' + JSON.stringify(allTypes) };
     });
 
+    /* 14. 타이밍 판정 구간: PERFECT 코어 / GOOD / MISS 경계 */
+    check('timing: judgeTiming PERFECT/GOOD/MISS zone boundaries', function () {
+      var B = OMD.battle, T = B.TIMING;
+      var ok = true, checks = [];
+      function eq(pos, exp) { var g = B.judgeTiming(pos); checks.push(pos + '→' + g); if (g !== exp) ok = false; }
+      eq(0.5, 'PERFECT');
+      eq(0.5 - T.perfectHalf, 'PERFECT');
+      eq(0.5 + T.perfectHalf, 'PERFECT');
+      eq(0.5 - T.perfectHalf - 0.0001, 'GOOD');
+      eq(0.5 + T.perfectHalf + 0.0001, 'GOOD');
+      eq(0.5 - T.goodHalf, 'GOOD');
+      eq(0.5 + T.goodHalf, 'GOOD');
+      eq(0.5 - T.goodHalf - 0.0001, 'MISS');
+      eq(0.5 + T.goodHalf + 0.0001, 'MISS');
+      eq(0, 'MISS');
+      eq(1, 'MISS');
+      eq(-0.1, 'MISS');
+      var zones = 'perfect±' + T.perfectHalf + '(' + (T.perfectHalf * 2 * 100).toFixed(1) + '%), good±' + T.goodHalf + '(' + (T.goodHalf * 2 * 100).toFixed(1) + '%)';
+      return { pass: ok, detail: zones + ' | ' + checks.slice(0, 8).join(', ') + ' …' };
+    });
+
+    /* 15. 타이밍 배율 · 추가 피해 (PERFECT ≥ 1.8x, GOOD 1.0~1.15x, MISS 최소 피해) */
+    check('timing: damage multipliers (PERFECT 1.9x+ / GOOD 1.08x / MISS 0.3x)', function () {
+      var B = OMD.battle, T = B.TIMING;
+      var mP1 = B.timingMultiplier('PERFECT', 1);
+      var mP2 = B.timingMultiplier('PERFECT', 2);
+      var mPcap = B.timingMultiplier('PERFECT', T.comboCap + 20);
+      var mG = B.timingMultiplier('GOOD', 7);
+      var mM = B.timingMultiplier('MISS', 7);
+      var dP = B.calcTimingDamage(200, 10, 'PERFECT', 1, {});
+      var dG = B.calcTimingDamage(200, 10, 'GOOD', 1, {});
+      var dM = B.calcTimingDamage(200, 10, 'MISS', 0, {});
+      var ok = Math.abs(mP1 - T.perfectMult) < 1e-9 && mP1 >= 1.8 && Math.abs(mP2 - (mP1 + T.comboStep)) < 1e-9 &&
+        Math.abs(mPcap - (T.perfectMult + T.comboCap * T.comboStep)) < 1e-9 && mG >= 1.0 && mG <= 1.15 &&
+        mM < 0.5 && dP > dG && dG > dM && dP >= Math.round(dG * 1.5);
+      return { pass: ok, detail: 'mult PERFECT(combo1)=' + mP1 + ', (combo2)=' + mP2.toFixed(2) + ', cap=' + mPcap.toFixed(2) + ', GOOD=' + mG + ', MISS=' + mM + ' | dmg 200atk/10def: P=' + dP + ' G=' + dG + ' M=' + dM };
+    });
+
+    /* 16. PERFECT 연속 콤보 증가 · GOOD/MISS 시 초기화 */
+    check('timing: combo increments on PERFECT and resets on GOOD/MISS', function () {
+      var B = OMD.battle;
+      var combo = 0, ok = true, i;
+      for (i = 0; i < 10; i++) combo = B.nextCombo(combo, 'PERFECT');
+      if (combo !== 10) ok = false;
+      var m10 = B.timingMultiplier('PERFECT', combo);
+      var afterGood = B.nextCombo(combo, 'GOOD');
+      var afterMissFromGood = B.nextCombo(afterGood, 'MISS');
+      var afterPerfectAgain = B.nextCombo(afterMissFromGood, 'PERFECT');
+      if (afterGood !== 0 || afterMissFromGood !== 0 || afterPerfectAgain !== 1) ok = false;
+      var afterMissFrom10 = B.nextCombo(combo, 'MISS');
+      if (afterMissFrom10 !== 0) ok = false;
+      return { pass: ok, detail: '10×PERFECT → combo=' + combo + ' (mult ' + m10.toFixed(2) + 'x), then GOOD → ' + afterGood + ', MISS → ' + afterMissFrom10 + ', PERFECT again → ' + afterPerfectAgain };
+    });
+
+    /* 17. 몬스터 처치 회복량: 일반 5% · 정예 10% · 중간보스/보스 30% */
+    check('kill heal: normal 5%, elite 10%, mid-boss/boss 30% of max HP', function () {
+      var B = OMD.battle;
+      var P = B.KILL_HEAL_PCT;
+      var rN = B.applyKillHeal(100, 300, 'normal');
+      var rE = B.applyKillHeal(100, 300, 'elite');
+      var rM = B.applyKillHeal(100, 300, 'midboss');
+      var rB = B.applyKillHeal(100, 300, 'boss');
+      var rRound = B.applyKillHeal(10, 275, 'normal'); // 13.75 → 14
+      var ok = P.normal === 0.05 && P.elite === 0.10 && P.midboss === 0.30 && P.boss === 0.30 &&
+        rN.healed === 15 && rN.hp === 115 && rE.healed === 30 && rE.hp === 130 &&
+        rM.healed === 90 && rM.hp === 190 && rB.healed === 90 && rB.hp === 190 &&
+        rRound.healed === 14 && rRound.hp === 24;
+      return { pass: ok, detail: 'max300 hp100: normal +' + rN.healed + '(→' + rN.hp + '), elite +' + rE.healed + '(→' + rE.hp + '), midboss +' + rM.healed + '(→' + rM.hp + '), boss +' + rB.healed + '(→' + rB.hp + ') | 275: normal +' + rRound.healed + ' (' + (275 * 0.05) + ')' };
+    });
+
+    /* 18. 처치 회복 최대 체력 상한 (초과 회복 불가) */
+    check('kill heal: never exceeds max HP (Math.min cap)', function () {
+      var B = OMD.battle;
+      var a = B.applyKillHeal(290, 300, 'normal'); // +15 → 300 (10만 적용)
+      var b = B.applyKillHeal(300, 300, 'boss');   // 이미 최대 → 0
+      var c = B.applyKillHeal(50, 300, 'boss');    // +90 → 140
+      var d = B.applyKillHeal(295, 300, 'elite');  // +30 → 300 (5만)
+      var ok = a.hp === 300 && a.healed === 10 && b.hp === 300 && b.healed === 0 && c.hp === 140 && c.healed === 90 && d.hp === 300 && d.healed === 5;
+      return { pass: ok, detail: '290/300 normal→' + a.hp + '(+' + a.healed + '), 300/300 boss→+' + b.healed + ', 50/300 boss→' + c.hp + '(+' + c.healed + '), 295/300 elite→' + d.hp + '(+' + d.healed + ')' };
+    });
+
+    /* 19. 픽셀 스프라이트 양자화 · 외곽선 · 비트맵 폰트 */
+    check('pixel: quantized outlined sprites, multi-frame hero/monster, bitmap font', function () {
+      if (!OMD.pixel) return { pass: false, detail: 'OMD.pixel missing' };
+      function uniqueColors(cv) {
+        var d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        var set = {}, opaque = 0, transp = 0;
+        for (var i = 0; i < d.length; i += 4) {
+          if (d[i + 3] === 0) { transp++; continue; }
+          opaque++;
+          set[(d[i] << 16) | (d[i + 1] << 8) | d[i + 2]] = 1;
+        }
+        return { colors: Object.keys(set).length, opaque: opaque, transp: transp, has: function (r, g, b) { return !!set[(r << 16) | (g << 8) | b]; } };
+      }
+      var frames = [0, 1, 2, 3, 4].map(function (f) { return OMD.pixel.getHeroSprite('attack', f).canvas; });
+      var diff = 0;
+      for (var f = 1; f < frames.length; f++) {
+        var a = frames[f - 1].getContext('2d').getImageData(0, 0, frames[0].width, frames[0].height).data;
+        var b = frames[f].getContext('2d').getImageData(0, 0, frames[0].width, frames[0].height).data;
+        var changed = false;
+        for (var i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) { changed = true; break; }
+        if (changed) diff++;
+      }
+      var hero = uniqueColors(OMD.pixel.getHeroSprite('idle', 0).canvas);
+      var mon = OMD.pixel.getMonsterSprite('goblin', 'normal', 0).canvas;
+      var mc = uniqueColors(mon);
+      var flash = uniqueColors(OMD.pixel.getMonsterSprite('goblin', 'normal', 'flash').canvas);
+      var paletteLimit = OMD.pixel.monsterPaletteRgb('goblin').length + 1;
+      // 비트맵 폰트 렌더 확인
+      var tc = document.createElement('canvas'); tc.width = 90; tc.height = 20;
+      OMD.pixel.drawText(tc.getContext('2d'), 'PERFECT!', 45, 8, { scale: 1, color: '#ffd447', outline: '#000000' });
+      var td = tc.getContext('2d').getImageData(0, 0, 90, 20).data, lit = 0;
+      for (var j = 0; j < td.length; j += 4) if (td[j + 3] > 0) lit++;
+      var glyphOk = ['A', 'Z', '0', '9', '!', '+'].every(function (ch) { return !!OMD.pixel.FONT[ch]; });
+      var ok = hero.opaque > 200 && hero.transp > 200 && hero.colors <= 26 && hero.has(10, 8, 18) &&
+        mc.opaque > 200 && mc.colors <= paletteLimit && mc.has(10, 8, 18) &&
+        flash.colors === 1 && diff >= 3 && lit > 120 && glyphOk;
+      return { pass: ok, detail: 'hero colors=' + hero.colors + '/≤26 opaque=' + hero.opaque + ' outline=' + hero.has(10, 8, 18) + ' | goblin colors=' + mc.colors + '/≤' + paletteLimit + ' | flash colors=' + flash.colors + ' | attack frames differing=' + diff + '/4 | text pixels=' + lit };
+    });
+
+    /* 20. 픽셀 배경 · 타이밍 게이지 렌더 (아트 버퍼 draw 호출 무결성) */
+    check('pixel: dungeon backgrounds (9 themes) and timing gauge draw cleanly', function () {
+      if (!OMD.pixel) return { pass: false, detail: 'OMD.pixel missing' };
+      var themes = Object.keys(OMD.pixel.PX_THEMES);
+      var nonEmpty = 0;
+      themes.forEach(function (th) {
+        var cv = document.createElement('canvas'); cv.width = 130; cv.height = 110;
+        var c = cv.getContext('2d');
+        OMD.pixel.drawBackground(c, 130, 110, th, 1.3, {});
+        var d = c.getImageData(0, 0, 130, 110).data, lit = 0;
+        for (var i = 0; i < d.length; i += 4) if (d[i + 3] > 0) lit++;
+        if (lit > 130 * 110 * 0.9) nonEmpty++;
+      });
+      var gc = document.createElement('canvas'); gc.width = 130; gc.height = 60;
+      var g = gc.getContext('2d');
+      OMD.pixel.drawGauge(g, 130, 60, { active: true, pos: 0.5, result: null }, { time: 0.5 });
+      OMD.pixel.drawGauge(g, 130, 60, { active: false, pos: 0, result: 'PERFECT', resultT: 0.3 }, { time: 0.5 });
+      OMD.pixel.drawCombo(g, 130, 12, { pop: 1 });
+      var gd = g.getImageData(0, 0, 130, 60).data, glit = 0;
+      for (var k = 0; k < gd.length; k += 4) if (gd[k + 3] > 0) glit++;
+      return { pass: themes.length >= 9 && nonEmpty === themes.length && glit > 300, detail: 'themes=' + nonEmpty + '/' + themes.length + ' full-canvas, gauge+combo pixels=' + glit };
+    });
+
     var passed = results.filter(function (r) { return r.pass; }).length;
     var summary = { total: results.length, passed: passed, failed: results.length - passed, results: results };
     if (typeof console !== 'undefined') {

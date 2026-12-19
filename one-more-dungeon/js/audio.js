@@ -150,6 +150,54 @@
     charge: function () {
       noise({ dur: 0.45, vol: 0.12, type: 'bandpass', freq: 200, freqTo: 3000, q: 1.5 });
       tone({ freq: 120, slide: 480, dur: 0.4, vol: 0.12, type: 'sawtooth' });
+    },
+    /* ---------- 타이밍 전투 전용 (칩튠/임팩트) ---------- */
+    gaugeStart: function () {
+      tone({ freq: 880, slide: 1320, dur: 0.07, vol: 0.09, type: 'square' });
+    },
+    gaugeTick: function (stage) {
+      if (stage >= 2) tone({ freq: 1568, dur: 0.035, vol: 0.08, type: 'square' });
+      else tone({ freq: 1046, dur: 0.03, vol: 0.055, type: 'square' });
+    },
+    swing: function () {
+      noise({ dur: 0.07, vol: 0.13, type: 'highpass', freq: 2600, freqTo: 800 });
+      tone({ freq: 520, slide: 240, dur: 0.05, vol: 0.05, type: 'triangle' });
+    },
+    perfectCrit: function () {
+      // 금빛 크리티컬: 저음 임팩트 + 노이즈 + 반짝이는 아르페지오
+      noise({ dur: 0.2, vol: 0.3, freq: 2600, freqTo: 180 });
+      tone({ freq: 150, slide: 42, dur: 0.22, vol: 0.3, type: 'square' });
+      tone({ freq: 75, slide: 38, dur: 0.26, vol: 0.22, type: 'triangle' });
+      chime([1046, 1318, 1568, 2093], 0.032, 0.15, 'square');
+      tone({ freq: 2093, dur: 0.28, vol: 0.08, type: 'triangle', delay: 0.09 });
+      noise({ dur: 0.12, vol: 0.1, type: 'highpass', freq: 3200, delay: 0.05 });
+    },
+    goodHit: function () {
+      noise({ dur: 0.1, vol: 0.2, freq: 1300, freqTo: 240 });
+      tone({ freq: 233, slide: 98, dur: 0.11, vol: 0.2, type: 'square' });
+      tone({ freq: 880, dur: 0.06, vol: 0.07, type: 'triangle' });
+    },
+    missWhiff: function () {
+      noise({ dur: 0.18, vol: 0.1, type: 'highpass', freq: 1500, freqTo: 280 });
+      tone({ freq: 294, slide: 110, dur: 0.18, vol: 0.12, type: 'sawtooth' });
+      tone({ freq: 147, dur: 0.1, vol: 0.08, type: 'square', delay: 0.05 });
+    },
+    comboUp: function (n) {
+      var base = 660 * Math.pow(1.059, Math.min(24, Math.max(0, n || 1)));
+      tone({ freq: base, dur: 0.07, vol: 0.11, type: 'square' });
+      tone({ freq: base * 1.5, dur: 0.1, vol: 0.09, type: 'square', delay: 0.055 });
+      tone({ freq: base * 2, dur: 0.12, vol: 0.06, type: 'triangle', delay: 0.1 });
+    },
+    killBurst: function () {
+      noise({ dur: 0.32, vol: 0.24, freq: 1600, freqTo: 110 });
+      tone({ freq: 190, slide: 48, dur: 0.26, vol: 0.22, type: 'square' });
+      chime([784, 1046, 1318], 0.04, 0.1, 'triangle');
+    },
+    killHeal: function () {
+      // 초록빛 회복 차임
+      chime([523, 659, 784, 1046], 0.055, 0.13, 'triangle');
+      tone({ freq: 1568, dur: 0.22, vol: 0.06, type: 'sine', delay: 0.12 });
+      tone({ freq: 1046, dur: 0.16, vol: 0.05, type: 'square', delay: 0.05 });
     }
   };
 
@@ -252,10 +300,10 @@
     if (ensure()) startMusic();
   }
 
-  function sfx(name) {
+  function sfx(name, arg) {
     if (!sfxOn) return;
     var fn = SFX[name];
-    if (fn) { try { fn(); } catch (e) {} }
+    if (fn) { try { fn(arg); } catch (e) {} }
   }
 
   function setSfx(on) { sfxOn = !!on; }
