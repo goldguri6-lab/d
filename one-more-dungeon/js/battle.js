@@ -53,7 +53,8 @@
     guardReduce: 0.5,      // GUARD 피해 경감 50%
     counterMult: 0.85,     // PARRY! 반격 피해 = 플레이어 공격력 × 0.85
     hitstop: 0.09,         // PARRY! 히트스톱(초)
-    comboGain: 1           // PARRY! 시 콤보 +1
+    comboGain: 1,          // PARRY! 시 콤보 +1
+    transitionGap: 0.4     // 적 공격 종료 → 내 차례 공격 게이지 오픈까지 실시간 대기(초) — 배속과 무관
   };
   function judgeParry(pos) {
     if (typeof pos !== 'number' || pos < 0 || pos > 1) return 'MISS';
@@ -241,6 +242,7 @@
       potions: Math.max(0, Math.floor(state.potions || 0)),
       potionCd: 0,
       parry: freshParry(),
+      turnGap: 0,
       parryStats: { total: 0, parry: 0, guard: 0, miss: 0 },
       /* --- 타이밍 전투 상태 --- */
       combo: 0,
@@ -370,6 +372,7 @@
     run.pendingClear = null;
     run.gauge = { active: false, pos: 0, cd: 0.55, result: null, resultT: 0, tickStage: 0 };
     run.parry = freshParry();
+    run.turnGap = 0;
     run.potionCd = 0;
     var def = run.def;
     var list = [];
@@ -426,6 +429,9 @@
   /* 화면 탭 / 버튼 → 현재 게이지 위치로 공격 판정 */
   function tapAttack() {
     if (!run || run.phase !== 'battle') return { ok: false, reason: '전투 중이 아닙니다.' };
+    // 적 공격 차례·전환 대기 중에는 공격 입력을 절대 받지 않는다
+    if (run.parry && run.parry.active) return { ok: false, reason: '적 공격 차례에는 패링만 가능합니다.' };
+    if (run.turnGap > 0) return { ok: false, reason: '전환 대기 중입니다.' };
     var g = run.gauge;
     if (!g || !g.active) return { ok: false, reason: '게이지 준비 중' };
     var pos = g.pos;
@@ -526,7 +532,7 @@
     e.dyingT = 0.55;
     e.hp = 0;
     // 쓰러뜨린 적이 패링 텔레그래프 중이었다면 취소
-    if (run.parry && run.parry.active && run.enemies[run.parry.enemyIdx] === e) { run.parry.active = false; run.parry.pressed = true; }
+    if (run.parry && run.parry.active && run.enemies[run.parry.enemyIdx] === e) cancelParry(e);
     var sp = enemyScreenPos(e);
     run.kills++;
     // 픽셀 붕파 파티클 산개 (스프라이트 색 기반)
@@ -661,9 +667,18 @@
   function freshParry() {
     return { active: false, pos: 0, dur: PARRY.gaugeDur, enemyIdx: -1, result: null, resultT: 0, pressed: false, tickStage: 0 };
   }
+  /* 적 공격 종료 → 0.4초 실시간 전환 대기 시작 (공격 게이지는 닫힌 상태 유지, 늦은 탭은 무시) */
+  function beginTurnGap() {
+    run.turnGap = PARRY.transitionGap;
+    var g = run.gauge;
+    if (g) { g.active = false; g.pos = 0; g.tickStage = 0; g.cd = 0; g.result = null; g.resultT = 0; }
+  }
   function startParryTelegraph(e) {
     var idx = run.enemies.indexOf(e);
     if (idx < 0) return;
+    // 적 공격 차례 — 내 공격 게이지는 즉시 닫고 입력을 받지 않는다
+    if (run.gauge) { run.gauge.active = false; run.gauge.pos = 0; run.gauge.tickStage = 0; }
+    run.turnGap = 0;
     run.parry = { active: true, pos: 0, dur: PARRY.gaugeDur, enemyIdx: idx, result: null, resultT: 0, pressed: false, tickStage: 0 };
     run.parryStats.total++;
     OMD.audio.sfx('parryAlert');
@@ -674,6 +689,7 @@
     var pr = run.parry;
     if (!pr || !pr.active) return;
     pr.active = false; pr.pressed = true;
+    beginTurnGap();
     if (enemy && enemy.alive) enemy.atkTimer = enemy.interval;
   }
   /* 게이지가 끝까지 차면 미입력/실패 → 정상 피격 피해 */
@@ -682,6 +698,7 @@
     if (!pr || !pr.active) return;
     pr.active = false;
     pr.result = 'MISS'; pr.resultT = 0.55;
+    beginTurnGap();
     var e = run.enemies[pr.enemyIdx];
     if (!e || !e.alive) return;
     e.atkTimer = e.interval;
@@ -730,6 +747,7 @@
       run.fx.slash(cs.x, cs.y, -0.55, '#ffcf6b', cs.size * 0.55, false, 2);
       run.fx.ring(cs.x, cs.y, '#ff9a3d', 6, cs.size * 0.78, 0.4, 4);
       applyDamage(e, counter, false, true, { grade: 'PARRY' });
+      beginTurnGap();
       return { ok: true, grade: 'PARRY', counter: counter };
     }
 
@@ -738,6 +756,7 @@
       run.parryStats.guard++;
       e.atkTimer = e.interval;
       enemyAttack(e, 'GUARD');
+      beginTurnGap();
       return { ok: true, grade: 'GUARD' };
     }
 
@@ -1273,6 +1292,8 @@
   function update(dt) {
     if (!run) return;
     var rawDt = Math.min(0.05, Math.max(0, dt));
+    // 적 공격 종료 후 0.4초 전환 대기 — 실시간 기준(히트스톱 중에도 흐른다 · ×3 배속에서도 0.4초 유지)
+    if (run.turnGap > 0) run.turnGap = Math.max(0, run.turnGap - rawDt);
     // PERFECT 히트스톱 — 짧은 순간 프레임 정지
     if (run.hitstop > 0) { run.hitstop = Math.max(0, run.hitstop - rawDt); return; }
     var step = rawDt * run.speed;
@@ -1322,6 +1343,8 @@
         if (pr.tickStage === 0 && pr.pos >= 0.5 - PARRY.guardHalf) { pr.tickStage = 1; OMD.audio.sfx('parryTick', 1); }
         if (pr.tickStage === 1 && pr.pos >= 0.5 - PARRY.perfectHalf) { pr.tickStage = 2; OMD.audio.sfx('parryTick', 2); }
         if (pr.pos >= 1) parryTimeout();
+      } else if (run.turnGap > 0) {
+        // 전환 대기 0.4초: 내 공격 게이지·적 공격 타이머 모두 멈춤 (늦은 탭/연타는 무시)
       } else {
         if (g.active) {
           g.pos += rawDt / TIMING.gaugeDur;

@@ -473,6 +473,117 @@
       return { pass: ok, detail: 'incoming 100: PARRY→' + p.dmg + ', GUARD→' + g.dmg + ' (50%), MISS→' + m.dmg + ' | GUARD 1→' + gMin.dmg + ', 37→' + gOdd.dmg + ' | counter 200atk/10def→' + counter + ' (atk×' + P.counterMult + '), 20atk/200def→' + counterLow };
     });
 
+    /* 25–27. 턴 분리: 적 공격(패링) 차례 ↔ 내 공격 차례 · 0.4초 실시간 전환 대기 */
+    function withBattleEnv(fn) {
+      var prevGame = OMD.game, prevUi = OMD.ui;
+      var prevState = prevGame ? prevGame.state : null;
+      var sfxWas = (OMD.audio && OMD.audio.isSfxOn) ? OMD.audio.isSfxOn() : false;
+      if (!OMD.game) OMD.game = { state: OMD.save.defaultState(), save: function () {}, refresh: function () {} };
+      if (!OMD.ui) OMD.ui = { showBattle: function () {}, hideBattle: function () {}, onBattleFloorStart: function () {}, refreshAll: function () {}, toast: function () {} };
+      if (OMD.audio && OMD.audio.setSfx) OMD.audio.setSfx(false);
+      try { return fn(); }
+      finally {
+        try { if (OMD.battle.isActive()) OMD.battle.exitToMenu(); } catch (e) {}
+        if (OMD.audio && OMD.audio.setSfx) OMD.audio.setSfx(sfxWas);
+        if (prevGame && prevState) prevGame.state = prevState;
+        OMD.game = prevGame; OMD.ui = prevUi;
+      }
+    }
+    function prepDuel(speed) {
+      if (OMD.game) OMD.game.state = OMD.save.defaultState();
+      OMD.battle.start('goblin');
+      var r = OMD.battle.getState();
+      OMD.battle.setSpeed(speed);
+      for (var i = 0; i < r.enemies.length; i++) r.enemies[i].atkTimer = 99;
+      r.enemies[0].atkTimer = 0;
+      r.gauge.active = true; r.gauge.pos = 0.5; r.gauge.cd = 0; r.gauge.tickStage = 2;
+      OMD.battle.update(0.016);
+      return r;
+    }
+    function advanceUntil(OMDState, pred, maxT, dt) {
+      var t = 0, openedAt350 = false;
+      while (t < maxT && !pred(OMDState)) {
+        OMD.battle.update(dt); t += dt;
+        if (t <= 0.35 && OMDState.gauge.active) openedAt350 = true;
+      }
+      return { t: t, openedAt350: openedAt350 };
+    }
+
+    check('turn: enemy telegraph closes attack gauge, only parry input (PARRY), 0.4s real-time gap then attack gauge (x3)', function () {
+      return withBattleEnv(function () {
+        var B = OMD.battle, P = B.PARRY;
+        var r = prepDuel(3);
+        var telegraph = r.parry.active === true && r.gauge.active === false;
+        var atk0 = r.timingStats.attacks;
+        var blocked = B.tapAttack(); // 적 공격 차례 — 공격 입력 차단
+        var attackBlockedOk = blocked.ok === false && r.timingStats.attacks === atk0;
+        // 패링 판정 직전: 공격 게이지가 강제로 열려 있어도 패링 중에는 공격 입력이 절대 통과하지 않는다
+        r.gauge.active = true;
+        var blocked2 = B.tapAttack();
+        var forcedBlocked = blocked2.ok === false && r.timingStats.attacks === atk0;
+        r.gauge.active = false;
+        var hpBefore = r.enemies[0].hp;
+        r.parry.pos = 0.5;
+        var p = B.tapParry();
+        var parryOk = p.ok && p.grade === 'PARRY' && r.parryStats.parry === 1 && r.enemies[0].hp < hpBefore;
+        var gapAtStart = r.turnGap;
+        var gapBlocked = B.tapAttack().ok === false && B.tapParry().ok === false;
+        var adv = advanceUntil(r, function (s) { return s.gauge.active; }, 1.2, 1 / 60);
+        var gapOk = P.transitionGap === 0.4 && Math.abs(gapAtStart - 0.4) < 1e-9 && adv.t >= 0.4 - 1e-6 && adv.t <= 0.44 && !adv.openedAt350;
+        var attackAfter = B.tapAttack();
+        var afterOk = attackAfter.ok === true && r.timingStats.attacks === atk0 + 1 && r.parry.active === false;
+        var ok = telegraph && attackBlockedOk && forcedBlocked && parryOk && gapBlocked && gapOk && afterOk;
+        return { pass: ok, detail: 'telegraph: parry=' + telegraph + ' (gauge closed), tapAttack blocked=' + attackBlockedOk + '/' + forcedBlocked + ', PARRY ok=' + parryOk + ' (counter ' + (p.counter || 0) + '), gap=' + gapAtStart + 's (taps ignored=' + gapBlocked + '), gauge opened at ' + adv.t.toFixed(3) + 's real-time at ×3 (≤0.35s open? ' + adv.openedAt350 + '), attack after gap ok=' + afterOk };
+      });
+    });
+
+    check('turn: GUARD and no-input timeout (MISS) both wait 0.4s real-time before attack gauge opens', function () {
+      return withBattleEnv(function () {
+        var B = OMD.battle;
+        // --- GUARD ---
+        var r = prepDuel(3);
+        var hpG0 = r.player.hp;
+        r.parry.pos = 0.35; // ±0.22 안, ±0.07 밖 → GUARD
+        var g = B.tapParry();
+        var guardOk = g.ok && g.grade === 'GUARD' && r.player.hp < hpG0 && r.turnGap === 0.4 && r.gauge.active === false;
+        var advG = advanceUntil(r, function (s) { return s.gauge.active; }, 1.2, 1 / 60);
+        var guardGapOk = advG.t >= 0.4 - 1e-6 && advG.t <= 0.44 && !advG.openedAt350;
+        // --- 무입력 타임아웃 (MISS) ---
+        var r2 = prepDuel(3);
+        var hpM0 = r2.player.hp;
+        var tOut = 0;
+        while (r2.parry.active && tOut < 2) { B.update(1 / 60); tOut += 1 / 60; }
+        var timeoutOk = !r2.parry.active && r2.turnGap > 0.39 && r2.turnGap <= 0.4 && r2.player.hp <= hpM0 && r2.gauge.active === false;
+        var gapAtTimeout = r2.turnGap;
+        var lateBlocked = B.tapAttack().ok === false && B.tapParry().ok === false;
+        var advM = advanceUntil(r2, function (s) { return s.gauge.active; }, 1.2, 1 / 60);
+        var missGapOk = advM.t >= 0.4 - 0.02 && advM.t <= 0.46 && !advM.openedAt350;
+        var ok = guardOk && guardGapOk && timeoutOk && lateBlocked && missGapOk;
+        return { pass: ok, detail: 'GUARD gap open at ' + advG.t.toFixed(3) + 's (hp ' + hpG0 + '→' + Math.round(r.player.hp) + '), timeout after ' + tOut.toFixed(2) + 's → gap ' + gapAtTimeout.toFixed(3) + 's (hp ' + hpM0 + '→' + Math.round(r2.player.hp) + ', late taps ignored=' + lateBlocked + '), MISS gap open at ' + advM.t.toFixed(3) + 's' };
+      });
+    });
+
+    check('turn: 0.4s gap is real-time at both ×1 and ×3, and taps inside gap never count as attacks/MISS', function () {
+      return withBattleEnv(function () {
+        var B = OMD.battle;
+        function measure(speed) {
+          var r = prepDuel(speed);
+          r.parry.pos = 0.5;
+          B.tapParry();
+          var atk0 = r.timingStats.attacks, miss0 = r.timingStats.miss;
+          // 대기 구간(0~0.35초) 동안 연타해도 공격·MISS로 집계되지 않는다
+          var t = 0, dt = 1 / 60;
+          while (t + dt < 0.35) { B.update(dt); t += dt; if (t > 0.05) { B.tapAttack(); B.tapAttack(); } }
+          var ignored = r.timingStats.attacks === atk0 && r.timingStats.miss === miss0 && r.gauge.active === false && r.parry.active === false;
+          while (!r.gauge.active && t < 1.2) { B.update(dt); t += dt; }
+          return { openAt: t, ignored: ignored, gaugeOpen: r.gauge.active };
+        }
+        var m1 = measure(1), m3 = measure(3);
+        var ok = m1.gaugeOpen && m3.gaugeOpen && m1.openAt >= 0.4 - 1e-6 && m1.openAt <= 0.44 && m3.openAt >= 0.4 - 1e-6 && m3.openAt <= 0.44 && m1.ignored && m3.ignored && Math.abs(m1.openAt - m3.openAt) < 0.03;
+        return { pass: ok, detail: '×1 open ' + m1.openAt.toFixed(3) + 's, ×3 open ' + m3.openAt.toFixed(3) + 's (diff ' + Math.abs(m1.openAt - m3.openAt).toFixed(3) + 's), taps in gap ignored ×1=' + m1.ignored + ' ×3=' + m3.ignored };
+      });
+    });
+
     var passed = results.filter(function (r) { return r.pass; }).length;
     var summary = { total: results.length, passed: passed, failed: results.length - passed, results: results };
     if (typeof console !== 'undefined') {
