@@ -54,7 +54,8 @@
     counterMult: 0.85,     // PARRY! 반격 피해 = 플레이어 공격력 × 0.85
     hitstop: 0.09,         // PARRY! 히트스톱(초)
     comboGain: 1,          // PARRY! 시 콤보 +1
-    transitionGap: 0.4     // 적 공격 종료 → 내 차례 공격 게이지 오픈까지 실시간 대기(초) — 배속과 무관
+    transitionGap: 0.4,    // 적 공격 종료 → 내 차례 공격 게이지 오픈까지 실시간 대기(초) — 배속과 무관
+    earlyLock: 0.35        // 너무 이른 탭(판정 구간 전)은 기회를 소모하지 않고 이 실시간(초) 뒤 재입력 가능
   };
   function judgeParry(pos) {
     if (typeof pos !== 'number' || pos < 0 || pos > 1) return 'MISS';
@@ -767,7 +768,7 @@
 
   /* ============ 적 공격 패링 (텔레그래프 → PARRY! / GUARD / MISS) ============ */
   function freshParry() {
-    return { active: false, pos: 0, dur: PARRY.gaugeDur, enemyIdx: -1, result: null, resultT: 0, pressed: false, tickStage: 0 };
+    return { active: false, pos: 0, dur: PARRY.gaugeDur, enemyIdx: -1, result: null, resultT: 0, pressed: false, tickStage: 0, earlyT: 0 };
   }
   /* 적 공격 종료 → 0.4초 실시간 전환 대기 시작 (공격 게이지는 닫힌 상태 유지, 늦은 탭은 무시) */
   function beginTurnGap() {
@@ -781,7 +782,7 @@
     // 적 공격 차례 — 내 공격 게이지는 즉시 닫고 입력을 받지 않는다
     if (run.gauge) { run.gauge.active = false; run.gauge.pos = 0; run.gauge.tickStage = 0; }
     run.turnGap = 0;
-    run.parry = { active: true, pos: 0, dur: parryGaugeDur(), enemyIdx: idx, result: null, resultT: 0, pressed: false, tickStage: 0 };
+    run.parry = { active: true, pos: 0, dur: parryGaugeDur(), enemyIdx: idx, result: null, resultT: 0, pressed: false, tickStage: 0, earlyT: 0 };
     run.parryStats.total++;
     OMD.audio.sfx('parryAlert');
     var sp = enemyScreenPos(e);
@@ -815,9 +816,18 @@
     if (pr.pressed) return { ok: false, reason: '이미 입력했습니다.' };
     var e = run.enemies[pr.enemyIdx];
     if (!e || !e.alive) { cancelParry(null); return { ok: false, reason: '대상이 없습니다.' }; }
+    var L = computeLayout();
+    // 너무 이른 탭(판정 구간이 열리기 전): 기회를 소모하지 않고 짧은 재입력 대기만 건다.
+    // (예전에는 이 탭이 1회 입력을 소모해 정작 중앙의 제대로 된 탭이 '이미 입력했습니다'로 무시되었다)
+    if (pr.pos < 0.5 - PARRY.guardHalf) {
+      if (pr.earlyT > 0) return { ok: false, grade: 'EARLY', reason: '너무 이릅니다.' };
+      pr.earlyT = PARRY.earlyLock;
+      run.fx.text(L.w * 0.5, L.h * 0.27, 'TOO EARLY', { color: '#c8d0ec', size: 22, vy: -12, life: 0.4, outline: '#141422' });
+      OMD.audio.sfx('missWhiff');
+      return { ok: false, grade: 'EARLY', reason: '너무 이릅니다.' };
+    }
     pr.pressed = true;
     var grade = judgeParry(pr.pos);
-    var L = computeLayout();
     var pp = { x: L.playerX, y: L.groundY - L.playerH * 0.58 };
 
     if (grade === 'PARRY') {
@@ -862,7 +872,7 @@
       return { ok: true, grade: 'GUARD' };
     }
 
-    // MISS — 너무 이르거나 늦음: 입력만 소모, 게이지는 계속 진행되어 끝에 정상 피격
+    // MISS — 너무 늦은 탭: 입력만 소모, 게이지는 계속 진행되어 끝에 정상 피격
     run.parryStats.miss++;
     pr.result = 'MISS'; pr.resultT = 0.45;
     run.fx.text(L.w * 0.5, L.h * 0.26, 'MISS!', { color: '#9aa3c0', size: 24, vy: -14, life: 0.6, outline: '#10101c' });
@@ -1455,6 +1465,64 @@
     else if (act === 'endlessQuit') { hidePanel(); finishEndless('quit'); }
   }
 
+  /* ============ 입력 헬퍼 (터치·포인터 — 단위 테스트 공유) ============ */
+  function nowMs() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+  /* 버튼 입력: pointerdown(누름)에서 1회 처리하고, 같은 탭에서 뒤따라오는 합성 click은 한 번 건너뛴다.
+     키보드(Enter/Space)·구형 브라우저의 click만 있으면 click 폴백으로 처리한다. */
+  function makePressClickDeduper(releaseDelayMs) {
+    var delay = (releaseDelayMs === undefined) ? 450 : releaseDelayMs;
+    var armed = false, skipUntil = -1;
+    return {
+      down: function () { armed = true; skipUntil = Infinity; return true; },
+      up: function (now) { if (armed && skipUntil === Infinity) skipUntil = (now || 0) + delay; },
+      cancel: function () { armed = false; skipUntil = -1; },
+      click: function (now) {
+        now = now || 0;
+        if (armed && now <= skipUntil) { armed = false; skipUntil = -1; return false; }
+        armed = false; skipUntil = -1;
+        return true;
+      }
+    };
+  }
+  /* 전투 필드 탭이 컨트롤(버튼·스킬 줄·패널)에 닿은 것인지 — 컨트롤은 자기 핸들러만 타야 한다 */
+  function isBattleControlTarget(target) {
+    if (!target || !target.closest) return false;
+    return !!target.closest('button, [data-act], .battle-actions, .battle-panel, #battleOverlayPanel');
+  }
+  /* 터치 입력 연결: PointerEvent가 있으면 pointerdown 하나로 통일(터치·펜·마우스),
+     없으면 touchstart + mousedown 폴백 (touchstart 뒤 합성 mousedown은 무시) */
+  function bindPress(el, handler) {
+    if (!el) return;
+    if (window.PointerEvent) {
+      el.addEventListener('pointerdown', function (ev) {
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        if (ev.isPrimary === false) return;
+        handler(ev);
+      });
+    } else {
+      var lastTouch = -1e9;
+      el.addEventListener('touchstart', function (ev) { lastTouch = nowMs(); handler(ev); }, { passive: false });
+      el.addEventListener('mousedown', function (ev) {
+        if (ev.button !== 0) return;
+        if (nowMs() - lastTouch < 800) return;
+        handler(ev);
+      });
+    }
+  }
+
+  function pressParryButton(parBtn) {
+    if (!run || run.phase !== 'battle') return;
+    var r = tapParry();
+    if (!r.ok) {
+      OMD.audio.sfx('error');
+      parBtn.classList.remove('deny');
+      void parBtn.offsetWidth;
+      parBtn.classList.add('deny');
+      setTimeout(function () { parBtn.classList.remove('deny'); }, 170);
+    }
+    syncHud(true);
+  }
+
   function init() {
     if (panelBound) return;
     var el = panelEl();
@@ -1486,25 +1554,39 @@
       }
       syncHud(true);
     });
-    // 패링 버튼 (텔레그래프 중에만 유효)
+    // 패링 버튼: 손가락이 '닿는 순간'(pointerdown)에 바로 판정 — 손을 뗄 때(click)까지 기다리지 않는다.
+    // 같은 탭에서 뒤따라오는 click은 한 번만 건너뛰어 이중 발동을 막고, 키보드/구형 브라우저는 click 폴백.
     var parBtn = document.getElementById('btParry');
-    if (parBtn) parBtn.addEventListener('click', function () {
+    if (parBtn) {
+      var parDedup = makePressClickDeduper(700);
+      var parryPress = function (ev) {
+        if (!run || run.phase !== 'battle') return;
+        if (ev && ev.cancelable && ev.preventDefault) ev.preventDefault();
+        if (OMD.audio && OMD.audio.unlock) OMD.audio.unlock();
+        pressParryButton(parBtn);
+      };
+      bindPress(parBtn, function (ev) { parDedup.down(); parryPress(ev); });
+      var parRelease = function () { parDedup.up(nowMs()); };
+      parBtn.addEventListener('pointerup', parRelease);
+      parBtn.addEventListener('pointercancel', function () { parDedup.cancel(); });
+      parBtn.addEventListener('touchend', parRelease, { passive: true });
+      parBtn.addEventListener('touchcancel', function () { parDedup.cancel(); }, { passive: true });
+      parBtn.addEventListener('mouseup', parRelease);
+      parBtn.addEventListener('click', function () {
+        if (!parDedup.click(nowMs())) return; // 방금 누름에서 이미 처리됨
+        if (!run || run.phase !== 'battle') return;
+        if (OMD.audio && OMD.audio.unlock) OMD.audio.unlock();
+        pressParryButton(parBtn);
+      });
+    }
+    // 전투 필드 전체(캔버스·타이밍 바·적 HUD 등) → 패링 텔레그래프 중이면 패링, 아니면 타이밍 공격
+    // (버튼·스킬 줄·패널은 각자 핸들러가 처리하므로 제외)
+    var btlEl = document.getElementById('battle');
+    if (btlEl) bindPress(btlEl, function (ev) {
       if (!run || run.phase !== 'battle') return;
-      var r = tapParry();
-      if (!r.ok) {
-        OMD.audio.sfx('error');
-        parBtn.classList.remove('deny');
-        void parBtn.offsetWidth;
-        parBtn.classList.add('deny');
-        setTimeout(function () { parBtn.classList.remove('deny'); }, 170);
-      }
-      syncHud(true);
-    });
-    // 전투 화면 탭(또는 스페이스) → 패링 텔레그래프 중이면 패링, 아니면 타이밍 공격 · Shift = 패링
-    var cv = document.getElementById('battleCanvas');
-    if (cv) cv.addEventListener('pointerdown', function (ev) {
-      if (!run || run.phase !== 'battle') return;
-      if (ev && ev.preventDefault) ev.preventDefault();
+      if (isBattleControlTarget(ev.target)) return;
+      if (ev && ev.cancelable && ev.preventDefault) ev.preventDefault();
+      if (OMD.audio && OMD.audio.unlock) OMD.audio.unlock();
       if (run.parry && run.parry.active) tapParry(); else tapAttack();
       syncHud(true);
     });
@@ -1606,6 +1688,7 @@
       }
       if (pr.active) {
         // 패링 게이지 — 실시간(rawDt) 기준이라 ×3 배속에서도 같은 속도로 조작 가능 (무한 모드는 단계별 dur)
+        if (pr.earlyT > 0) pr.earlyT = Math.max(0, pr.earlyT - rawDt);
         pr.pos += rawDt / (pr.dur || parryGaugeDur());
         if (pr.tickStage === 0 && pr.pos >= 0.5 - PARRY.guardHalf) { pr.tickStage = 1; OMD.audio.sfx('parryTick', 1); }
         if (pr.tickStage === 1 && pr.pos >= 0.5 - PARRY.perfectHalf) { pr.tickStage = 2; OMD.audio.sfx('parryTick', 2); }
@@ -1941,6 +2024,8 @@
     endlessStageFloors: endlessStageFloors,
     atkGaugeDur: atkGaugeDur,
     parryGaugeDur: parryGaugeDur,
-    finishEndless: finishEndless
+    finishEndless: finishEndless,
+    _makePressClickDeduper: makePressClickDeduper,
+    _isBattleControlTarget: isBattleControlTarget
   };
 })();

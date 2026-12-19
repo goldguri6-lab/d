@@ -804,6 +804,118 @@
       return { pass: defOk && legacyOk && enOk && koOk, detail: 'default lang=' + def.settings.lang + ', legacy merge lang=en: ' + legacyOk + ', EN sample ok=' + enOk + ' ("던전 입장 ⚔"→"' + OMD.i18n.translateString('던전 입장 ⚔') + '"), KO toggle ok=' + koOk + ', dict keys=' + Object.keys(OMD.i18n.dict).length };
     });
 
+    /* 34. 패링 터치: 너무 이른 탭은 패링 기회를 소모하지 않는다 (다시 탭하면 PARRY 가능 · 0.4초 전환 대기 유지) */
+    check('parry touch: too-early tap does not burn the attempt; later PARRY works, 0.4s gap kept', function () {
+      return withBattleEnv(function () {
+        var B = OMD.battle, P = B.PARRY;
+        var r = prepDuel(3);
+        var hp0 = r.player.hp, eHp0 = r.enemies[0].hp;
+        var earlyPos = 0.5 - P.guardHalf - 0.05; // 판정 구간 전 (too early)
+        r.parry.pos = earlyPos;
+        var r1 = B.tapParry();
+        var earlyOk = r1.ok === false && r1.grade === 'EARLY' && r.parry.active === true && r.parry.pressed === false && r.player.hp === hp0 && r.turnGap === 0;
+        var lockOk = P.earlyLock > 0 && Math.abs(r.parry.earlyT - P.earlyLock) < 1e-9;
+        // earlyLock 동안의 재탭은 무시(연타 방지) — 기회는 계속 남아 있다
+        r.parry.pos = 0.5 - P.guardHalf - 0.01;
+        var r2 = B.tapParry();
+        var spamOk = r2.ok === false && r2.grade === 'EARLY' && r.parry.active === true && r.parry.pressed === false;
+        // earlyLock은 실시간(rawDt) 기준 — ×3 배속에서도 같은 시간이 흐른 뒤 재입력 가능
+        var waited = 0; while (r.parry.earlyT > 0 && waited < 1) { B.update(1 / 60); waited += 1 / 60; }
+        var lockTimeOk = waited >= P.earlyLock - 0.02 && waited <= P.earlyLock + 0.03;
+        // 이제 정확한 중앙 탭 → PARRY! (피해 0 + 반격 + 콤보 +1 + 0.4초 전환)
+        r.parry.pos = 0.5;
+        var comboBefore = r.combo;
+        var r3 = B.tapParry();
+        var comboAfterParry = r.combo;
+        var parryOk = r3.ok === true && r3.grade === 'PARRY' && r.parryStats.parry === 1 && r.enemies[0].hp < eHp0 && r.player.hp === hp0 && comboAfterParry === comboBefore + P.comboGain && r.turnGap === P.transitionGap && r.gauge.active === false;
+        // 중복 탭은 한 번만 처리된다
+        var r4 = B.tapParry();
+        var doubleOk = r4.ok === false && r.parryStats.parry === 1;
+        // 0.4초 전환 대기 동안 입력 무시 → 대기 후 게이지 오픈
+        var atk0 = r.timingStats.attacks;
+        var gapBlocked = B.tapAttack().ok === false && B.tapParry().ok === false;
+        var adv = advanceUntil(r, function (s) { return s.gauge.active; }, 1.2, 1 / 60);
+        var gapOk = adv.t >= 0.4 - 1e-6 && adv.t <= 0.44 && !adv.openedAt350 && r.timingStats.attacks === atk0;
+        var afterOk = B.tapAttack().ok === true && r.timingStats.attacks === atk0 + 1;
+        var ok = earlyOk && lockOk && spamOk && lockTimeOk && parryOk && doubleOk && gapBlocked && gapOk && afterOk;
+        return { pass: ok, detail: 'early tap pos=' + earlyPos.toFixed(2) + ' → ok=' + r1.ok + ' grade=' + r1.grade + ', parry stays active=' + earlyOk + ' (pressed at that time=false, hp ' + hp0 + '→' + Math.round(hp0) + '), earlyLock=' + P.earlyLock + 's rearmed after ' + waited.toFixed(3) + 's, spam tap ignored=' + spamOk + ', then center PARRY=' + parryOk + ' (counter ' + (r3.counter || 0) + ', combo ' + comboBefore + '→' + comboAfterParry + '), double tap ignored=' + doubleOk + ', taps in 0.4s gap ignored=' + gapBlocked + ', gauge opened at ' + adv.t.toFixed(3) + 's, attack after gap=' + afterOk };
+      });
+    });
+
+    /* 35. 패링 터치: 너무 늦은 탭은 기존대로 입력을 소모하고 타임아웃 피격 */
+    check('parry touch: late tap still consumes the single attempt (timeout MISS → full damage, 0.4s gap)', function () {
+      return withBattleEnv(function () {
+        var B = OMD.battle, P = B.PARRY;
+        var r = prepDuel(3);
+        var hp0 = r.player.hp;
+        r.parry.pos = 0.5 + P.guardHalf + 0.05; // 판정 구간 이후 (too late)
+        var l1 = B.tapParry();
+        var lateOk = l1.ok === true && l1.grade === 'MISS' && r.parry.pressed === true && r.parry.active === true && r.parryStats.miss === 1;
+        var l2 = B.tapParry();
+        var lockedOk = l2.ok === false && r.parryStats.miss === 1;
+        var t = 0; while (r.parry.active && t < 1.5) { B.update(1 / 60); t += 1 / 60; }
+        var dmgOk = !r.parry.active && r.player.hp < hp0 && r.turnGap > 0.39 && r.turnGap <= 0.4 && r.gauge.active === false;
+        var ok = lateOk && lockedOk && dmgOk;
+        return { pass: ok, detail: 'late tap pos=0.77 → grade=' + l1.grade + ', pressed=' + r.parry.pressed + ', second tap ignored=' + lockedOk + ', timeout after ' + t.toFixed(2) + 's → hp ' + hp0 + '→' + Math.round(r.player.hp) + ', gap=' + r.turnGap.toFixed(3) + 's' };
+      });
+    });
+
+    /* 36. 패링 터치: 누름(pointerdown) 1회 처리 + 합성 click 이중 발동 방지 · 키보드 click 폴백 */
+    check('parry touch: pointerdown press counts once, trailing click is skipped, keyboard/fallback click still works', function () {
+      var B = OMD.battle;
+      var g1 = B._makePressClickDeduper(700);
+      var d1 = g1.down();
+      g1.up(1000);
+      var synClick = g1.click(1005); // 같은 탭에서 뒤따라오는 합성 click → 건너뜀
+      var kbClick = g1.click(2000);  // 키보드/폴백 click → 처리
+      var g2 = B._makePressClickDeduper(700);
+      g2.down(); g2.up(1000);
+      var heldClick = g2.click(1500); // 길게 누르고 뗀 뒤의 click (400ms 뒤) → 건너뜀
+      var afterWin = g2.click(1800);  // 유예 시간이 지난 click → 처리
+      var g3 = B._makePressClickDeduper(700);
+      g3.down(); g3.cancel();
+      var afterCancel = g3.click(1010); // 취소된 포인터 뒤의 click → 처리
+      var ok = d1 === true && synClick === false && kbClick === true && heldClick === false && afterWin === true && afterCancel === true;
+      return { pass: ok, detail: 'down→processed=' + d1 + ', click 5ms after release skipped=' + (synClick === false) + ', keyboard click handled=' + kbClick + ', 400ms-after-release click skipped=' + (heldClick === false) + ', click after dedupe window handled=' + afterWin + ', click after pointercancel handled=' + afterCancel };
+    });
+
+    /* 37. 패링 터치: 전투 필드 영역(캔버스·타이밍 바·적 HUD)은 필드 탭, 버튼·스킬·패널은 컨트롤로 분리 */
+    check('parry touch: field targets (canvas/timing bar/HUD) accepted; buttons, skills, potion, panel excluded', function () {
+      var B = OMD.battle;
+      var cv = document.createElement('canvas'); cv.id = 'battleCanvas';
+      var wrap = document.createElement('div'); wrap.className = 'battle-canvas-wrap'; wrap.appendChild(cv);
+      var hud = document.createElement('div'); hud.className = 'enemy-hud';
+      var topTitle = document.createElement('div'); topTitle.className = 'battle-title';
+      var par = document.createElement('button'); par.id = 'btParry';
+      var pot = document.createElement('button'); pot.id = 'btPotion';
+      var actions = document.createElement('div'); actions.className = 'battle-actions';
+      var skillBtn = document.createElement('button'); skillBtn.setAttribute('data-skill', 'strike'); actions.appendChild(skillBtn);
+      var panel = document.createElement('div'); panel.id = 'battleOverlayPanel'; panel.className = 'battle-panel hidden'; var pbtn = document.createElement('button'); pbtn.setAttribute('data-act', 'next'); panel.appendChild(pbtn);
+      var langBtn = document.createElement('button'); langBtn.id = 'btnLangBattle'; langBtn.setAttribute('data-act', 'toggle-lang');
+      var fieldOk = B._isBattleControlTarget(cv) === false && B._isBattleControlTarget(wrap) === false && B._isBattleControlTarget(hud) === false && B._isBattleControlTarget(topTitle) === false;
+      var ctrlOk = B._isBattleControlTarget(par) === true && B._isBattleControlTarget(pot) === true && B._isBattleControlTarget(skillBtn) === true && B._isBattleControlTarget(pbtn) === true && B._isBattleControlTarget(panel) === true && B._isBattleControlTarget(langBtn) === true;
+      var ok = fieldOk && ctrlOk;
+      return { pass: ok, detail: 'field taps accepted (canvas=' + (B._isBattleControlTarget(cv) === false) + ', wrap=' + (B._isBattleControlTarget(wrap) === false) + ', enemyHud=' + (B._isBattleControlTarget(hud) === false) + ', title=' + (B._isBattleControlTarget(topTitle) === false) + ') | controls excluded (parryBtn=' + (B._isBattleControlTarget(par) === true) + ', potionBtn=' + (B._isBattleControlTarget(pot) === true) + ', skillBtn=' + (B._isBattleControlTarget(skillBtn) === true) + ', panel=' + (B._isBattleControlTarget(panel) === true) + ', panelBtn=' + (B._isBattleControlTarget(pbtn) === true) + ', langBtn=' + (B._isBattleControlTarget(langBtn) === true) + ')' };
+    });
+
+    /* 38. i18n 실시간 토글: DOM을 다시 그리지 않고 EN↔KO 즉시 전환 (패링·포션·프롬프트·무한 모드·단위) */
+    check('i18n: live EN↔KO toggle rewrites visible DOM text in place (parry/potion/prompt/endless/units)', function () {
+      if (!OMD.i18n) return { pass: false, detail: 'OMD.i18n missing' };
+      var prev = OMD.i18n.lang;
+      var phone = document.createElement('div'); phone.id = 'phone';
+      phone.innerHTML = '<span id="lt1">패링</span><span id="lt2">포션</span><span id="lt3">적 공격 타이밍에 맞춰 누르세요</span><span id="lt4">무한 모드</span><span id="lt5">1.2만</span><span id="lt6">던전 입장 ⚔</span><span id="lt7">기본 보스 + 작은 왕관과 무기</span>';
+      document.body.appendChild(phone);
+      function txt(id) { var e = phone.querySelector('#' + id); return e ? e.textContent : ''; }
+      OMD.i18n.setLang('en');
+      var enOk = txt('lt1') === 'Parry' && txt('lt2') === 'Potion' && txt('lt3') === 'Press on the enemy attack timing' && txt('lt4') === 'Endless Mode' && txt('lt5') === '12K' && txt('lt6') === 'Enter Dungeon ⚔' && txt('lt7') === 'Base boss + a small crown and weapon';
+      var enSnap = [txt('lt1'), txt('lt2'), txt('lt3'), txt('lt4'), txt('lt5'), txt('lt6'), txt('lt7')].join(' | ');
+      OMD.i18n.setLang('ko');
+      var koOk = txt('lt1') === '패링' && txt('lt2') === '포션' && txt('lt3') === '적 공격 타이밍에 맞춰 누르세요' && txt('lt4') === '무한 모드' && txt('lt5') === '1.2만' && txt('lt6') === '던전 입장 ⚔' && txt('lt7') === '기본 보스 + 작은 왕관과 무기';
+      OMD.i18n.setLang(prev);
+      document.body.removeChild(phone);
+      return { pass: enOk && koOk, detail: 'EN=[' + enSnap + '] | KO restored=' + koOk };
+    });
+
     var passed = results.filter(function (r) { return r.pass; }).length;
     var summary = { total: results.length, passed: passed, failed: results.length - passed, results: results };
     if (typeof console !== 'undefined') {

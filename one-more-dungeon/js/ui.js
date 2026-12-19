@@ -65,8 +65,21 @@
 
   function refreshAll() {
     renderTopbar();
+    syncLangButtons();
     renderTab(ui.tab);
     if (ui.modal) renderModal();
+  }
+
+  /* 상단 바·전투 상단의 EN/KO 토글 버튼 표시를 현재 언어와 맞춘다 */
+  function syncLangButtons() {
+    var cur = (OMD.i18n && OMD.i18n.lang === 'ko') ? 'ko' : 'en';
+    var btns = document.querySelectorAll('.lang-btn');
+    for (var i = 0; i < btns.length; i++) {
+      var en = btns[i].querySelector('.lg-en'), ko = btns[i].querySelector('.lg-ko');
+      if (en) en.classList.toggle('on', cur === 'en');
+      if (ko) ko.classList.toggle('on', cur === 'ko');
+      btns[i].setAttribute('data-lang', cur);
+    }
   }
 
   /* =========================================================
@@ -912,6 +925,7 @@
   function showBattle() {
     var el = $('battle');
     if (el) el.classList.remove('hidden');
+    syncLangButtons();
     OMD.render.paintIcons($('battle'));
     requestAnimationFrame(function () { OMD.battle.resize(); });
   }
@@ -1105,8 +1119,21 @@
         s.settings.lang = nl;
         if (OMD.i18n) OMD.i18n.setLang(nl);
         save();
+        syncLangButtons();
         OMD.audio.sfx('tab');
         renderModal();
+        break;
+      }
+      case 'toggle-lang': {
+        var curL = (OMD.i18n && OMD.i18n.lang === 'ko') ? 'ko' : 'en';
+        var nextL = curL === 'en' ? 'ko' : 'en';
+        s.settings.lang = nextL;
+        if (OMD.i18n) OMD.i18n.setLang(nextL);
+        save();
+        syncLangButtons();
+        OMD.audio.sfx('tab');
+        if (ui.modal) renderModal();
+        toast(nextL === 'ko' ? '한국어로 전환되었습니다.' : 'Switched to English.', '', 1100);
         break;
       }
       case 'toggle-music':
@@ -1155,12 +1182,14 @@
     // 첫 사용자 제스처에서 오디오 잠금 해제
     document.addEventListener('pointerdown', function once() { OMD.audio.unlock(); document.removeEventListener('pointerdown', once); });
     OMD.render.paintIcons($('topbar'));
+    syncLangButtons();
   }
 
   OMD.ui = {
     init: init,
     refreshAll: refreshAll,
     refreshTopbar: renderTopbar,
+    syncLangButtons: syncLangButtons,
     renderTab: renderTab,
     switchTab: switchTab,
     toast: toast,

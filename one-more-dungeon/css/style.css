@@ -31,8 +31,10 @@ html, body {
   line-height: 1.35;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
-button { font-family: inherit; color: inherit; cursor: pointer; }
+button { font-family: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-touch-callout: none; }
 button:disabled { cursor: default; opacity: 0.45; }
 canvas { display: block; }
 .hidden { display: none !important; }
@@ -696,8 +698,8 @@ canvas { display: block; }
 .hpbar.player .hpfill { background: linear-gradient(180deg, #6fff9a, #2f9a5a); box-shadow: 0 0 10px rgba(80, 230, 130, 0.45); }
 .hptext { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 900; color: #fff; text-shadow: 0 1px 3px #000, 0 0 4px #000; letter-spacing: 0.2px; }
 
-.battle-canvas-wrap { flex: 1 1 auto; position: relative; min-height: 0; overflow: hidden; }
-#battleCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.battle-canvas-wrap { flex: 1 1 auto; position: relative; min-height: 0; overflow: hidden; touch-action: none; }
+#battleCanvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; -webkit-tap-highlight-color: transparent; }
 
 .battle-bottom {
   flex: 0 0 auto;
@@ -987,6 +989,23 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 .modal-backdrop { backdrop-filter: blur(2px); }
 .skill-cd { font-family: 'Galmuri11', monospace; }
 
+/* ============ 언어 토글 (EN / KO) — 상단 바 · 전투 상단 ============ */
+.lang-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 1px;
+  height: 32px; min-height: 32px; padding: 0 6px;
+  border-radius: 10px; border: 1px solid var(--line2);
+  background: rgba(20, 28, 56, 0.9); color: var(--muted);
+  font-size: 10px; font-weight: 900; letter-spacing: 0.2px; line-height: 1;
+  flex: 0 0 auto; white-space: nowrap;
+  touch-action: manipulation; -webkit-touch-callout: none;
+}
+.lang-btn .lg { padding: 3px 3px; border-radius: 5px; color: var(--muted); }
+.lang-btn .lg.on { background: linear-gradient(180deg, #ffe08a, #ffb347); color: #241404; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
+.lang-btn .lg-sep { opacity: 0.55; font-size: 9px; }
+.lang-btn:active { transform: translateY(1px); }
+.lang-btn.battle-lang { height: 34px; min-height: 34px; padding: 0 7px; border-radius: 10px; font-size: 10.5px; }
+.battle-title #btDungeon { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ============ 하단 전투 컨트롤: 스킬 + 체력 포션 + 패링 ============ */
 .battle-actions { display: flex; align-items: stretch; gap: 5px; }
 #btSkills { flex: 1 1 auto; min-width: 0; padding: 3px; gap: 4px; justify-content: center; }
@@ -1001,6 +1020,7 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
   transition: transform 0.07s, filter 0.15s, box-shadow 0.15s;
   overflow: hidden;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.14);
+  touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
 }
 .act-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55); }
 .act-btn canvas { width: 30px !important; height: 30px !important; flex: 0 0 auto; }
@@ -1096,6 +1116,17 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 .endless-badge .eb-stage { color: #ffe066; background: rgba(255, 207, 107, 0.16); border: 1px solid rgba(255, 207, 107, 0.45); }
 .endless-badge .eb-speed { color: #ffb4c0; background: rgba(255, 79, 109, 0.18); border: 1px solid rgba(255, 100, 120, 0.5); }
 .endless-badge .eb-tier { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.22); overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+
+/* 좁은 화면(360px대)에서도 상단 바의 언어 토글이 줄바꿈/넘침 없이 들어가도록 압축 */
+@media (max-width: 380px) {
+  #topbar { gap: 3px; padding-left: 5px; padding-right: 5px; }
+  .tb-left { gap: 3px; }
+  .tb-right { gap: 2px; }
+  .res { padding: 2px 3px 2px 1px; font-size: 10px; gap: 1px; }
+  .res canvas { width: 12px !important; height: 12px !important; }
+  #topbar .lang-btn { padding: 0 3px; font-size: 8.5px; }
+  #topbar .icon-btn.tiny { width: 24px; height: 24px; }
+}
 
 .b-endless-label { font-size: 9.5px; font-weight: 900; color: #ffe066; letter-spacing: 0.4px; margin-right: 2px; white-space: nowrap; }
 

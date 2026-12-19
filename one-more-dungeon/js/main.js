@@ -27,6 +27,7 @@
     applySettings();
     OMD.ui.refreshAll();
     if (OMD.i18n) OMD.i18n.init(state);
+    if (OMD.ui.syncLangButtons) OMD.ui.syncLangButtons();
     if (didReset) OMD.save.saveState(state, true);
     if (!state.tutorialDone) OMD.ui.showTutorial();
 

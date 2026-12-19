@@ -230,6 +230,7 @@
     '도전': 'Go', '보스': 'Boss',
     '저장됨': 'Saved', '효과음 (SFX)': 'Sound Effects (SFX)', '배경 음악 (BGM)': 'Music (BGM)',
     '튜토리얼 건너뛰기': 'Skip Tutorial', '튜토리얼 다시 보기': 'Replay Tutorial', 'Language · 언어': 'Language',
+    '한국어로 전환되었습니다.': 'Switched to Korean.',
     '데이터는 이 기기의 브라우저 저장소(LocalStorage)에 자동 저장됩니다.': "Data is saved automatically to this device's browser storage (LocalStorage).",
     '모험을 시작합니다! 가챠 탭에서 첫 소환을 해 보세요 ✦': 'Your adventure begins! Try your first summon on the Gacha tab ✦',
     '포션': 'Potion', '패링': 'Parry', '합계': 'Total', '출발': 'Go!', '중간 보스': 'Mid-Boss',
@@ -264,7 +265,10 @@
     'I': 'I', 'Ⅱ': 'II'
   });
   /* 동적 규칙 */
+  function trimUnit(v) { return String(Math.round(v * 10) / 10); }
   RULES.push(
+    [/^(\d+(?:\.\d+)?)만$/, function (m, a) { return trimUnit(parseFloat(a) * 10) + 'K'; }],
+    [/^(\d+(?:\.\d+)?)억$/, function (m, a) { return trimUnit(parseFloat(a) * 100) + 'M'; }],
     [/^(\d+)개$/, '$1'],
     [/^(\d+)단계$/, 'Stage $1'],
     [/^(\d+)회 클리어$/, '$1 clears'],
@@ -361,10 +365,20 @@
   var ATTRS = ['title', 'aria-label', 'placeholder', 'alt'];
   function translateTextNode(node) {
     var v = node.nodeValue;
-    if (!v || !HANGUL.test(v)) return;
-    if (node.__omdKo === undefined) node.__omdKo = v;
+    var hasKo = !!(v && HANGUL.test(v));
+    if (node.__omdKo !== undefined) {
+      // 앱이 텍스트를 바꿔치기했으면(마지막으로 우리가 쓴 값과 다름) 새 값을 원문으로 다시 저장
+      if (v !== node.__omdOut) {
+        if (hasKo) node.__omdKo = v;
+        else { node.__omdKo = undefined; node.__omdOut = undefined; return; }
+      }
+    } else {
+      if (!hasKo) return;
+      node.__omdKo = v;
+    }
     var src = node.__omdKo;
     var out = lang === 'ko' ? src : translateString(src);
+    node.__omdOut = out;
     if (node.nodeValue !== out) node.nodeValue = out;
   }
   function translateAttr(el, name) {
