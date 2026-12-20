@@ -952,7 +952,7 @@
       var cv = btns[i].querySelector('canvas');
       OMD.render.drawSkillIcon(cv, run.skills[i].def, icoSize);
     }
-    // 포션·패링 버튼 픽셀 아이콘 페인트
+    // 포션·패링 버튼 벡터 아이콘 페인트
     var btl = $('battle');
     if (btl) OMD.render.paintIcons(btl);
     OMD.battle.syncHud(true);

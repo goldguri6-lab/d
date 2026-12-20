@@ -349,20 +349,24 @@
       return { pass: ok, detail: '290/300 normal→' + a.hp + '(+' + a.healed + '), 300/300 boss→+' + b.healed + ', 50/300 boss→' + c.hp + '(+' + c.healed + '), 295/300 elite→' + d.hp + '(+' + d.healed + ')' };
     });
 
-    /* 19. 픽셀 스프라이트 양자화 · 외곽선 · 비트맵 폰트 */
-    check('pixel: quantized outlined sprites, multi-frame hero/monster, bitmap font', function () {
-      if (!OMD.pixel) return { pass: false, detail: 'OMD.pixel missing' };
-      function uniqueColors(cv) {
+    /* 19. HD 스프라이트: 고해상도 · 안티앨리어싱 · 다중 프레임 · 부드러운 그라디언트 텍스트 */
+    check('hd: anti-aliased high-res sprites, multi-frame hero/monster, smooth gradient text', function () {
+      if (!OMD.hd) return { pass: false, detail: 'OMD.hd missing' };
+      function stats(cv) {
         var d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
-        var set = {}, opaque = 0, transp = 0;
+        var set = {}, opaque = 0, transp = 0, semi = 0, white = 0;
         for (var i = 0; i < d.length; i += 4) {
-          if (d[i + 3] === 0) { transp++; continue; }
+          var a = d[i + 3];
+          if (a === 0) { transp++; continue; }
           opaque++;
+          if (a < 250) semi++;
+          if (d[i] > 250 && d[i + 1] > 250 && d[i + 2] > 250) white++;
           set[(d[i] << 16) | (d[i + 1] << 8) | d[i + 2]] = 1;
         }
-        return { colors: Object.keys(set).length, opaque: opaque, transp: transp, has: function (r, g, b) { return !!set[(r << 16) | (g << 8) | b]; } };
+        return { colors: Object.keys(set).length, opaque: opaque, transp: transp, semi: semi, white: white, has: function (r, g, b) { return !!set[(r << 16) | (g << 8) | b]; } };
       }
-      var frames = [0, 1, 2, 3, 4].map(function (f) { return OMD.pixel.getHeroSprite('attack', f).canvas; });
+      var heroSp = OMD.hd.getHeroSprite('idle', 0);
+      var frames = [0, 1, 2, 3, 4].map(function (f) { return OMD.hd.getHeroSprite('attack', f).canvas; });
       var diff = 0;
       for (var f = 1; f < frames.length; f++) {
         var a = frames[f - 1].getContext('2d').getImageData(0, 0, frames[0].width, frames[0].height).data;
@@ -371,44 +375,49 @@
         for (var i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) { changed = true; break; }
         if (changed) diff++;
       }
-      var hero = uniqueColors(OMD.pixel.getHeroSprite('idle', 0).canvas);
-      var mon = OMD.pixel.getMonsterSprite('goblin', 'normal', 0).canvas;
-      var mc = uniqueColors(mon);
-      var flash = uniqueColors(OMD.pixel.getMonsterSprite('goblin', 'normal', 'flash').canvas);
-      var paletteLimit = OMD.pixel.monsterPaletteRgb('goblin').length + 1;
-      // 비트맵 폰트 렌더 확인
-      var tc = document.createElement('canvas'); tc.width = 90; tc.height = 20;
-      OMD.pixel.drawText(tc.getContext('2d'), 'PERFECT!', 45, 8, { scale: 1, color: '#ffd447', outline: '#000000' });
-      var td = tc.getContext('2d').getImageData(0, 0, 90, 20).data, lit = 0;
-      for (var j = 0; j < td.length; j += 4) if (td[j + 3] > 0) lit++;
-      var glyphOk = ['A', 'Z', '0', '9', '!', '+'].every(function (ch) { return !!OMD.pixel.FONT[ch]; });
-      var ok = hero.opaque > 200 && hero.transp > 200 && hero.colors <= 26 && hero.has(10, 8, 18) &&
-        mc.opaque > 200 && mc.colors <= paletteLimit && mc.has(10, 8, 18) &&
-        flash.colors === 1 && diff >= 3 && lit > 120 && glyphOk;
-      return { pass: ok, detail: 'hero colors=' + hero.colors + '/≤26 opaque=' + hero.opaque + ' outline=' + hero.has(10, 8, 18) + ' | goblin colors=' + mc.colors + '/≤' + paletteLimit + ' | flash colors=' + flash.colors + ' | attack frames differing=' + diff + '/4 | text pixels=' + lit };
+      var hero = stats(heroSp.canvas);
+      var monSp = OMD.hd.getMonsterSprite('goblin', 'normal', 0);
+      var mc = stats(monSp.canvas);
+      var flash = stats(OMD.hd.getMonsterSprite('goblin', 'normal', 'flash').canvas);
+      // 그라디언트 세리프 텍스트 렌더 확인
+      var tc = document.createElement('canvas'); tc.width = 220; tc.height = 44;
+      OMD.hd.drawText(tc.getContext('2d'), 'PERFECT!', 110, 22, { size: 24, color: '#ffd447', outline: '#000000' });
+      var td = tc.getContext('2d').getImageData(0, 0, 220, 44).data, lit = 0, tset = {};
+      for (var j = 0; j < td.length; j += 4) if (td[j + 3] > 0) { lit++; tset[(td[j] << 16) | (td[j + 1] << 8) | td[j + 2]] = 1; }
+      var textColors = Object.keys(tset).length;
+      var ok = OMD.hd.HD === true && heroSp.res >= 2 && heroSp.canvas.width >= 240 &&
+        hero.opaque > 4000 && hero.transp > 2000 && hero.colors > 150 && hero.semi > 100 &&
+        mc.opaque > 1500 && mc.colors > 100 && mc.semi > 50 &&
+        flash.colors === 1 && flash.white > 1000 && diff >= 3 && lit > 300 && textColors > 4;
+      return { pass: ok, detail: 'hero ' + heroSp.canvas.width + 'x' + heroSp.canvas.height + ' colors=' + hero.colors + ' opaque=' + hero.opaque + ' AA-soft=' + hero.semi + ' | goblin colors=' + mc.colors + ' opaque=' + mc.opaque + ' | flash colors=' + flash.colors + ' | attack frames differing=' + diff + '/4 | text pixels=' + lit + ' textColors=' + textColors };
     });
 
-    /* 20. 픽셀 배경 · 타이밍 게이지 렌더 (아트 버퍼 draw 호출 무결성) */
-    check('pixel: dungeon backgrounds (9 themes) and timing gauge draw cleanly', function () {
-      if (!OMD.pixel) return { pass: false, detail: 'OMD.pixel missing' };
-      var themes = Object.keys(OMD.pixel.PX_THEMES);
-      var nonEmpty = 0;
+    /* 20. HD 배경(9 테마) · 타이밍/패링 게이지 · 콤보 렌더 */
+    check('hd: painterly dungeon backgrounds (9 themes), timing & parry gauges, combo draw cleanly', function () {
+      if (!OMD.hd) return { pass: false, detail: 'OMD.hd missing' };
+      var themes = Object.keys(OMD.hd.THEMES);
+      var nonEmpty = 0, richColors = 0, detailCols = [];
       themes.forEach(function (th) {
         var cv = document.createElement('canvas'); cv.width = 130; cv.height = 110;
         var c = cv.getContext('2d');
-        OMD.pixel.drawBackground(c, 130, 110, th, 1.3, {});
-        var d = c.getImageData(0, 0, 130, 110).data, lit = 0;
-        for (var i = 0; i < d.length; i += 4) if (d[i + 3] > 0) lit++;
+        OMD.hd.drawBackground(c, 130, 110, th, 1.3, {});
+        var d = c.getImageData(0, 0, 130, 110).data, lit = 0, set = {};
+        for (var i = 0; i < d.length; i += 4) { if (d[i + 3] > 0) lit++; if ((i / 4) % 7 === 0) set[(d[i] >> 3 << 10) | (d[i + 1] >> 3 << 5) | (d[i + 2] >> 3)] = 1; }
         if (lit > 130 * 110 * 0.9) nonEmpty++;
+        var cc = Object.keys(set).length;
+        if (cc > 24) richColors++;
+        detailCols.push(th + ':' + cc);
       });
-      var gc = document.createElement('canvas'); gc.width = 130; gc.height = 60;
+      var gc = document.createElement('canvas'); gc.width = 320; gc.height = 120;
       var g = gc.getContext('2d');
-      OMD.pixel.drawGauge(g, 130, 60, { active: true, pos: 0.5, result: null }, { time: 0.5 });
-      OMD.pixel.drawGauge(g, 130, 60, { active: false, pos: 0, result: 'PERFECT', resultT: 0.3 }, { time: 0.5 });
-      OMD.pixel.drawCombo(g, 130, 12, { pop: 1 });
-      var gd = g.getImageData(0, 0, 130, 60).data, glit = 0;
+      OMD.hd.drawGauge(g, 320, 120, { active: true, pos: 0.5, result: null }, { time: 0.5 });
+      OMD.hd.drawGauge(g, 320, 120, { active: false, pos: 0, result: 'PERFECT', resultT: 0.3 }, { time: 0.5, top: 16 });
+      OMD.hd.drawParryGauge(g, 320, 120, { active: true, pos: 0.52, result: null }, { time: 0.5, top: 48 });
+      OMD.hd.drawParryGauge(g, 320, 120, { active: false, pos: 0, result: 'PARRY', resultT: 0.4 }, { time: 0.5, top: 48 });
+      OMD.hd.drawCombo(g, 320, 12, { pop: 1 });
+      var gd = g.getImageData(0, 0, 320, 120).data, glit = 0;
       for (var k = 0; k < gd.length; k += 4) if (gd[k + 3] > 0) glit++;
-      return { pass: themes.length >= 9 && nonEmpty === themes.length && glit > 300, detail: 'themes=' + nonEmpty + '/' + themes.length + ' full-canvas, gauge+combo pixels=' + glit };
+      return { pass: themes.length >= 9 && nonEmpty === themes.length && richColors === themes.length && glit > 600, detail: 'themes=' + nonEmpty + '/' + themes.length + ' full-canvas, gradient-rich=' + richColors + '/' + themes.length + ' (' + detailCols.join(' ') + '), gauge/parry/combo pixels=' + glit };
     });
 
     /* 21. 체력 포션: 40% 회복 · 최대 체력 상한 · 개수 차감 · 0개/풀피 방지 */
@@ -716,8 +725,8 @@
         for (var pi = 0; pi < prev.features.length; pi++) if (cur.features.indexOf(prev.features[pi]) < 0) ok = false;
       }
       for (var st = 2; st <= 30; st++) if (D0.endlessTierForStage(st).tier < D0.endlessTierForStage(st - 1).tier) ok = false;
-      var spriteDetail = 'pixel engine missing';
-      if (OMD.pixel) {
+      var spriteDetail = 'hd engine missing';
+      if (OMD.hd) {
         function stats(cv) {
           var d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, opaque = 0;
           for (var k = 0; k < d.length; k += 4) if (d[k + 3] > 0) opaque++;
@@ -728,14 +737,14 @@
           for (var k = 0; k < d.length; k += 16) h2 = (h2 * 31 + d[k] + d[k + 1] * 3 + d[k + 2] * 7 + d[k + 3] * 11) >>> 0;
           return h2 + ':' + sp.canvas.width + 'x' + sp.canvas.height;
         }
-        var sp1 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 1), sp2 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 2), sp3 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 3), sp4 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 4), sp5 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 5), sp6 = OMD.pixel.getMonsterSprite('endlessLord', 'boss', 0, 6);
+        var sp1 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 1), sp2 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 2), sp3 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 3), sp4 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 4), sp5 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 5), sp6 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 6);
         var a = stats(sp1.canvas), b2 = stats(sp2.canvas), c3 = stats(sp3.canvas), c4 = stats(sp4.canvas), c5 = stats(sp5.canvas), c6 = stats(sp6.canvas);
         var grow = b2.opaque > a.opaque && c3.opaque > b2.opaque * 1.15 && c4.opaque > c3.opaque && c5.opaque > a.opaque * 1.4 && c6.opaque > a.opaque * 1.5 && c6.w > a.w && c6.h > a.h && sp6.nominalH > sp1.nominalH;
         var sigs = [sp1, sp2, sp3, sp4, sp5, sp6].map(sig);
         var distinct = true;
         for (var x = 0; x < sigs.length; x++) for (var y = x + 1; y < sigs.length; y++) if (sigs[x] === sigs[y]) distinct = false;
         // 플레시 프레임도 티어별로 생성 가능해야 함
-        var flashOk = stats(OMD.pixel.getMonsterSprite('endlessLord', 'boss', 'flash', 4).canvas).opaque > 100;
+        var flashOk = stats(OMD.hd.getMonsterSprite('endlessLord', 'boss', 'flash', 4).canvas).opaque > 100;
         ok = ok && grow && distinct && flashOk;
         spriteDetail = 'T1 ' + a.w + 'x' + a.h + '/' + a.opaque + 'px → T2 ' + b2.opaque + ' → T3 ' + c3.w + 'x' + c3.h + '/' + c3.opaque + ' → T4 ' + c4.opaque + ' → T5 ' + c5.opaque + ' → T6 ' + c6.w + 'x' + c6.h + '/' + c6.opaque + ' (grow=' + grow + ', distinct=' + distinct + ', flash=' + flashOk + ')';
       }

@@ -1470,7 +1470,7 @@
      아이템 아이콘
   ========================================================= */
   function prepareCanvas(cv, size) {
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
     cv.width = Math.round(size * dpr);
     cv.height = Math.round(size * dpr);
     var ctx = cv.getContext('2d');
@@ -1718,32 +1718,22 @@
 
   var PET_ARCH = { rat: 'rat', sprite: 'sprite', bat: 'bat', cat: 'cat', toad: 'toad', lizard: 'serpent', owl: 'owl', ghostCat: 'cat', drake: 'dragon', fox: 'fox', abyssDragon: 'dragon', qilin: 'fox', phoenix: 'phoenix', starWhale: 'whale' };
 
-  /* ---------- 아이콘 픽셀화 파이프라인 (저해상도 아트 → 팔레트 양자화 → 확대) ---------- */
-  var iconCache = {};
-  function makeArtCanvas(w, h) {
-    var c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    return c;
-  }
-  function blitPixelIcon(cv, art, size, alpha) {
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  /* ---------- 아이콘 (고해상도 벡터 · devicePixelRatio 대응) ---------- */
+  function maxDpr() { return Math.min(window.devicePixelRatio || 1, 3); }
+  function prepIconCanvas(cv, size) {
+    var dpr = maxDpr();
     cv.width = Math.round(size * dpr);
     cv.height = Math.round(size * dpr);
-    cv.style.imageRendering = 'pixelated';
-    var c2 = cv.getContext('2d');
-    c2.setTransform(1, 0, 0, 1, 0, 0);
-    c2.imageSmoothingEnabled = false;
-    c2.clearRect(0, 0, cv.width, cv.height);
-    c2.globalAlpha = alpha === undefined ? 1 : alpha;
-    c2.drawImage(art, 0, 0, art.width, art.height, 0, 0, cv.width, cv.height);
-    c2.globalAlpha = 1;
-  }
-  function addPaletteShades(pal, hex, ks) {
-    var c = OMD.pixel.hexToRgb(hex);
-    ks.forEach(function (k) { pal.push(OMD.pixel.shadeRgb(c, k)); });
+    cv.style.imageRendering = 'auto';
+    var c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = 'high';
+    c.clearRect(0, 0, size, size);
+    return c;
   }
 
-  /* 벡터 아이콘을 저해상도 오프스크린에 그대로 래스터라이즈 */
+  /* 벡터 아이콘을 고해상도로 직접 렌더 */
   function drawItemIconVector(ctx, item, size, sil) {
     iconBackdrop(ctx, size, item.rarity, sil);
     var R = OMD.DATA.RARITIES[item.rarity];
@@ -1753,6 +1743,7 @@
     var sc = size / 64 * 0.92;
     ctx.scale(sc, sc);
     ctx.translate(-32, -32);
+    ctx.shadowColor = hexA(col, 0.65); ctx.shadowBlur = 7;
     if (item.type === 'weapon') drawWeaponShape(ctx, item.art, col);
     else if (item.type === 'armor') drawArmorShape(ctx, item.art, col);
     else if (item.type === 'ring') drawRingShape(ctx, col);
@@ -1774,30 +1765,16 @@
     opt = opt || {};
     var size = opt.size || 56;
     var sil = !!opt.silhouette;
-    var R = OMD.DATA.RARITIES[item.rarity] || OMD.DATA.RARITIES[0];
-    var key = 'item|' + item.id + '|' + (sil ? 1 : 0);
-    var art = iconCache[key];
-    if (!art) {
-      var res = 28;
-      var off = makeArtCanvas(res, res);
-      var octx = off.getContext('2d');
-      octx.clearRect(0, 0, res, res);
-      drawItemIconVector(octx, item, res, false);
-      var pal = [];
-      addPaletteShades(pal, R.color, [-0.5, -0.2, 0, 0.3, 0.6]);
-      addPaletteShades(pal, R.dark, [-0.35, 0.15]);
-      addPaletteShades(pal, item.c || R.color, [-0.45, -0.15, 0.12, 0.42]);
-      addPaletteShades(pal, '#ffcf6b', [-0.35, 0.15]);
-      addPaletteShades(pal, '#f0ead8', [-0.3, 0.1]);
-      pal.push([255, 255, 255], [10, 8, 18], [22, 26, 44]);
-      if (sil) {
-        art = OMD.pixel.quantizeCanvas(off, [[16, 20, 34]], { flatColor: [20, 24, 42], alphaThreshold: 110 });
-      } else {
-        art = OMD.pixel.quantizeCanvas(off, pal, { outline: [8, 6, 16], alphaThreshold: 95 });
-      }
-      iconCache[key] = art;
+    var c = prepIconCanvas(cv, size);
+    drawItemIconVector(c, item, size, sil);
+    if (sil) {
+      // 잠긴 실루엣: 어둡게 가라앉힌 판
+      c.save();
+      c.globalAlpha = 0.5;
+      rr(c, 1, 1, size - 2, size - 2, size * 0.16);
+      c.fillStyle = '#070a14'; c.fill();
+      c.restore();
     }
-    blitPixelIcon(cv, art, size, sil ? 0.55 : 1);
   }
 
   function paintGenericIconVector(ctx, kind, color, size) {
@@ -1806,71 +1783,132 @@
     ctx.save();
     ctx.scale(s, s);
     ctx.translate(20, 20);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    var SC = OMD.hd ? OMD.hd.starPath : null;
     switch (kind) {
-      case 'gold':
-        ctx.fillStyle = '#ffd447'; ctx.strokeStyle = '#b07a10'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(0, 0, 14, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#b07a10'; ctx.font = '900 17px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('G', 0, 1);
-        ctx.fillStyle = '#fff6c0'; ctx.fillRect(-7, -9, 5, 3);
+      case 'gold': {
+        // 은은한 후광
+        var gg = ctx.createRadialGradient(0, 0, 2, 0, 0, 19);
+        gg.addColorStop(0, 'rgba(255,220,120,0.55)'); gg.addColorStop(1, 'rgba(255,200,90,0)');
+        ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, 19, 0, TAU); ctx.fill();
+        // 코인 림
+        var cg = ctx.createLinearGradient(-13, -13, 13, 13);
+        cg.addColorStop(0, '#fff2b0'); cg.addColorStop(0.45, '#ffd447'); cg.addColorStop(1, '#c88a1a');
+        ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, 13.5, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#8a5a10'; ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,248,210,0.85)'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(0, 0, 10.2, 0, TAU); ctx.stroke();
+        // 엠블럼
+        ctx.fillStyle = '#7a4a08'; ctx.fillRect(-1.4, -6.5, 2.8, 13); ctx.fillRect(-5, -1.4, 10, 2.8);
+        ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.ellipse(-5.5, -6.5, 4, 2, -0.6, 0, TAU); ctx.fill();
         break;
-      case 'gem':
-        ctx.fillStyle = grad(ctx, -10, -12, 10, 12, '#9ff0ff', '#2a8aff');
-        ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(12, -4); ctx.lineTo(7, 13); ctx.lineTo(-7, 13); ctx.lineTo(-12, -4); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.moveTo(-3, -11); ctx.lineTo(3, -11); ctx.lineTo(5, -3); ctx.lineTo(-5, -3); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#1a5aa8'; ctx.fillRect(-7, 13, 14, 2);
+      }
+      case 'gem': {
+        var rg2 = ctx.createRadialGradient(0, 0, 2, 0, 0, 19);
+        rg2.addColorStop(0, 'rgba(120,230,255,0.5)'); rg2.addColorStop(1, 'rgba(80,170,255,0)');
+        ctx.fillStyle = rg2; ctx.beginPath(); ctx.arc(0, 0, 19, 0, TAU); ctx.fill();
+        // 다면체 보석
+        ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(12, -4); ctx.lineTo(7, 13); ctx.lineTo(-7, 13); ctx.lineTo(-12, -4); ctx.closePath();
+        var gg2 = ctx.createLinearGradient(-10, -14, 10, 14);
+        gg2.addColorStop(0, '#d8fbff'); gg2.addColorStop(0.4, '#7fe3ff'); gg2.addColorStop(1, '#1f6ad8');
+        ctx.fillStyle = gg2; ctx.fill();
+        ctx.strokeStyle = 'rgba(10,50,100,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+        // facets
+        ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(5, -4); ctx.lineTo(0, 2); ctx.lineTo(-5, -4); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(-12, -4); ctx.lineTo(12, -4); ctx.moveTo(0, -14); ctx.lineTo(0, 13); ctx.stroke();
+        ctx.fillStyle = 'rgba(10,60,130,0.45)'; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(7, 13); ctx.lineTo(-7, 13); ctx.closePath(); ctx.fill();
         break;
-      case 'ticket':
-        ctx.fillStyle = grad(ctx, -15, -10, 15, 10, '#ffe58a', '#ffb84d');
-        rr(ctx, -15, -10, 30, 20, 4); ctx.fill();
-        ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.arc(-8, -10, 3, 0, Math.PI); ctx.fill(); ctx.beginPath(); ctx.arc(-8, 10, 3, Math.PI, TAU); ctx.fill();
-        ctx.fillStyle = '#7a4a10'; ctx.font = '900 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 4, 0);
-        ctx.strokeStyle = '#8a5a14'; ctx.lineWidth = 2; rr(ctx, -15, -10, 30, 20, 4); ctx.stroke();
+      }
+      case 'ticket': {
+        var tg = ctx.createLinearGradient(-15, -10, 15, 10);
+        tg.addColorStop(0, '#fff0a8'); tg.addColorStop(0.5, '#ffcf6b'); tg.addColorStop(1, '#e08a2a');
+        ctx.fillStyle = tg; ctx.shadowColor = 'rgba(255,200,90,0.6)'; ctx.shadowBlur = 8;
+        rr(ctx, -15, -10, 30, 20, 4.5); ctx.fill(); ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#8a5a14'; ctx.lineWidth = 1.5; rr(ctx, -15, -10, 30, 20, 4.5); ctx.stroke();
+        ctx.strokeStyle = 'rgba(138,90,20,0.65)'; ctx.setLineDash([2, 2]); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(-5, -8); ctx.lineTo(-5, 8); ctx.stroke(); ctx.setLineDash([]);
+        // star emblem
+        if (SC) { SC(ctx, 5, 0, 6.5, 0.45, 5, 0); ctx.fillStyle = '#7a4a10'; ctx.fill(); }
+        ctx.fillStyle = 'rgba(255,255,255,0.6)'; rr(ctx, -13, -8, 7, 2.2, 1); ctx.fill();
         break;
-      case 'mat':
-        ctx.fillStyle = grad(ctx, -10, -12, 10, 12, '#b4f0ff', '#4a8aff');
-        ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(11, -6); ctx.lineTo(8, 11); ctx.lineTo(-8, 11); ctx.lineTo(-11, -6); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
+      }
+      case 'mat': {
+        var mg = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
+        mg.addColorStop(0, 'rgba(130,220,255,0.45)'); mg.addColorStop(1, 'rgba(70,140,255,0)');
+        ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(0, 0, 18, 0, TAU); ctx.fill();
+        var shg = ctx.createLinearGradient(-11, -14, 10, 12);
+        shg.addColorStop(0, '#e0f8ff'); shg.addColorStop(0.45, '#8fd8ff'); shg.addColorStop(1, '#3a7ae0');
+        ctx.fillStyle = shg; ctx.shadowColor = 'rgba(120,210,255,0.7)'; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(11, -6); ctx.lineTo(8, 11); ctx.lineTo(-8, 11); ctx.lineTo(-11, -6); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#1a3a7a'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(0, 11); ctx.moveTo(-11, -6); ctx.lineTo(11, -6); ctx.stroke();
-        ctx.strokeStyle = '#1a3a7a'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(11, -6); ctx.lineTo(8, 11); ctx.lineTo(-8, 11); ctx.lineTo(-11, -6); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(6, -7); ctx.lineTo(0, -4); ctx.lineTo(-6, -7); ctx.closePath(); ctx.fill();
         break;
-      case 'box':
-        ctx.fillStyle = grad(ctx, -14, -12, 14, 12, shade(color || '#c8a06a', 0.3), shade(color || '#c8a06a', -0.35));
-        rr(ctx, -14, -8, 28, 22, 4); ctx.fill();
-        ctx.fillStyle = shade(color || '#c8a06a', -0.15); rr(ctx, -16, -14, 32, 9, 3); ctx.fill();
-        ctx.fillStyle = '#ffcf6b'; rr(ctx, -3, -10, 6, 24, 1); ctx.fill();
-        ctx.beginPath(); ctx.arc(0, -2, 4, 0, TAU); ctx.fill();
-        ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = 2; ctx.strokeRect(-15, -13, 30, 26);
+      }
+      case 'box': {
+        var bxg = ctx.createLinearGradient(-14, -12, 14, 12);
+        bxg.addColorStop(0, shade(color || '#c8a06a', 0.35)); bxg.addColorStop(0.5, color || '#c8a06a'); bxg.addColorStop(1, shade(color || '#c8a06a', -0.4));
+        ctx.fillStyle = bxg; rr(ctx, -14, -7, 28, 21, 4); ctx.fill();
+        ctx.fillStyle = shade(color || '#c8a06a', -0.18); rr(ctx, -16, -14, 32, 9, 3); ctx.fill();
+        ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = 1.5; rr(ctx, -15, -13, 30, 26, 3); ctx.stroke();
+        var gg3 = ctx.createLinearGradient(-3, 0, 3, 0);
+        gg3.addColorStop(0, '#ffe9a0'); gg3.addColorStop(1, '#e0a030');
+        ctx.fillStyle = gg3; rr(ctx, -3, -11, 6, 24, 1); ctx.fill();
+        ctx.fillStyle = '#ffcf6b'; ctx.strokeStyle = '#7a4a10'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(0, -1, 4.2, 0, TAU); ctx.fill(); ctx.stroke();
         break;
-      case 'potion':
-        // 체력 포션: 둥근 유리병 + 초록 액체 + 마개
-        ctx.fillStyle = '#c8a06a'; rr(ctx, -5, -17, 10, 6, 2); ctx.fill();
-        ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-5, -13, 10, 2);
-        ctx.fillStyle = '#d8f4ff'; rr(ctx, -4, -12, 8, 6, 1); ctx.fill();
-        ctx.fillStyle = color || '#4dff88'; rr(ctx, -10, -4, 20, 18, 4); ctx.fill();
-        ctx.fillStyle = '#b8ffd8'; rr(ctx, -7, 0, 14, 4, 2); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(-7, 4, 3, 3); ctx.fillRect(-4, 3, 2, 2);
-        ctx.fillStyle = shade(color || '#4dff88', -0.4); rr(ctx, -10, 8, 20, 6, 3); ctx.fill();
-        ctx.strokeStyle = '#0a2a18'; ctx.lineWidth = 2;
-        rr(ctx, -10, -4, 20, 19, 4); ctx.stroke();
-        ctx.strokeRect(-4, -12, 8, 8);
-        ctx.fillStyle = '#4dff88'; ctx.fillRect(5, -13, 2, 2); ctx.fillRect(8, -17, 2, 2);
+      }
+      case 'potion': {
+        var col2 = color || '#4dff88';
+        var pg = ctx.createRadialGradient(0, 2, 2, 0, 2, 18);
+        pg.addColorStop(0, hexA(col2, 0.55)); pg.addColorStop(1, hexA(col2, 0));
+        ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(0, 2, 18, 0, TAU); ctx.fill();
+        // cork & neck
+        ctx.fillStyle = '#c8a06a'; rr(ctx, -4.5, -17, 9, 5.5, 2); ctx.fill();
+        ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-4.5, -12.5, 9, 1.6);
+        ctx.fillStyle = 'rgba(216,244,255,0.85)'; rr(ctx, -4, -11.5, 8, 6, 1.2); ctx.fill();
+        // glass flask
+        ctx.fillStyle = 'rgba(216,244,255,0.35)';
+        ctx.beginPath(); ctx.moveTo(-4, -6); ctx.quadraticCurveTo(-11, -4, -11, 4); ctx.quadraticCurveTo(-11, 14, 0, 14); ctx.quadraticCurveTo(11, 14, 11, 4); ctx.quadraticCurveTo(11, -4, 4, -6); ctx.closePath(); ctx.fill();
+        // liquid
+        ctx.save();
+        ctx.beginPath(); ctx.moveTo(-4, -6); ctx.quadraticCurveTo(-11, -4, -11, 4); ctx.quadraticCurveTo(-11, 14, 0, 14); ctx.quadraticCurveTo(11, 14, 11, 4); ctx.quadraticCurveTo(11, -4, 4, -6); ctx.closePath(); ctx.clip();
+        var lg = ctx.createLinearGradient(0, -2, 0, 14);
+        lg.addColorStop(0, shade(col2, 0.35)); lg.addColorStop(0.5, col2); lg.addColorStop(1, shade(col2, -0.45));
+        ctx.fillStyle = lg; ctx.fillRect(-12, -1, 24, 16);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(0, 0, 10, 2.6, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(-5, 4, 2.2, 4, 0.3, 0, TAU); ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(10,40,24,0.85)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-4, -6); ctx.quadraticCurveTo(-11, -4, -11, 4); ctx.quadraticCurveTo(-11, 14, 0, 14); ctx.quadraticCurveTo(11, 14, 11, 4); ctx.quadraticCurveTo(11, -4, 4, -6); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = '#b8ffd8'; ctx.beginPath(); ctx.arc(6, -13, 1.7, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(9.5, -17, 1.2, 0, TAU); ctx.fill();
         break;
-      case 'shield':
-        // 패링용 방패: 주황/빨강 방패 + 흰 섬광
-        ctx.fillStyle = grad(ctx, -12, -14, 12, 14, color || '#ff7a4d', '#b02a1c');
-        ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(13, -10); ctx.lineTo(13, 2); ctx.quadraticCurveTo(12, 12, 0, 17); ctx.quadraticCurveTo(-12, 12, -13, 2); ctx.lineTo(-13, -10); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#3a0a06'; ctx.lineWidth = 2.5; ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(10, -9); ctx.lineTo(10, 1); ctx.lineTo(4, 4); ctx.lineTo(0, 6); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#fff6d0'; ctx.fillRect(-2, -8, 4, 16); ctx.fillRect(-8, -3, 16, 4);
-        ctx.fillStyle = '#ffd447'; ctx.fillRect(-9, -12, 3, 3); ctx.fillRect(8, 8, 3, 3);
+      }
+      case 'shield': {
+        var col3 = color || '#ff7a4d';
+        var sg2 = ctx.createRadialGradient(0, 0, 2, 0, 0, 19);
+        sg2.addColorStop(0, hexA(col3, 0.55)); sg2.addColorStop(1, hexA(col3, 0));
+        ctx.fillStyle = sg2; ctx.beginPath(); ctx.arc(0, 0, 19, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(13, -10); ctx.lineTo(13, 2); ctx.quadraticCurveTo(12, 12, 0, 17); ctx.quadraticCurveTo(-12, 12, -13, 2); ctx.lineTo(-13, -10); ctx.closePath();
+        var sg3 = ctx.createLinearGradient(-12, -14, 12, 16);
+        sg3.addColorStop(0, shade(col3, 0.45)); sg3.addColorStop(0.5, col3); sg3.addColorStop(1, shade(col3, -0.55));
+        ctx.fillStyle = sg3; ctx.shadowColor = hexA(col3, 0.8); ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#3a0a06'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.moveTo(0, -12.5); ctx.lineTo(10.5, -8.5); ctx.lineTo(10.5, 1.5); ctx.lineTo(4, 4.5); ctx.lineTo(0, 6.5); ctx.closePath(); ctx.fill();
+        // 금빛 십자 엠블럼
+        ctx.fillStyle = '#fff2c0'; ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 6;
+        rr(ctx, -1.8, -8, 3.6, 15, 1.2); ctx.fill(); rr(ctx, -6.5, -3.5, 13, 3.6, 1.2); ctx.fill(); ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ffd447'; ctx.beginPath(); ctx.arc(-8.5, -9, 1.6, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(8, 8.5, 1.4, 0, TAU); ctx.fill();
         break;
+      }
       case 'point':
-        ctx.fillStyle = grad(ctx, -10, -12, 10, 12, '#ffffff', color || '#7ffff4');
-        ctx.beginPath();
-        for (var i = 0; i < 8; i++) { var r = i % 2 === 0 ? 14 : 5.5; var a = i * Math.PI / 4 - Math.PI / 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-        ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#0a2a30'; ctx.lineWidth = 2; ctx.stroke();
+        var ptg = ctx.createLinearGradient(0, -14, 0, 14);
+        ptg.addColorStop(0, '#ffffff'); ptg.addColorStop(1, color || '#7ffff4');
+        ctx.fillStyle = ptg; ctx.shadowColor = color || '#7ffff4'; ctx.shadowBlur = 10;
+        if (SC) { SC(ctx, 0, 0, 12, 0.44, 4, 0); ctx.fill(); } else { ctx.beginPath(); ctx.arc(0, 0, 12, 0, TAU); ctx.fill(); }
+        ctx.shadowBlur = 0; ctx.strokeStyle = '#0a2a30'; ctx.lineWidth = 1.6; ctx.stroke();
         break;
       default:
         ctx.fillStyle = color || '#fff'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, TAU); ctx.fill();
@@ -1880,21 +1918,8 @@
 
   function paintGenericIcon(cv, kind, color, size) {
     size = size || 40;
-    var key = 'gen|' + kind + '|' + (color || '') + '|' + size;
-    var art = iconCache[key];
-    if (!art) {
-      var res = 22;
-      var off = makeArtCanvas(res, res);
-      var octx = off.getContext('2d');
-      paintGenericIconVector(octx, kind, color, res);
-      var pal = [];
-      addPaletteShades(pal, color || '#ffd35a', [-0.45, -0.15, 0.15, 0.45]);
-      ['#ffd447', '#ffb84d', '#b07a10', '#9ff0ff', '#2a8aff', '#b4f0ff', '#4a8aff', '#c8a06a', '#7ffff4', '#ffe58a', '#e8eef8', '#4dff88', '#b8ffd8', '#d8f4ff', '#ff7a4d', '#b02a1c', '#8a5a2a'].forEach(function (h) { addPaletteShades(pal, h, [-0.3, 0.1]); });
-      pal.push([255, 255, 255], [10, 8, 18]);
-      art = OMD.pixel.quantizeCanvas(off, pal, { outline: [8, 6, 16], alphaThreshold: 100 });
-      iconCache[key] = art;
-    }
-    blitPixelIcon(cv, art, size, 1);
+    var c = prepIconCanvas(cv, size);
+    paintGenericIconVector(c, kind, color, size);
   }
 
   function drawSkillIconVector(ctx, skill, size) {
@@ -1906,175 +1931,170 @@
     ctx.translate(size / 2, size / 2); ctx.scale(size / 48, size / 48); ctx.translate(-32, -32);
     drawSkillShape(ctx, skill.icon, skill.color);
     ctx.restore();
-    ctx.strokeStyle = skill.color; ctx.lineWidth = 2;
+    var rim = ctx.createLinearGradient(0, 0, 0, size);
+    rim.addColorStop(0, hexA('#ffffff', 0.8)); rim.addColorStop(0.5, skill.color); rim.addColorStop(1, hexA(skill.color, 0.55));
+    ctx.strokeStyle = rim; ctx.lineWidth = Math.max(1.4, size * 0.045);
+    ctx.shadowColor = skill.color; ctx.shadowBlur = size * 0.12;
     ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2 - 2, 0, TAU); ctx.stroke();
+    ctx.shadowBlur = 0;
   }
 
   function drawSkillIcon(cv, skill, size) {
     size = size || 48;
-    var key = 'skill|' + skill.id + '|' + size;
-    var art = iconCache[key];
-    if (!art) {
-      var res = 28;
-      var off = makeArtCanvas(res, res);
-      var octx = off.getContext('2d');
-      drawSkillIconVector(octx, skill, res);
-      var pal = [];
-      addPaletteShades(pal, skill.color, [-0.55, -0.25, 0, 0.3, 0.6]);
-      pal.push([12, 14, 28], [26, 36, 66], [255, 255, 255], [8, 6, 16]);
-      art = OMD.pixel.quantizeCanvas(off, pal, { outline: [8, 6, 16], alphaThreshold: 100 });
-      iconCache[key] = art;
-    }
-    blitPixelIcon(cv, art, size, 1);
+    var c = prepIconCanvas(cv, size);
+    drawSkillIconVector(c, skill, size);
   }
 
-  /* 아이콘 캔버스에 픽셀 스프라이트를 직접 그리기 (hero / boss 초상) */
+  /* 고해상도 초상 아이콘 (hero / boss) — drawFn(octx, res)은 res CSS px 좌표계로 그린다 */
   function drawPortraitIcon(cv, sz, drawFn) {
-    var res = 30;
-    var off = makeArtCanvas(res, res);
-    var octx = off.getContext('2d');
-    octx.imageSmoothingEnabled = false;
-    octx.clearRect(0, 0, res, res);
-    drawFn(octx, res);
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var dpr = maxDpr();
     cv.width = Math.round(sz * dpr); cv.height = Math.round(sz * dpr);
-    cv.style.imageRendering = 'pixelated';
+    cv.style.imageRendering = 'auto';
     var c2 = cv.getContext('2d');
-    c2.setTransform(1, 0, 0, 1, 0, 0);
-    c2.imageSmoothingEnabled = false;
-    c2.clearRect(0, 0, cv.width, cv.height);
-    c2.drawImage(off, 0, 0, res, res, 0, 0, cv.width, cv.height);
+    c2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c2.imageSmoothingEnabled = true;
+    c2.clearRect(0, 0, sz, sz);
+    drawFn(c2, sz);
   }
 
   /* =========================================================
-     메인 화면용 장면 (던전 카드 / 가챠 제단) — 픽셀 파이프라인
+     메인 화면용 장면 (던전 카드 / 가챠 제단 / 무한 모드) — HD 파이프라인
   ========================================================= */
+  function sceneCanvas(cv, w, h, dprCap) {
+    var dpr = Math.min(window.devicePixelRatio || 1, dprCap || 2.5);
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    cv.style.imageRendering = 'auto';
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, w, h);
+    return ctx;
+  }
+
   function drawDungeonCard(cv, dungeon, t, opt) {
     opt = opt || {};
-    var w = opt.w || 340, h = opt.h || 132;
-    var PS = 2;
-    var bw = Math.max(20, Math.ceil(w / PS)), bh = Math.max(12, Math.ceil(h / PS));
-    var buf = makeArtCanvas(bw, bh);
-    var b = buf.getContext('2d');
-    b.imageSmoothingEnabled = false;
-    OMD.pixel.drawBackground(b, bw, bh, dungeon.theme, t, { small: true });
-    // 아래쪽 디더 비네트 (도트 체커)
-    for (var y = Math.round(bh * 0.5); y < bh; y++) {
-      var vk = (y - bh * 0.5) / (bh * 0.5);
-      if ((y & 1) === 0) { b.fillStyle = 'rgba(4,6,12,' + (0.25 + vk * 0.45).toFixed(2) + ')'; b.fillRect(0, y, bw, 1); }
-      else { b.fillStyle = 'rgba(4,6,12,' + (0.15 + vk * 0.3).toFixed(2) + ')'; b.fillRect(0, y, bw, 1); }
-    }
-    // 보스 미리보기 (픽셀 스프라이트)
-    var sp = OMD.pixel.getMonsterSprite(dungeon.bossId, 'boss', Math.floor(t * 2) % 2);
-    var wantH = bh * 0.78;
+    var w = opt.w || 340, h = opt.h || 138;
+    var ctx = sceneCanvas(cv, w, h, 2.5);
+    var HD = OMD.hd;
+    HD.drawBackground(ctx, w, h, dungeon.theme, t, { small: true });
+    // 시네마틱 하단 그라디언트 (텍스트 가독성)
+    var vg = ctx.createLinearGradient(0, h * 0.34, 0, h);
+    vg.addColorStop(0, 'rgba(4,6,14,0)'); vg.addColorStop(0.55, 'rgba(4,6,14,0.5)'); vg.addColorStop(1, 'rgba(4,6,14,0.9)');
+    ctx.fillStyle = vg; ctx.fillRect(0, h * 0.34, w, h * 0.66);
+    // 보스 미리보기 (HD 스프라이트 + 발밑 오라)
+    var sp = HD.getMonsterSprite(dungeon.bossId, 'boss', Math.floor(t * 2) % 2);
+    var wantH = h * 0.78;
     var sc = wantH / sp.nominalH;
-    var bx = Math.round(bw * 0.74), by = Math.round(bh * 0.97);
-    // 발밑 오라 링 (도트 타원)
-    b.fillStyle = OMD.pixel.rgbaCss(OMD.pixel.hexToRgb(dungeon.accent), 0.55);
-    var rx = Math.round(bw * 0.15), ry = Math.max(2, Math.round(bh * 0.08));
-    for (var a = 0; a < 64; a++) {
-      var an = a / 64 * Math.PI * 2;
-      b.fillRect(Math.round(bx + Math.cos(an) * rx), Math.round(by + Math.sin(an) * ry), 1, 1);
-    }
-    OMD.pixel.drawSprite(b, sp, bx, by, sc, {});
-    // 표시 캔버스로 최근접 이웃 확대
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    cv.style.imageRendering = 'pixelated';
-    var ctx = cv.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.drawImage(buf, 0, 0, bw, bh, 0, 0, cv.width, cv.height);
+    var bx = w * 0.75, by = h * 0.97;
+    HD.drawGlow(ctx, bx, by - wantH * 0.38, wantH * 0.66, dungeon.accent, 0.42);
+    ctx.save();
+    ctx.translate(bx, by); ctx.scale(1, 0.26);
+    ctx.strokeStyle = HD.hexA(dungeon.accent, 0.85); ctx.shadowColor = dungeon.accent; ctx.shadowBlur = 10; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, 0, wantH * 0.34, 0, TAU); ctx.stroke();
+    ctx.restore();
+    HD.drawSprite(ctx, sp, bx, by, sc, {});
     return OMD.DATA.MONSTERS[dungeon.bossId];
   }
 
   function drawAltarScene(cv, t, w, h) {
     w = w || 340; h = h || 150;
-    var PS = 2;
-    var bw = Math.max(20, Math.ceil(w / PS)), bh = Math.max(12, Math.ceil(h / PS));
-    var buf = makeArtCanvas(bw, bh);
-    var b = buf.getContext('2d');
-    b.imageSmoothingEnabled = false;
-    OMD.pixel.drawBackground(b, bw, bh, 'altar', t, { small: true });
-    var cx = Math.round(bw / 2), cy = Math.round(bh * 0.62);
-    // 회전하는 픽셀 마법진 (3중 링)
+    var ctx = sceneCanvas(cv, w, h, 2.5);
+    var HD = OMD.hd;
+    HD.drawBackground(ctx, w, h, 'altar', t, { small: true });
+    var cx = w / 2, cy = h * 0.62;
+    var maxR = Math.min(w * 0.42, h * 0.72);
+    // 회전하는 마법진 (3중 링 + 룬 눈금)
+    ctx.save();
+    ctx.translate(cx, cy); ctx.scale(1, 0.42);
     for (var ring = 0; ring < 3; ring++) {
-      var rr = Math.round(bw * (0.12 + ring * 0.08));
+      var rr2 = maxR * (0.5 + ring * 0.22);
       var col = ring === 1 ? '#ffd35a' : '#c8a8ff';
-      b.fillStyle = col;
-      b.globalAlpha = 0.55 + 0.3 * Math.sin(t * 2 + ring);
       var dir = (ring % 2 === 0) ? 1 : -1;
-      var n = 34 + ring * 14;
-      for (var i = 0; i < n; i++) {
-        var an = (i / n) * Math.PI * 2 + t * 0.5 * dir;
-        b.fillRect(Math.round(cx + Math.cos(an) * rr), Math.round(cy + Math.sin(an) * rr * 0.4), 1, 1);
-      }
-      b.globalAlpha = 1;
-    }
-    // 떠 있는 픽셀 수정
-    for (var k = 0; k < 5; k++) {
-      var ang = t * 0.6 + k * 1.256;
-      var kx = Math.round(cx + Math.cos(ang) * bw * 0.26);
-      var ky = Math.round(bh * 0.5 + Math.sin(ang * 1.3) * bh * 0.16 - 2);
-      var sz = 2 + (k % 2);
-      var kc = k % 2 === 0 ? '#ffe9a0' : '#b4f0ff';
-      b.fillStyle = kc;
-      b.fillRect(kx, ky - sz, 1, sz * 2 + 1); b.fillRect(kx - sz, ky, sz * 2 + 1, 1);
-      b.fillStyle = '#ffffff'; b.fillRect(kx, ky, 1, 1);
-    }
-    // 중앙 빛기둥 (디더)
-    for (var y = 0; y < bh; y++) {
-      var wk = 2 + Math.round((y / bh) * bw * 0.09);
-      for (var x = cx - wk; x <= cx + wk; x++) {
-        if (((x + y) & 1) === 0) {
-          b.fillStyle = 'rgba(200,168,255,' + (0.10 + 0.10 * Math.abs(Math.sin(t * 1.5 + y * 0.2))).toFixed(3) + ')';
-          b.fillRect(x, y, 1, 1);
+      ctx.save();
+      ctx.rotate(t * 0.55 * dir + ring);
+      ctx.strokeStyle = HD.hexA(col, 0.85); ctx.shadowColor = col; ctx.shadowBlur = 10;
+      ctx.lineWidth = 2.4 - ring * 0.4;
+      ctx.globalAlpha = 0.65 + 0.3 * Math.sin(t * 2 + ring);
+      ctx.beginPath(); ctx.arc(0, 0, rr2, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash(ring === 1 ? [rr2 * 0.16, rr2 * 0.1] : [rr2 * 0.05, rr2 * 0.09]);
+      ctx.beginPath(); ctx.arc(0, 0, rr2 * 0.9, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      // 별 문양
+      if (ring === 1) {
+        for (var k = 0; k < 2; k++) {
+          ctx.beginPath();
+          for (var i = 0; i < 3; i++) {
+            var a = (i / 3) * TAU + k * Math.PI / 3;
+            var px2 = Math.cos(a) * rr2 * 0.9, py2 = Math.sin(a) * rr2 * 0.9;
+            if (i === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
+          }
+          ctx.closePath(); ctx.stroke();
         }
       }
+      ctx.restore();
     }
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    cv.style.imageRendering = 'pixelated';
-    var ctx = cv.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.drawImage(buf, 0, 0, bw, bh, 0, 0, cv.width, cv.height);
+    ctx.restore();
+    // 중앙 빛기둥
+    var bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, 'rgba(200,168,255,0)'); bg.addColorStop(0.35, 'rgba(200,168,255,0.16)'); bg.addColorStop(1, 'rgba(200,168,255,0.02)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.moveTo(cx - w * 0.05, 0); ctx.lineTo(cx + w * 0.05, 0); ctx.lineTo(cx + w * 0.13, h); ctx.lineTo(cx - w * 0.13, h); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // 떠 있는 수정
+    for (var k2 = 0; k2 < 5; k2++) {
+      var ang = t * 0.6 + k2 * 1.256;
+      var kx = cx + Math.cos(ang) * w * 0.26;
+      var ky = h * 0.58 + Math.sin(ang * 1.3) * h * 0.11 - 2;
+      var sz = w * (0.02 + (k2 % 2) * 0.007);
+      var kc = k2 % 2 === 0 ? '#ffe9a0' : '#b4f0ff';
+      HD.drawGlow(ctx, kx, ky, sz * 4, kc, 0.55);
+      var kg = ctx.createLinearGradient(kx - sz, ky - sz * 1.5, kx + sz, ky + sz * 1.5);
+      kg.addColorStop(0, '#ffffff'); kg.addColorStop(0.5, kc); kg.addColorStop(1, HD.shade(kc, -0.5));
+      ctx.fillStyle = kg;
+      HD.starPath(ctx, kx, ky, sz * 1.9, 0.42, 4, t * 0.8 + k2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(kx, ky, sz * 0.32, 0, TAU); ctx.fill();
+    }
+    // 반짝이는 별가루
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (var pi = 0; pi < 14; pi++) {
+      var ph = (t * (0.15 + (pi % 4) * 0.05) + pi * 0.37) % 1;
+      var ppx = cx + Math.sin(pi * 2.3 + t * 0.5) * w * 0.3;
+      var ppy = h * 0.75 - ph * h * 0.6;
+      ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.8;
+      ctx.drawImage(HD.glowSprite(pi % 2 ? '#c8a8ff' : '#ffe9a0'), ppx - 5, ppy - 5, 10, 10);
+    }
+    ctx.restore();
   }
 
-  /* 무한 모드 카드 미리보기 (단계 티어 보스 픽셀 스프라이트) */
+  /* 무한 모드 카드 미리보기 (단계 티어 보스 HD 스프라이트) */
   function drawEndlessCard(cv, stage, t, opt) {
     opt = opt || {};
     var w = opt.w || 84, h = opt.h || 84;
-    var PS = 2;
-    var bw = Math.max(20, Math.ceil(w / PS)), bh = Math.max(12, Math.ceil(h / PS));
-    var buf = makeArtCanvas(bw, bh);
-    var b = buf.getContext('2d');
-    b.imageSmoothingEnabled = false;
-    OMD.pixel.drawBackground(b, bw, bh, OMD.DATA.endlessThemeForStage(stage), t, { small: true });
-    for (var y = Math.round(bh * 0.45); y < bh; y++) {
-      var vk = (y - bh * 0.45) / (bh * 0.55);
-      if ((y & 1) === 0) { b.fillStyle = 'rgba(4,6,12,' + (0.2 + vk * 0.4).toFixed(2) + ')'; b.fillRect(0, y, bw, 1); }
-    }
+    var ctx = sceneCanvas(cv, w, h, 2.5);
+    var HD = OMD.hd;
+    var theme = OMD.DATA.endlessThemeForStage(stage);
+    HD.drawBackground(ctx, w, h, theme, t, { small: true });
+    var vg = ctx.createLinearGradient(0, h * 0.4, 0, h);
+    vg.addColorStop(0, 'rgba(4,6,14,0)'); vg.addColorStop(1, 'rgba(4,6,14,0.75)');
+    ctx.fillStyle = vg; ctx.fillRect(0, h * 0.4, w, h * 0.6);
     var tierCfg = OMD.DATA.endlessTierForStage(stage);
-    var sp = OMD.pixel.getMonsterSprite('endlessLord', 'boss', Math.floor(t * 2) % 2, tierCfg.tier);
-    var sc = (bh * 0.82) / sp.nominalH;
-    var maxW = bw * 0.94;
-    if (sp.canvas.width * sc > maxW) sc = maxW / sp.canvas.width;
-    var bx = Math.round(bw * 0.5), by = Math.round(bh * 0.98);
-    b.fillStyle = OMD.pixel.rgbaCss(OMD.pixel.hexToRgb(tierCfg.c[2]), 0.6);
-    var rx = Math.round(bw * 0.24), ry = Math.max(2, Math.round(bh * 0.07));
-    for (var a = 0; a < 40; a++) { var an = a / 40 * Math.PI * 2; b.fillRect(Math.round(bx + Math.cos(an) * rx), Math.round(by + Math.sin(an) * ry), 1, 1); }
-    OMD.pixel.drawSprite(b, sp, bx, by, sc, {});
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    cv.style.imageRendering = 'pixelated';
-    var ctx = cv.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.drawImage(buf, 0, 0, bw, bh, 0, 0, cv.width, cv.height);
+    var sp = HD.getMonsterSprite('endlessLord', 'boss', Math.floor(t * 2) % 2, tierCfg.tier);
+    var sc = (h * 0.84) / sp.nominalH;
+    var maxW = w * 0.94;
+    var drawnW = (sp.canvas.width / sp.res) * sc;
+    if (drawnW > maxW) sc *= maxW / drawnW;
+    var bx = w * 0.5, by = h * 0.98;
+    HD.drawGlow(ctx, bx, by - h * 0.36, h * 0.62, tierCfg.c[2], 0.45);
+    ctx.save(); ctx.translate(bx, by); ctx.scale(1, 0.24);
+    ctx.strokeStyle = HD.hexA(tierCfg.c[2], 0.9); ctx.shadowColor = tierCfg.c[2]; ctx.shadowBlur = 8; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, w * 0.3, 0, TAU); ctx.stroke();
+    ctx.restore();
+    HD.drawSprite(ctx, sp, bx, by, sc, {});
     return tierCfg;
   }
 
@@ -2094,25 +2114,31 @@
         } else if (parts[0] === 'boss') {
           var bid = parts[1];
           drawPortraitIcon(cv, sz, function (octx, res) {
+            var HD = OMD.hd;
             var bg = octx.createLinearGradient(0, 0, 0, res);
-            bg.addColorStop(0, '#141e3c'); bg.addColorStop(1, '#05070f');
+            bg.addColorStop(0, '#1d2b52'); bg.addColorStop(1, '#05070f');
             octx.fillStyle = bg; octx.fillRect(0, 0, res, res);
-            var sp = OMD.pixel.getMonsterSprite(bid, 'boss', 0);
-            var sc = (res * 0.84) / sp.nominalH;
-            octx.drawImage(sp.canvas, 0, 0, sp.canvas.width, sp.canvas.height, Math.round(res / 2 - sp.ax * sc), Math.round(res * 0.97 - sp.ay * sc), Math.max(1, Math.round(sp.canvas.width * sc)), Math.max(1, Math.round(sp.canvas.height * sc)));
-            octx.fillStyle = 'rgba(255,255,255,0.18)';
-            octx.fillRect(0, 0, res, 1); octx.fillRect(0, res - 1, res, 1); octx.fillRect(0, 0, 1, res); octx.fillRect(res - 1, 0, 1, res);
+            HD.drawGlow(octx, res / 2, res * 0.55, res * 0.6, '#8fb4ff', 0.25);
+            var sp = HD.getMonsterSprite(bid, 'boss', 0);
+            var sc = (res * 0.86) / sp.nominalH;
+            HD.drawSprite(octx, sp, res / 2, res * 0.97, sc, {});
+            var rim = octx.createLinearGradient(0, 0, 0, res);
+            rim.addColorStop(0, 'rgba(255,255,255,0.28)'); rim.addColorStop(1, 'rgba(255,255,255,0.05)');
+            octx.strokeStyle = rim; octx.lineWidth = 1.2; octx.strokeRect(0.6, 0.6, res - 1.2, res - 1.2);
           });
         } else if (parts[0] === 'hero') {
           drawPortraitIcon(cv, sz, function (octx, res) {
+            var HD = OMD.hd;
             var bg = octx.createLinearGradient(0, 0, 0, res);
-            bg.addColorStop(0, '#2a3e78'); bg.addColorStop(1, '#0c1226');
+            bg.addColorStop(0, '#2e4584'); bg.addColorStop(1, '#0c1226');
             octx.fillStyle = bg; octx.fillRect(0, 0, res, res);
-            octx.fillStyle = '#1b2a52'; octx.fillRect(0, Math.round(res * 0.72), res, Math.round(res * 0.28));
-            octx.fillStyle = '#3a5a94'; octx.fillRect(0, Math.round(res * 0.72), res, 1);
-            var sp = OMD.pixel.getHeroSprite('idle', 0);
+            var fg = octx.createLinearGradient(0, res * 0.72, 0, res);
+            fg.addColorStop(0, '#243768'); fg.addColorStop(1, '#0a0f20');
+            octx.fillStyle = fg; octx.fillRect(0, Math.round(res * 0.72), res, Math.round(res * 0.28));
+            octx.fillStyle = 'rgba(127,227,255,0.55)'; octx.fillRect(0, Math.round(res * 0.72), res, Math.max(1, res * 0.02));
+            var sp = HD.getHeroSprite('idle', 0);
             var sc = (res * 0.9) / 54;
-            octx.drawImage(sp.canvas, 0, 0, sp.canvas.width, sp.canvas.height, Math.round(res / 2 - sp.ax * sc), Math.round(res * 0.99 - sp.ay * sc), Math.max(1, Math.round(sp.canvas.width * sc)), Math.max(1, Math.round(sp.canvas.height * sc)));
+            HD.drawSprite(octx, sp, res / 2, res * 0.99, sc, {});
           });
         } else if (parts[0] === 'skill') {
           var sk = OMD.DATA.SKILLS.filter(function (s) { return s.id === parts[1]; })[0];

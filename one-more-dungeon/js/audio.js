@@ -1,14 +1,35 @@
-/* ONE MORE DUNGEON — Web Audio API synthesized SFX & ambient BGM */
+/* ONE MORE DUNGEON — lush dark-fantasy Web Audio SFX & ambient BGM
+   Weighted blade impacts, resonant metallic clangs, crystalline chimes, layered gacha chords,
+   all running through a generated hall reverb. No square-wave chiptune tones. */
 (function () {
   'use strict';
   window.OMD = window.OMD || {};
 
-  var ctx = null, master = null, sfxBus = null, musicBus = null;
+  var ctx = null, master = null, sfxBus = null, musicBus = null, reverbIn = null;
   var sfxOn = true, musicOn = true;
   var unlocked = false;
   var musicTimer = null;
   var musicMode = 'menu';
   var step = 0;
+
+  /* ---------- generated reverb impulse (dark hall) ---------- */
+  function makeImpulse(seconds, decay) {
+    var rate = ctx.sampleRate;
+    var len = Math.floor(rate * seconds);
+    var buf = ctx.createBuffer(2, len, rate);
+    for (var ch = 0; ch < 2; ch++) {
+      var data = buf.getChannelData(ch);
+      var last = 0;
+      for (var i = 0; i < len; i++) {
+        var t = i / len;
+        var white = Math.random() * 2 - 1;
+        // simple one-pole lowpass to darken the tail
+        last = last * 0.72 + white * 0.28;
+        data[i] = last * Math.pow(1 - t, decay) * (1 - t * 0.2);
+      }
+    }
+    return buf;
+  }
 
   function ensure() {
     try {
@@ -16,9 +37,20 @@
         var AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
         ctx = new AC();
-        master = ctx.createGain(); master.gain.value = 0.6; master.connect(ctx.destination);
-        sfxBus = ctx.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);
-        musicBus = ctx.createGain(); musicBus.gain.value = 0.22; musicBus.connect(master);
+        master = ctx.createGain(); master.gain.value = 0.62; master.connect(ctx.destination);
+        // gentle master limiter so stacked impacts never clip
+        var comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -14; comp.knee.value = 22; comp.ratio.value = 6; comp.attack.value = 0.004; comp.release.value = 0.2;
+        comp.connect(master);
+        sfxBus = ctx.createGain(); sfxBus.gain.value = 0.92; sfxBus.connect(comp);
+        musicBus = ctx.createGain(); musicBus.gain.value = 0.24; musicBus.connect(comp);
+        try {
+          var conv = ctx.createConvolver();
+          conv.buffer = makeImpulse(2.1, 2.4);
+          reverbIn = ctx.createGain(); reverbIn.gain.value = 0.5;
+          var wet = ctx.createGain(); wet.gain.value = 0.42;
+          reverbIn.connect(conv); conv.connect(wet); wet.connect(comp);
+        } catch (e) { reverbIn = null; }
       }
       if (ctx.state === 'suspended') { ctx.resume(); }
       return ctx;
@@ -27,6 +59,17 @@
 
   function now() { return ctx ? ctx.currentTime : 0; }
 
+  function connectOut(g, opt) {
+    var bus = opt && opt.music ? musicBus : sfxBus;
+    g.connect(bus);
+    if (reverbIn && opt && opt.wet) {
+      var send = ctx.createGain();
+      send.gain.value = Math.min(1, opt.wet);
+      g.connect(send); send.connect(reverbIn);
+    }
+  }
+
+  /* ---------- tone with optional filter and detune ---------- */
   function tone(opt) {
     if (!sfxOn && !opt.music) return;
     if (!ensure()) return;
@@ -38,23 +81,30 @@
     var f1 = opt.slide || f0;
     osc.frequency.setValueAtTime(f0, t0);
     if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + (opt.dur || 0.15));
+    if (opt.detune) osc.detune.setValueAtTime(opt.detune, t0);
     var vol = (opt.vol === undefined ? 0.2 : opt.vol);
-    var atk = opt.attack === undefined ? 0.008 : opt.attack;
+    var atk = opt.attack === undefined ? 0.01 : opt.attack;
     var dur = opt.dur || 0.15;
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + atk);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + Math.min(atk, dur * 0.5));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(g);
-    g.connect(opt.music ? musicBus : sfxBus);
+    if (opt.filter) {
+      var filt = ctx.createBiquadFilter();
+      filt.type = opt.filter; filt.frequency.value = opt.filterFreq || 1600; filt.Q.value = opt.q || 0.7;
+      osc.connect(filt); filt.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    connectOut(g, opt);
     osc.start(t0);
-    osc.stop(t0 + dur + 0.03);
+    osc.stop(t0 + dur + 0.05);
   }
 
   var noiseBuf = null;
   function getNoise() {
     if (!ctx) return null;
     if (!noiseBuf) {
-      var len = ctx.sampleRate * 1.0;
+      var len = Math.floor(ctx.sampleRate * 1.2);
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       var d = noiseBuf.getChannelData(0);
       for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -62,8 +112,9 @@
     return noiseBuf;
   }
 
+  /* ---------- filtered noise (whooshes, impacts, shimmer) ---------- */
   function noise(opt) {
-    if (!sfxOn) return;
+    if (!sfxOn && !opt.music) return;
     if (!ensure()) return;
     var t0 = now() + (opt.delay || 0);
     var dur = opt.dur || 0.15;
@@ -74,219 +125,297 @@
     filt.type = opt.type || 'lowpass';
     filt.frequency.setValueAtTime(opt.freq || 1200, t0);
     if (opt.freqTo) filt.frequency.exponentialRampToValueAtTime(Math.max(40, opt.freqTo), t0 + dur);
+    if (opt.freqMid) {
+      var mid = opt.freqMid;
+      filt.frequency.exponentialRampToValueAtTime(Math.max(40, mid), t0 + dur * 0.45);
+      if (opt.freqTo) filt.frequency.exponentialRampToValueAtTime(Math.max(40, opt.freqTo), t0 + dur);
+    }
     filt.Q.value = opt.q || 0.8;
     var g = ctx.createGain();
     var vol = opt.vol === undefined ? 0.2 : opt.vol;
+    var atk = opt.attack === undefined ? 0.012 : opt.attack;
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + Math.min(atk, dur * 0.5));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(filt); filt.connect(g); g.connect(opt.music ? musicBus : sfxBus);
-    src.start(t0); src.stop(t0 + dur + 0.03);
+    src.connect(filt); filt.connect(g);
+    connectOut(g, opt);
+    src.start(t0); src.stop(t0 + dur + 0.05);
   }
 
-  /* ---------- 개별 SFX ---------- */
+  /* ---------- crystalline bell (inharmonic sine partials, long decay) ---------- */
+  function bell(freq, dur, vol, delay, wet, bright) {
+    var d = dur || 0.5, v = vol === undefined ? 0.12 : vol, dl = delay || 0;
+    var w = wet === undefined ? 0.35 : wet;
+    tone({ freq: freq, dur: d, vol: v, type: 'sine', delay: dl, attack: 0.006, wet: w });
+    tone({ freq: freq * 2.004, dur: d * 0.62, vol: v * 0.42, type: 'sine', delay: dl, attack: 0.004, wet: w });
+    tone({ freq: freq * 3.01, dur: d * 0.36, vol: v * (bright ? 0.24 : 0.13), type: 'sine', delay: dl, attack: 0.003, wet: w });
+    if (bright) tone({ freq: freq * 4.98, dur: d * 0.22, vol: v * 0.1, type: 'sine', delay: dl, attack: 0.002, wet: w });
+  }
   function chime(notes, spacing, vol, type) {
+    // type is kept for API compatibility; bells are always used
     notes.forEach(function (f, i) {
-      tone({ freq: f, dur: 0.32, vol: vol || 0.12, type: type || 'sine', delay: i * (spacing || 0.07), attack: 0.01 });
+      bell(f, 0.55 + (i * 0.03), vol || 0.12, i * (spacing || 0.07), 0.4, false);
     });
   }
+  /* ---------- warm choir-like pad (detuned sines + soft filter) ---------- */
+  function padChord(freqs, dur, vol, delay) {
+    for (var i = 0; i < freqs.length; i++) {
+      var f = freqs[i];
+      tone({ freq: f, dur: dur, vol: vol, type: 'sine', delay: (delay || 0), attack: Math.min(0.35, dur * 0.35), wet: 0.5, detune: -6 });
+      tone({ freq: f * 1.002, dur: dur, vol: vol * 0.7, type: 'triangle', delay: (delay || 0), attack: Math.min(0.35, dur * 0.35), wet: 0.45, detune: 6, filter: 'lowpass', filterFreq: Math.min(2200, f * 4) });
+    }
+  }
+  function subThump(f0, f1, dur, vol, delay) {
+    tone({ freq: f0, slide: f1, dur: dur, vol: vol, type: 'sine', delay: delay || 0, attack: 0.004, wet: 0.12 });
+  }
 
+  /* ---------- SFX ---------- */
   var SFX = {
-    click: function () { tone({ freq: 620, slide: 880, dur: 0.06, vol: 0.1, type: 'triangle' }); },
-    tab: function () { tone({ freq: 440, slide: 660, dur: 0.09, vol: 0.1, type: 'triangle' }); },
-    open: function () { chime([523, 784], 0.06, 0.1); },
-    close: function () { tone({ freq: 600, slide: 340, dur: 0.1, vol: 0.1, type: 'triangle' }); },
-    error: function () { tone({ freq: 180, slide: 120, dur: 0.18, vol: 0.16, type: 'sawtooth' }); },
+    click: function () {
+      tone({ freq: 980, slide: 780, dur: 0.05, vol: 0.08, type: 'triangle', wet: 0.15 });
+      tone({ freq: 1960, dur: 0.03, vol: 0.03, type: 'sine' });
+    },
+    tab: function () {
+      bell(659.3, 0.28, 0.07, 0, 0.3, false);
+      bell(987.8, 0.3, 0.055, 0.045, 0.3, false);
+    },
+    open: function () {
+      [523.3, 659.3, 784].forEach(function (f, i) { bell(f, 0.45, 0.075, i * 0.05, 0.4, false); });
+    },
+    close: function () {
+      bell(784, 0.24, 0.06, 0, 0.3, false);
+      bell(523.3, 0.3, 0.06, 0.05, 0.3, false);
+    },
+    error: function () {
+      tone({ freq: 196, slide: 160, dur: 0.16, vol: 0.14, type: 'triangle', wet: 0.15 });
+      tone({ freq: 146.8, slide: 120, dur: 0.2, vol: 0.12, type: 'sine', delay: 0.05 });
+    },
     hit: function () {
-      noise({ dur: 0.12, vol: 0.22, freq: 900, freqTo: 200 });
-      tone({ freq: 180, slide: 70, dur: 0.11, vol: 0.22, type: 'square' });
+      // weighted blade impact
+      noise({ dur: 0.13, vol: 0.22, type: 'bandpass', freq: 1900, freqTo: 260, q: 0.9, wet: 0.18 });
+      subThump(150, 48, 0.14, 0.26);
+      tone({ freq: 620, slide: 300, dur: 0.09, vol: 0.06, type: 'triangle', wet: 0.2 });
     },
     crit: function () {
-      noise({ dur: 0.16, vol: 0.28, freq: 1800, freqTo: 300 });
-      tone({ freq: 240, slide: 80, dur: 0.15, vol: 0.26, type: 'square' });
-      tone({ freq: 1320, slide: 660, dur: 0.18, vol: 0.14, type: 'triangle' });
+      noise({ dur: 0.18, vol: 0.28, type: 'bandpass', freq: 2600, freqTo: 220, q: 0.8, wet: 0.22 });
+      subThump(140, 38, 0.2, 0.32);
+      bell(1174.7, 0.5, 0.1, 0.02, 0.5, true);
+      bell(1568, 0.55, 0.08, 0.07, 0.5, true);
+      tone({ freq: 880, slide: 440, dur: 0.16, vol: 0.08, type: 'triangle', wet: 0.3 });
     },
-    slash: function () { noise({ dur: 0.14, vol: 0.16, type: 'highpass', freq: 1800, freqTo: 600 }); },
+    slash: function () {
+      // airy weighted whoosh
+      noise({ dur: 0.17, vol: 0.16, type: 'bandpass', freq: 500, freqMid: 2600, freqTo: 700, q: 1.1, wet: 0.15 });
+    },
     hurt: function () {
-      tone({ freq: 240, slide: 90, dur: 0.2, vol: 0.2, type: 'sawtooth' });
-      noise({ dur: 0.1, vol: 0.12, freq: 500 });
+      subThump(220, 70, 0.2, 0.24);
+      noise({ dur: 0.14, vol: 0.14, type: 'lowpass', freq: 800, freqTo: 200, wet: 0.15 });
+      tone({ freq: 196, slide: 98, dur: 0.16, vol: 0.09, type: 'triangle' });
     },
     skill: function () {
-      tone({ freq: 320, slide: 960, dur: 0.28, vol: 0.16, type: 'sawtooth' });
-      chime([784, 988, 1175], 0.04, 0.08, 'triangle');
+      noise({ dur: 0.35, vol: 0.12, type: 'bandpass', freq: 300, freqMid: 2400, freqTo: 1200, q: 1.0, wet: 0.3 });
+      padChord([440, 659.3, 880], 0.55, 0.07, 0.02);
+      bell(1318.5, 0.5, 0.08, 0.08, 0.5, true);
+      bell(1760, 0.5, 0.06, 0.13, 0.5, true);
     },
-    heal: function () { chime([523, 659, 784, 1047], 0.07, 0.13); },
-    buff: function () { tone({ freq: 220, slide: 660, dur: 0.35, vol: 0.16, type: 'sawtooth' }); chime([440, 660], 0.08, 0.1); },
-    coin: function () { tone({ freq: 988, dur: 0.08, vol: 0.1, type: 'square' }); tone({ freq: 1319, dur: 0.14, vol: 0.1, type: 'square', delay: 0.06 }); },
+    heal: function () {
+      chime([523.3, 659.3, 784, 1046.5], 0.06, 0.1);
+      padChord([261.6, 392], 0.6, 0.045, 0);
+    },
+    buff: function () {
+      padChord([293.7, 440, 587.3], 0.5, 0.055, 0);
+      bell(880, 0.4, 0.07, 0.08, 0.45, true);
+    },
+    coin: function () {
+      bell(1318.5, 0.3, 0.07, 0, 0.35, true);
+      bell(1760, 0.34, 0.06, 0.055, 0.35, true);
+    },
     chest: function () {
-      chime([523, 659, 784, 1047, 1319], 0.055, 0.12, 'triangle');
-      noise({ dur: 0.3, vol: 0.06, type: 'highpass', freq: 3000 });
+      noise({ dur: 0.5, vol: 0.07, type: 'highpass', freq: 3200, wet: 0.4, attack: 0.05 });
+      [523.3, 659.3, 784, 1046.5, 1318.5].forEach(function (f, i) { bell(f, 0.55, 0.085, i * 0.055, 0.5, true); });
     },
-    levelup: function () { chime([523, 659, 784, 1047, 1319], 0.08, 0.14, 'triangle'); tone({ freq: 262, dur: 0.5, vol: 0.1, type: 'sine' }); },
+    levelup: function () {
+      padChord([261.6, 329.6, 392], 0.9, 0.06, 0);
+      [523.3, 659.3, 784, 1046.5, 1318.5, 1568].forEach(function (f, i) { bell(f, 0.6, 0.1, i * 0.07, 0.5, true); });
+      subThump(131, 65, 0.6, 0.09);
+    },
     enhance: function () {
-      noise({ dur: 0.12, vol: 0.2, freq: 2400, freqTo: 400, type: 'bandpass', q: 2 });
-      tone({ freq: 880, slide: 1320, dur: 0.18, vol: 0.12, type: 'triangle', delay: 0.05 });
-      tone({ freq: 1320, dur: 0.22, vol: 0.1, type: 'sine', delay: 0.12 });
+      // anvil strike + rising sparkle
+      noise({ dur: 0.12, vol: 0.18, type: 'bandpass', freq: 3200, freqTo: 900, q: 2.2, wet: 0.3 });
+      [1244, 2489, 3720].forEach(function (f, i) { tone({ freq: f, dur: 0.3 - i * 0.06, vol: 0.08 - i * 0.02, type: 'sine', wet: 0.5 }); });
+      subThump(180, 90, 0.12, 0.16);
+      bell(1046.5, 0.5, 0.08, 0.12, 0.5, true);
+      bell(1568, 0.5, 0.06, 0.18, 0.5, true);
     },
     synthesize: function () {
-      tone({ freq: 220, slide: 880, dur: 0.4, vol: 0.15, type: 'sawtooth' });
-      noise({ dur: 0.35, vol: 0.1, type: 'bandpass', freq: 800, freqTo: 4000, q: 1.2 });
-      chime([660, 880, 1320], 0.07, 0.12, 'triangle');
+      noise({ dur: 0.5, vol: 0.1, type: 'bandpass', freq: 400, freqMid: 1800, freqTo: 4200, q: 1.4, wet: 0.4, attack: 0.12 });
+      padChord([329.6, 493.9, 659.3], 0.8, 0.055, 0.1);
+      [659.3, 880, 1318.5].forEach(function (f, i) { bell(f, 0.55, 0.085, 0.22 + i * 0.07, 0.5, true); });
     },
-    floorClear: function () { chime([392, 523, 659, 784], 0.07, 0.13, 'triangle'); },
+    floorClear: function () {
+      [392, 523.3, 659.3, 784].forEach(function (f, i) { bell(f, 0.55, 0.095, i * 0.07, 0.45, false); });
+    },
     victory: function () {
-      chime([392, 523, 659, 784, 1047, 1319], 0.09, 0.15, 'triangle');
-      tone({ freq: 196, dur: 0.8, vol: 0.12, type: 'sine' });
-      noise({ dur: 0.6, vol: 0.07, type: 'highpass', freq: 2500 });
+      padChord([261.6, 329.6, 392, 523.3], 1.4, 0.06, 0);
+      [392, 523.3, 659.3, 784, 1046.5, 1318.5].forEach(function (f, i) { bell(f, 0.7, 0.1, i * 0.085, 0.5, true); });
+      noise({ dur: 0.8, vol: 0.05, type: 'highpass', freq: 4200, wet: 0.5, attack: 0.1 });
     },
     defeat: function () {
-      chime([392, 349, 311, 262], 0.16, 0.14, 'sine');
-      tone({ freq: 130, slide: 65, dur: 0.7, vol: 0.16, type: 'sawtooth' });
+      padChord([220, 261.6, 329.6], 1.3, 0.07, 0);
+      [392, 349.2, 311.1, 261.6].forEach(function (f, i) { bell(f, 0.6, 0.09, i * 0.16, 0.5, false); });
+      subThump(110, 48, 0.8, 0.14);
     },
     bossRoar: function () {
-      tone({ freq: 110, slide: 55, dur: 0.5, vol: 0.24, type: 'sawtooth' });
-      noise({ dur: 0.5, vol: 0.16, freq: 400, freqTo: 120 });
+      subThump(96, 38, 0.7, 0.3);
+      tone({ freq: 82, slide: 52, dur: 0.7, vol: 0.18, type: 'sawtooth', filter: 'lowpass', filterFreq: 320, q: 1.2, wet: 0.35 });
+      tone({ freq: 123, slide: 61, dur: 0.6, vol: 0.1, type: 'triangle', filter: 'lowpass', filterFreq: 500, wet: 0.3 });
+      noise({ dur: 0.6, vol: 0.16, type: 'lowpass', freq: 420, freqTo: 110, wet: 0.3 });
     },
     charge: function () {
-      noise({ dur: 0.45, vol: 0.12, type: 'bandpass', freq: 200, freqTo: 3000, q: 1.5 });
-      tone({ freq: 120, slide: 480, dur: 0.4, vol: 0.12, type: 'sawtooth' });
+      noise({ dur: 0.5, vol: 0.12, type: 'bandpass', freq: 180, freqTo: 3200, q: 1.6, wet: 0.3, attack: 0.18 });
+      tone({ freq: 98, slide: 392, dur: 0.48, vol: 0.1, type: 'triangle', filter: 'lowpass', filterFreq: 1200, wet: 0.3 });
     },
-    /* ---------- 타이밍 전투 전용 (칩튠/임팩트) ---------- */
+    /* ---------- timing battle ---------- */
     gaugeStart: function () {
-      tone({ freq: 880, slide: 1320, dur: 0.07, vol: 0.09, type: 'square' });
+      // glass ping
+      bell(1046.5, 0.22, 0.06, 0, 0.25, true);
     },
     gaugeTick: function (stage) {
-      if (stage >= 2) tone({ freq: 1568, dur: 0.035, vol: 0.08, type: 'square' });
-      else tone({ freq: 1046, dur: 0.03, vol: 0.055, type: 'square' });
+      if (stage >= 2) tone({ freq: 1568, dur: 0.045, vol: 0.065, type: 'sine', wet: 0.2 });
+      else tone({ freq: 1046.5, dur: 0.04, vol: 0.045, type: 'sine', wet: 0.15 });
     },
     swing: function () {
-      noise({ dur: 0.07, vol: 0.13, type: 'highpass', freq: 2600, freqTo: 800 });
-      tone({ freq: 520, slide: 240, dur: 0.05, vol: 0.05, type: 'triangle' });
+      noise({ dur: 0.1, vol: 0.14, type: 'bandpass', freq: 700, freqMid: 3000, freqTo: 1100, q: 1.2, wet: 0.12 });
+      tone({ freq: 420, slide: 240, dur: 0.06, vol: 0.035, type: 'triangle' });
     },
     perfectCrit: function () {
-      // 금빛 크리티컬: 저음 임팩트 + 노이즈 + 반짝이는 아르페지오
-      noise({ dur: 0.2, vol: 0.3, freq: 2600, freqTo: 180 });
-      tone({ freq: 150, slide: 42, dur: 0.22, vol: 0.3, type: 'square' });
-      tone({ freq: 75, slide: 38, dur: 0.26, vol: 0.22, type: 'triangle' });
-      chime([1046, 1318, 1568, 2093], 0.032, 0.15, 'square');
-      tone({ freq: 2093, dur: 0.28, vol: 0.08, type: 'triangle', delay: 0.09 });
-      noise({ dur: 0.12, vol: 0.1, type: 'highpass', freq: 3200, delay: 0.05 });
+      // golden critical: sub impact + metallic shimmer + bright bell arpeggio
+      subThump(120, 34, 0.26, 0.34);
+      noise({ dur: 0.22, vol: 0.26, type: 'bandpass', freq: 3000, freqTo: 220, q: 0.8, wet: 0.25 });
+      [2093, 2637, 3136, 4186].forEach(function (f, i) { bell(f, 0.55, 0.085, i * 0.035, 0.55, true); });
+      [1046.5, 1318.5].forEach(function (f, i) { bell(f, 0.7, 0.11, i * 0.02, 0.5, false); });
+      noise({ dur: 0.35, vol: 0.06, type: 'highpass', freq: 5200, delay: 0.04, wet: 0.5 });
+      tone({ freq: 523.3, dur: 0.4, vol: 0.07, type: 'triangle', filter: 'lowpass', filterFreq: 1800, wet: 0.4 });
     },
     goodHit: function () {
-      noise({ dur: 0.1, vol: 0.2, freq: 1300, freqTo: 240 });
-      tone({ freq: 233, slide: 98, dur: 0.11, vol: 0.2, type: 'square' });
-      tone({ freq: 880, dur: 0.06, vol: 0.07, type: 'triangle' });
+      subThump(160, 64, 0.13, 0.2);
+      noise({ dur: 0.11, vol: 0.17, type: 'bandpass', freq: 1500, freqTo: 300, q: 0.9, wet: 0.16 });
+      bell(880, 0.3, 0.06, 0.01, 0.3, false);
     },
     missWhiff: function () {
-      noise({ dur: 0.18, vol: 0.1, type: 'highpass', freq: 1500, freqTo: 280 });
-      tone({ freq: 294, slide: 110, dur: 0.18, vol: 0.12, type: 'sawtooth' });
-      tone({ freq: 147, dur: 0.1, vol: 0.08, type: 'square', delay: 0.05 });
+      noise({ dur: 0.22, vol: 0.1, type: 'bandpass', freq: 1600, freqMid: 700, freqTo: 240, q: 0.9, wet: 0.15 });
+      tone({ freq: 294, slide: 147, dur: 0.22, vol: 0.08, type: 'triangle', filter: 'lowpass', filterFreq: 700 });
     },
     comboUp: function (n) {
-      var base = 660 * Math.pow(1.059, Math.min(24, Math.max(0, n || 1)));
-      tone({ freq: base, dur: 0.07, vol: 0.11, type: 'square' });
-      tone({ freq: base * 1.5, dur: 0.1, vol: 0.09, type: 'square', delay: 0.055 });
-      tone({ freq: base * 2, dur: 0.12, vol: 0.06, type: 'triangle', delay: 0.1 });
+      var base = 659.3 * Math.pow(1.05946, Math.min(20, Math.max(0, (n || 1) - 1)));
+      bell(base, 0.3, 0.075, 0, 0.35, true);
+      bell(base * 1.5, 0.32, 0.06, 0.055, 0.35, true);
     },
     killBurst: function () {
-      noise({ dur: 0.32, vol: 0.24, freq: 1600, freqTo: 110 });
-      tone({ freq: 190, slide: 48, dur: 0.26, vol: 0.22, type: 'square' });
-      chime([784, 1046, 1318], 0.04, 0.1, 'triangle');
+      subThump(150, 40, 0.28, 0.26);
+      noise({ dur: 0.34, vol: 0.2, type: 'bandpass', freq: 2200, freqTo: 140, q: 0.7, wet: 0.3 });
+      [784, 1046.5, 1318.5].forEach(function (f, i) { bell(f, 0.45, 0.07, 0.03 + i * 0.04, 0.45, false); });
     },
     killHeal: function () {
-      // 초록빛 회복 차임
-      chime([523, 659, 784, 1046], 0.055, 0.13, 'triangle');
-      tone({ freq: 1568, dur: 0.22, vol: 0.06, type: 'sine', delay: 0.12 });
-      tone({ freq: 1046, dur: 0.16, vol: 0.05, type: 'square', delay: 0.05 });
+      // warm green crystal chimes
+      [523.3, 659.3, 784, 1046.5].forEach(function (f, i) { bell(f, 0.55, 0.09, i * 0.055, 0.5, false); });
+      padChord([261.6, 392], 0.6, 0.04, 0);
+      bell(1568, 0.5, 0.05, 0.14, 0.55, true);
     },
-    /* ---------- 체력 포션 ---------- */
+    /* ---------- health potion ---------- */
     potionHeal: function () {
-      // 보글거리는 물약 + 초록빛 상승 차임
-      noise({ dur: 0.16, vol: 0.1, type: 'bandpass', freq: 500, freqTo: 1600, q: 2.5 });
-      tone({ freq: 392, slide: 784, dur: 0.14, vol: 0.14, type: 'triangle' });
-      chime([659, 880, 1175, 1568], 0.045, 0.11, 'triangle', 0.08);
-      tone({ freq: 2093, dur: 0.26, vol: 0.05, type: 'sine', delay: 0.24 });
+      noise({ dur: 0.2, vol: 0.09, type: 'bandpass', freq: 480, freqMid: 1200, freqTo: 1900, q: 2.4, wet: 0.25, attack: 0.04 });
+      padChord([392, 523.3, 659.3], 0.6, 0.05, 0.02);
+      [659.3, 880, 1174.7, 1568].forEach(function (f, i) { bell(f, 0.55, 0.08, 0.05 + i * 0.045, 0.5, false); });
+      bell(2093, 0.55, 0.045, 0.26, 0.55, true);
     },
-    /* ---------- 적 공격 패링 ---------- */
+    /* ---------- enemy attack parry ---------- */
     parryAlert: function () {
-      // 적 공격 경보: 날카로운 두 번의 경고음
-      tone({ freq: 1320, dur: 0.06, vol: 0.13, type: 'square' });
-      tone({ freq: 1320, dur: 0.07, vol: 0.13, type: 'square', delay: 0.11 });
-      tone({ freq: 660, slide: 990, dur: 0.16, vol: 0.07, type: 'triangle', delay: 0.01 });
+      // crisp warning glass bells (two pulses)
+      bell(1318.5, 0.26, 0.1, 0, 0.3, true);
+      bell(1568, 0.26, 0.08, 0.03, 0.3, true);
+      bell(1318.5, 0.28, 0.1, 0.12, 0.3, true);
+      tone({ freq: 196, dur: 0.22, vol: 0.07, type: 'triangle', filter: 'lowpass', filterFreq: 600, wet: 0.2 });
     },
     parryTick: function (stage) {
-      if (stage >= 2) tone({ freq: 1760, dur: 0.035, vol: 0.085, type: 'square' });
-      else tone({ freq: 880, dur: 0.03, vol: 0.06, type: 'square' });
+      if (stage >= 2) tone({ freq: 1760, dur: 0.045, vol: 0.065, type: 'sine', wet: 0.2 });
+      else tone({ freq: 880, dur: 0.04, vol: 0.045, type: 'sine', wet: 0.15 });
     },
     parryClang: function () {
-      // 강한 금속 튕김(clang): 고역 배음 + 노이즈 + 짧은 저음 타격 + 반짝임
-      noise({ dur: 0.11, vol: 0.26, type: 'highpass', freq: 3600, freqTo: 1400 });
-      tone({ freq: 2093, dur: 0.2, vol: 0.16, type: 'square' });
-      tone({ freq: 2793, dur: 0.24, vol: 0.12, type: 'triangle' });
-      tone({ freq: 3136, slide: 1568, dur: 0.26, vol: 0.09, type: 'square', delay: 0.02 });
-      tone({ freq: 130, slide: 60, dur: 0.18, vol: 0.2, type: 'square' });
-      chime([1568, 2093, 2637], 0.03, 0.08, 'triangle', 0.04);
+      // resonant metallic shield clang — inharmonic partials + sharp transient + sub
+      var partials = [523.3, 1387, 2065, 3067, 4230, 5610];
+      partials.forEach(function (f, i) {
+        tone({ freq: f, dur: 0.95 - i * 0.1, vol: 0.14 - i * 0.018, type: 'sine', attack: 0.002, wet: 0.55 });
+        tone({ freq: f * 1.003, dur: 0.6 - i * 0.06, vol: 0.05 - i * 0.006, type: 'triangle', attack: 0.002, wet: 0.5 });
+      });
+      noise({ dur: 0.14, vol: 0.26, type: 'bandpass', freq: 4200, freqTo: 1600, q: 0.9, wet: 0.3 });
+      subThump(150, 54, 0.22, 0.26);
+      [1568, 2093, 2637].forEach(function (f, i) { bell(f, 0.6, 0.07, 0.03 + i * 0.03, 0.55, true); });
     },
     guardBlock: function () {
-      // 둔탁한 가드: 낮은 노이즈 툭 + 짧은 금속 울림
-      noise({ dur: 0.1, vol: 0.2, type: 'lowpass', freq: 700, freqTo: 180 });
-      tone({ freq: 150, slide: 90, dur: 0.13, vol: 0.18, type: 'triangle' });
-      tone({ freq: 520, slide: 300, dur: 0.1, vol: 0.07, type: 'square', delay: 0.01 });
+      // dull shield thud
+      noise({ dur: 0.12, vol: 0.18, type: 'lowpass', freq: 720, freqTo: 160, wet: 0.15 });
+      subThump(150, 76, 0.15, 0.2);
+      tone({ freq: 392, slide: 294, dur: 0.16, vol: 0.07, type: 'triangle', filter: 'lowpass', filterFreq: 900, wet: 0.2 });
     }
   };
 
-  /* ---------- 가챠 등급별 연출 사운드 ---------- */
+  /* ---------- gacha rarity reveal sound (layered chords & shimmer) ---------- */
   function gacha(rarityKey) {
+    if (!sfxOn) return;
     if (!ensure()) return;
     switch (rarityKey) {
       case 'common':
-        tone({ freq: 520, dur: 0.12, vol: 0.1, type: 'triangle' });
+        bell(523.3, 0.4, 0.08, 0, 0.35, false);
         break;
       case 'uncommon':
-        chime([659, 880], 0.07, 0.12, 'triangle');
+        [587.3, 880].forEach(function (f, i) { bell(f, 0.45, 0.085, i * 0.07, 0.4, false); });
         break;
       case 'rare':
-        noise({ dur: 0.3, vol: 0.1, type: 'highpass', freq: 1200, freqTo: 4000 });
-        chime([659, 880, 1047, 1319], 0.07, 0.13, 'triangle');
-        tone({ freq: 330, dur: 0.5, vol: 0.08, type: 'sine' });
+        noise({ dur: 0.4, vol: 0.07, type: 'highpass', freq: 2400, wet: 0.45, attack: 0.08 });
+        padChord([220, 329.6, 440], 0.7, 0.045, 0);
+        [659.3, 880, 1046.5, 1318.5].forEach(function (f, i) { bell(f, 0.55, 0.09, i * 0.065, 0.5, false); });
         break;
       case 'epic':
-        noise({ dur: 0.4, vol: 0.14, type: 'bandpass', freq: 400, freqTo: 4000 });
-        chime([523, 784, 1047, 1319, 1568], 0.08, 0.15, 'triangle');
-        tone({ freq: 131, dur: 0.7, vol: 0.14, type: 'sawtooth' });
+        noise({ dur: 0.6, vol: 0.09, type: 'bandpass', freq: 500, freqMid: 2600, freqTo: 4600, q: 1.2, wet: 0.5, attack: 0.12 });
+        padChord([196, 293.7, 392, 493.9], 1.1, 0.055, 0);
+        [523.3, 784, 1046.5, 1318.5, 1568].forEach(function (f, i) { bell(f, 0.65, 0.095, i * 0.075, 0.5, true); });
+        subThump(98, 65, 0.8, 0.08);
         break;
       case 'legend':
-        noise({ dur: 0.9, vol: 0.16, type: 'bandpass', freq: 150, freqTo: 5000, q: 1.2 });
-        chime([392, 523, 659, 784, 1047, 1319, 1568, 2093], 0.09, 0.16, 'triangle');
-        tone({ freq: 98, dur: 1.2, vol: 0.2, type: 'sawtooth' });
-        noise({ dur: 0.5, vol: 0.2, freq: 1600, freqTo: 200 });
+        noise({ dur: 1.0, vol: 0.11, type: 'bandpass', freq: 180, freqMid: 2600, freqTo: 5200, q: 1.1, wet: 0.55, attack: 0.2 });
+        padChord([196, 293.7, 392, 493.9, 587.3], 1.6, 0.06, 0);
+        [392, 523.3, 659.3, 784, 1046.5, 1318.5, 1568, 2093].forEach(function (f, i) { bell(f, 0.8, 0.1, i * 0.085, 0.55, true); });
+        subThump(87.3, 43.7, 1.2, 0.16);
+        noise({ dur: 0.5, vol: 0.16, type: 'bandpass', freq: 2400, freqTo: 180, wet: 0.3 });
         break;
       case 'mythic':
-        tone({ freq: 65, dur: 1.0, vol: 0.26, type: 'sawtooth' });
-        noise({ dur: 1.2, vol: 0.18, type: 'bandpass', freq: 100, freqTo: 6000, q: 1.0 });
-        chime([311, 370, 466, 622, 740, 932, 1245], 0.11, 0.17, 'triangle');
-        noise({ dur: 0.4, vol: 0.26, freq: 2600, freqTo: 120, delay: 0.9 });
-        tone({ freq: 130, slide: 440, dur: 0.8, vol: 0.16, type: 'sawtooth', delay: 0.15 });
-        chime([1568, 1976, 2349], 0.05, 0.12, 'sine', 0.9);
+        subThump(65.4, 43.7, 1.4, 0.24);
+        noise({ dur: 1.3, vol: 0.12, type: 'bandpass', freq: 120, freqMid: 2400, freqTo: 6200, q: 1.0, wet: 0.6, attack: 0.3 });
+        padChord([155.6, 233.1, 311.1, 392, 466.2], 2.2, 0.06, 0.1);
+        [311.1, 370, 466.2, 622.3, 740, 932.3, 1244.5].forEach(function (f, i) { bell(f, 0.9, 0.105, 0.1 + i * 0.11, 0.6, true); });
+        [1244.5, 1568, 1864.7, 2489].forEach(function (f, i) { bell(f, 0.7, 0.075, 0.95 + i * 0.05, 0.6, true); });
+        noise({ dur: 0.5, vol: 0.24, type: 'bandpass', freq: 3000, freqTo: 140, delay: 0.9, wet: 0.35 });
         break;
       case 'transcend':
-        //초월: 웅장한 다층 팡파르 + 종소리 + 폭발
-        tone({ freq: 55, dur: 2.2, vol: 0.28, type: 'sawtooth' });
-        noise({ dur: 0.6, vol: 0.2, type: 'bandpass', freq: 100, freqTo: 7000, q: 0.8 });
-        chime([262, 330, 392, 523, 659, 784, 1047, 1319], 0.13, 0.17, 'sine');
-        chime([1319, 1568, 1976, 2637, 3136], 0.12, 0.12, 'triangle', 1.0);
-        noise({ dur: 0.5, vol: 0.3, freq: 3000, freqTo: 100, delay: 0.85 });
-        tone({ freq: 196, dur: 1.6, vol: 0.16, type: 'triangle', delay: 0.85 });
-        chime([1047, 1319, 1568, 2093, 2637, 3136, 3951], 0.07, 0.11, 'sine', 1.5);
+        // grand layered fanfare: sub + choir pad + bell cascades + shimmer
+        subThump(55, 36.7, 2.4, 0.26);
+        noise({ dur: 0.7, vol: 0.18, type: 'bandpass', freq: 110, freqMid: 3200, freqTo: 7200, q: 0.8, wet: 0.6, attack: 0.25 });
+        padChord([130.8, 196, 261.6, 329.6, 392, 523.3], 3.0, 0.058, 0.05);
+        [261.6, 329.6, 392, 523.3, 659.3, 784, 1046.5, 1318.5].forEach(function (f, i) { bell(f, 1.1, 0.1, 0.05 + i * 0.13, 0.6, true); });
+        [1318.5, 1568, 1976, 2637, 3136].forEach(function (f, i) { bell(f, 0.9, 0.075, 1.0 + i * 0.11, 0.6, true); });
+        noise({ dur: 0.6, vol: 0.26, type: 'bandpass', freq: 3400, freqTo: 120, delay: 0.9, wet: 0.4 });
+        subThump(98, 49, 1.6, 0.14, 0.9);
+        [1046.5, 1318.5, 1568, 2093, 2637, 3136, 3951].forEach(function (f, i) { bell(f, 1.0, 0.07, 1.6 + i * 0.07, 0.65, true); });
         break;
       default:
-        tone({ freq: 440, dur: 0.15, vol: 0.1 });
+        bell(440, 0.4, 0.08, 0, 0.3, false);
     }
   }
 
-  /* ---------- 앰비언트 BGM ---------- */
-  var MENU_SCALE = [146.8, 174.6, 196.0, 220.0, 261.6, 293.7, 349.2, 392.0]; // D minor-ish
-  var BATTLE_SCALE = [110, 130.8, 146.8, 164.8, 196, 220, 261.6, 293.7];
+  /* ---------- ambient dark-fantasy BGM ---------- */
+  var MENU_SCALE = [110, 130.81, 146.83, 164.81, 196, 220, 261.63, 293.66]; // D minor-ish (harp register ×2 below)
+  var BATTLE_SCALE = [110, 130.81, 146.83, 164.81, 196, 220, 261.63, 293.66];
   var MENU_PATTERN = [0, 2, 4, 3, 5, 4, 2, 1, 0, 2, 4, 6, 5, 4, 2, 0];
   var BATTLE_PATTERN = [0, 4, 2, 4, 3, 4, 1, 4, 0, 5, 2, 4, 3, 6, 1, 4];
 
@@ -295,20 +424,24 @@
     var scale = musicMode === 'battle' ? BATTLE_SCALE : MENU_SCALE;
     var pat = musicMode === 'battle' ? BATTLE_PATTERN : MENU_PATTERN;
     var n = scale[pat[step % pat.length]];
-    var vol = musicMode === 'battle' ? 0.13 : 0.1;
-    // 리드 아르페지오
-    tone({ freq: n, dur: 0.42, vol: vol, type: 'triangle', music: true, attack: 0.02 });
+    var vol = musicMode === 'battle' ? 0.075 : 0.065;
+    // soft harp / bell lead (an octave up for shimmer)
+    bell(n * 2, 0.9, vol, 0, 0.55, false);
     if (step % 8 === 0) {
-      // 저음 패드
-      tone({ freq: n / 2, dur: 1.9, vol: 0.14, type: 'sine', music: true, attack: 0.08 });
-      tone({ freq: n * 0.75, dur: 1.9, vol: 0.05, type: 'triangle', music: true, attack: 0.1 });
+      // low pad drone
+      var root = n / 2;
+      padChord([root, root * 1.5], 2.6, 0.06, 0);
+      tone({ freq: root * 0.5, dur: 2.8, vol: 0.08, type: 'sine', music: true, attack: 0.35, wet: 0.5 });
     }
-    if (musicMode === 'battle' && step % 2 === 0) {
-      noise({ dur: 0.07, vol: 0.07, type: 'lowpass', freq: 180, music: true });
+    if (musicMode === 'battle') {
+      if (step % 2 === 0) {
+        // soft war-drum pulse
+        subThump(92, 46, 0.16, 0.085);
+        noise({ dur: 0.08, vol: 0.045, type: 'lowpass', freq: 240, freqTo: 90, music: true, wet: 0.15 });
+      }
+      if (step % 8 === 4) noise({ dur: 0.2, vol: 0.03, type: 'bandpass', freq: 1800, freqTo: 900, q: 1.4, music: true, wet: 0.3 });
     }
-    if (step % 16 === 12) {
-      tone({ freq: n * 2, dur: 0.9, vol: 0.05, type: 'sine', music: true, attack: 0.05 });
-    }
+    if (step % 16 === 12) bell(n * 4, 1.1, 0.035, 0, 0.6, true);
     step++;
   }
 

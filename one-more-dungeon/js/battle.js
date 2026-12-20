@@ -7,7 +7,6 @@
   var canvas = null, ctx = null;
   var hudTick = 0;
   var panelBound = false;
-  var bufCanvas = null, bufCtx = null, bufW = 0, bufH = 0;
 
   /* ============ 타이밍 공격 시스템 (순수 로직 — 단위 테스트 공유) ============ */
   var TIMING = {
@@ -355,7 +354,7 @@
     var h = wrap ? wrap.clientHeight : 320;
     if (w < 10) w = 390;
     if (h < 10) h = 320;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';
@@ -622,7 +621,7 @@
     var sp = enemyScreenPos(e);
     run.kills++;
     // 픽셀 붕파 파티클 산개 (스프라이트 색 기반)
-    var pal = OMD.pixel ? OMD.pixel.monsterColors(e.monsterId, e.evoTier || 0) : ['#ffd9a0'];
+    var pal = OMD.hd ? OMD.hd.monsterColors(e.monsterId, e.evoTier || 0) : ['#ffd9a0'];
     run.fx.burst(sp.x, sp.y, pal, e.kind === 'normal' ? 22 : e.kind === 'elite' ? 30 : 42, { speed: 230, life: 0.8, size: 4.5, gravity: 260, shape: 'px' });
     run.fx.burst(sp.x, sp.y, ['#ffffff', '#ffe066'], e.kind === 'normal' ? 6 : 12, { speed: 170, life: 0.45, size: 3.5, gravity: 60, shape: 'star' });
     run.fx.ring(sp.x, sp.y, e.kind === 'normal' ? '#ffcf6b' : '#ffe066', 8, sp.size * (e.kind === 'boss' ? 1.7 : 1.2), 0.5, 4);
@@ -1722,172 +1721,223 @@
     }
   }
 
-  /* ============ 렌더 (픽셀 아트 파이프라인) ============ */
-  function pixelScaleFor(w) { return Math.max(2, Math.round(w / 132)); }
-  function ensureBuffer(bw, bh) {
-    if (!bufCanvas || bufW !== bw || bufH !== bh) {
-      bufCanvas = document.createElement('canvas');
-      bufCanvas.width = bw; bufCanvas.height = bh;
-      bufW = bw; bufH = bh;
-      bufCtx = bufCanvas.getContext('2d');
-      bufCtx.imageSmoothingEnabled = false;
-    }
-    return bufCtx;
-  }
-
+  /* ============ 렌더 (HD 2D 다크 판타지 파이프라인) ============ */
   function render() {
     if (!run || !ctx || !canvas) return;
     var w = run.view.w, h = run.view.h;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var PS = pixelScaleFor(w);
-    var bw = Math.max(8, Math.ceil(w / PS)), bh = Math.max(8, Math.ceil(h / PS));
-    var b = ensureBuffer(bw, bh);
-    var k = 1 / PS;
+    var dpr = (canvas.width / Math.max(1, w)) || 1;
+    var HD = OMD.hd;
+    var TAU2 = Math.PI * 2;
 
-    b.setTransform(1, 0, 0, 1, 0, 0);
-    b.imageSmoothingEnabled = false;
-    b.globalAlpha = 1;
-    b.clearRect(0, 0, bw, bh);
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, w, h);
 
-    // 1) 픽셀 배경 (정적 캐시 + 동적 연출)
-    OMD.pixel.drawBackground(b, bw, bh, run.def.theme, run.time, {});
+    // 1) HD 배경 (정적 레이어 캐시 + 신광·횃불·안개·입자·바닥 반사)
+    HD.drawBackground(ctx, w, h, run.def.theme, run.time, {});
 
     var L = computeLayout();
-    var shx = Math.round(run.fx.shakeX * k), shy = Math.round(run.fx.shakeY * k);
-    b.save();
-    b.translate(shx, shy);
+    var shx = run.fx.shakeX, shy = run.fx.shakeY;
+    ctx.save();
+    ctx.translate(shx, shy);
 
-    // 2) 플레이어 — 픽셀 스프라이트 다중 프레임 (대기 2 · 공격 5 · 피격 1 · 스킬 1)
-    var px = Math.round(L.playerX * k), gy = Math.round(L.groundY * k);
-    var heroH = Math.round(L.playerH * k);
+    // 2) 플레이어 — 고해상도 벡터 스프라이트 (대기 2 · 공격 5 · 피격 1 · 스킬 1)
+    var px = L.playerX, gy = L.groundY, heroH = L.playerH;
     var heroScale = heroH / 54;
     var pAnim = run.playerAnim;
     var pp = pAnim.dur > 0 && pAnim.t > 0 ? 1 - pAnim.t / pAnim.dur : 1;
     var mode = pAnim.mode, frame = 0;
     if (mode === 'attack') frame = Math.min(4, Math.max(0, Math.floor(pp * 5)));
     else if (mode === 'idle') frame = Math.floor(run.time * 3.6) % 2;
+
+    // 부드러운 발밑 그림자 + 영웅의 푸른 오라
+    ctx.save();
+    ctx.translate(px, gy + 2); ctx.scale(1, 0.30);
+    var hsg = ctx.createRadialGradient(0, 0, 0, 0, 0, heroH * 0.42);
+    hsg.addColorStop(0, 'rgba(0,0,0,0.58)'); hsg.addColorStop(0.6, 'rgba(0,0,0,0.28)'); hsg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = hsg; ctx.beginPath(); ctx.arc(0, 0, heroH * 0.42, 0, TAU2); ctx.fill();
+    ctx.restore();
+    HD.drawGlow(ctx, px, gy - heroH * 0.15, heroH * 0.85, '#3f8fe0', 0.16);
+
     if (run.phase === 'defeat' || run.player.hp <= 0) {
-      OMD.pixel.drawSprite(b, OMD.pixel.getHeroSprite('hurt', 0), px, gy, heroScale, { alpha: 0.4 });
+      HD.drawSprite(ctx, HD.getHeroSprite('hurt', 0), px, gy, heroScale, { alpha: 0.42 });
     } else {
-      OMD.pixel.drawSprite(b, OMD.pixel.getHeroSprite(mode, frame), px, gy, heroScale, {});
+      HD.drawSprite(ctx, HD.getHeroSprite(mode, frame), px, gy, heroScale, {});
       if (mode === 'hurt' && pp < 0.6) {
-        OMD.pixel.drawSprite(b, OMD.pixel.getHeroSprite(mode, 0), px, gy, heroScale, { alpha: 0.5 * (1 - pp) });
+        HD.drawSprite(ctx, HD.getHeroSprite(mode, 0), px, gy, heroScale, { alpha: 0.45 * (1 - pp) });
       }
     }
-    // 회복 순간 플레이어 발밑 초록 링
+    // 회복 순간 플레이어 발밑 초록빛 링 (부드러운 확산 + 상승 광점)
     if (run.healFlash > 0) {
-      b.save();
-      b.globalAlpha = Math.min(1, run.healFlash) * 0.6;
-      b.fillStyle = '#4dff88';
-      var hr = Math.round((1 - run.healFlash) * 22) + 8;
-      for (var ha = 0; ha < 18; ha++) {
-        var an = ha / 18 * Math.PI * 2;
-        b.fillRect(Math.round(px + Math.cos(an) * hr), Math.round(gy - 1 + Math.sin(an) * hr * 0.3), 1, 1);
-      }
-      b.restore();
+      var hf = Math.min(1, run.healFlash);
+      var hrx = (1 - hf) * 46 + 18;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = hf * 0.85;
+      ctx.strokeStyle = '#4dff88'; ctx.shadowColor = '#4dff88'; ctx.shadowBlur = 16;
+      ctx.lineWidth = 2.5 * hf + 1;
+      ctx.beginPath(); ctx.ellipse(px, gy, hrx, hrx * 0.3, 0, 0, TAU2); ctx.stroke();
+      ctx.restore();
+      HD.drawGlow(ctx, px, gy - heroH * 0.5, heroH * 0.8, '#4dff88', hf * 0.22);
     }
 
-    // 3) 몬스터 — 픽셀 스프라이트 + 피격 화이트 플래시 + 사망 연출 + 미니 HP 바
+    // 3) 몬스터 — HD 스프라이트 + 피격 화이트 플래시 + 부드러운 소멸 + 미니 HP 바 + 패링 경보
     for (var i = 0; i < run.enemies.length; i++) {
       var e = run.enemies[i];
       var slot = L.slots[i];
       if (!slot) continue;
       if (!e.alive && e.dyingT <= 0) continue;
-      var offX = e.atkAnim > 0 ? -Math.sin((e.atkAnim / 0.3) * Math.PI) * 22 : 0;
-      var hop = e.atkAnim > 0 ? -Math.sin((e.atkAnim / 0.3) * Math.PI) * 6 : 0;
-      var ex = Math.round((slot.x + offX) * k), ey = Math.round((slot.groundY + hop) * k);
+      var offX = e.atkAnim > 0 ? -Math.sin((e.atkAnim / 0.3) * Math.PI) * 24 : 0;
+      var hop = e.atkAnim > 0 ? -Math.sin((e.atkAnim / 0.3) * Math.PI) * 7 : 0;
+      var ex = slot.x + offX, ey = slot.groundY + hop;
       var M = OMD.DATA.MONSTERS[e.monsterId] || {};
       var hMul = e.kind === 'boss' ? 1.72 : e.kind === 'midboss' ? 1.48 : e.kind === 'elite' ? 1.2 : 1;
       if (M.big) hMul *= M.big;
-      var wantH = (slot.size * k) * hMul;
+      var wantH = slot.size * hMul;
       var frameIdx = Math.floor(run.time * 3 + i * 0.7) % 2;
       var evoTier = e.evoTier || 0;
-      var sprA = OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx, evoTier);
-      var nominal = sprA.nominalH || OMD.pixel.monsterNominalHeight(e.kind);
+      var sprA = HD.getMonsterSprite(e.monsterId, e.kind, frameIdx, evoTier);
+      var nominal = sprA.nominalH || HD.monsterNominalHeight(e.kind);
       var sc = wantH / nominal;
+
+      // 발밑 그림자
+      var shR = Math.max(16, wantH * 0.32);
+      ctx.save();
+      ctx.translate(slot.x, slot.groundY + 2); ctx.scale(1, 0.30);
+      var esg = ctx.createRadialGradient(0, 0, 0, 0, 0, shR);
+      esg.addColorStop(0, 'rgba(0,0,0,0.55)'); esg.addColorStop(0.6, 'rgba(0,0,0,0.26)'); esg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = esg; ctx.beginPath(); ctx.arc(0, 0, shR, 0, TAU2); ctx.fill();
+      ctx.restore();
+
+      var by = 0; // 미니 HP 바 y (일반/정예/중간보스)
       if (!e.alive) {
-        // 사망: 점멸(첫 순간 화이트 플래시) → 점멸 페이드아웃 + 미세 붕괴 하강
+        // 소멸: 위로 떠오르며 알파 페이드 + 백열 실루엣 + 빛 입자
         var dk = Math.max(0, e.dyingT / 0.55);
-        var sink = Math.round((1 - dk) * 4);
-        var blink = (Math.floor(run.time * 30) & 1) === 0;
-        var al = dk * (dk > 0.25 ? (blink ? 1 : 0.4) : 1);
-        OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx, evoTier), ex, ey + sink, sc, { alpha: al });
-        if (dk > 0.7 && blink) {
-          var wf = Math.min(1, (dk - 0.7) / 0.3);
-          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash', evoTier), ex, ey + sink, sc, { alpha: 0.55 * wf });
+        var rise = (1 - dk) * wantH * 0.14;
+        var al = Math.pow(Math.max(0, dk), 1.25);
+        var dyy = ey - rise;
+        HD.drawGlow(ctx, ex, dyy - wantH * 0.42, wantH * 0.62, '#ffe9a0', (1 - dk) * 0.5);
+        HD.drawSprite(ctx, sprA, ex, dyy, sc, { alpha: al });
+        if (dk > 0.3) {
+          var wf = Math.min(1, (dk - 0.3) / 0.7);
+          HD.drawSprite(ctx, HD.getMonsterSprite(e.monsterId, e.kind, 'flash', evoTier), ex, dyy, sc, { alpha: 0.7 * wf * Math.min(1, dk * 2) });
         }
+        // 떠오르는 소멸 광점
+        var dn = e.kind === 'normal' ? 5 : 9;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (var dm = 0; dm < dn; dm++) {
+          var dph = 1 - dk;
+          var dmx = ex + (HD.hash(dm * 3.1 + i * 7.7) - 0.5) * wantH * 0.62;
+          var dmy = dyy - wantH * 0.2 - dph * wantH * (0.7 + HD.hash(dm * 1.7) * 0.5);
+          var drad = Math.max(2, wantH * 0.06 * (0.5 + HD.hash(dm * 2.3)) * (0.4 + dk));
+          ctx.globalAlpha = Math.min(1, dk * 1.2);
+          ctx.drawImage(HD.glowSprite(dm % 2 ? '#ffe9a0' : (M.c ? M.c[2] : '#ffffff')), dmx - drad, dmy - drad, drad * 2, drad * 2);
+        }
+        ctx.restore();
       } else {
-        // 무한 모드 고티어 보스: 실시간 오라 링·번개·별빛·성스러운 불꽃 파티클
-        if (evoTier >= 3 && OMD.pixel.drawBossAura) OMD.pixel.drawBossAura(b, ex, ey, wantH, evoTier, run.time);
-        OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, frameIdx, evoTier), ex, ey, sc, {});
+        // 무한 모드 고티어 보스: 실시간 오라 링 · 번개 · 별빛 · 성스러운 불꽃
+        if (evoTier >= 3 && HD.drawBossAura) HD.drawBossAura(ctx, ex, ey, wantH, evoTier, run.time);
+        // 보스 체력 35% 이하 격노 오라
+        if (e.kind === 'boss' && e.hp / e.maxHp < 0.35) {
+          var enr = 0.5 + 0.5 * Math.sin(run.time * 5.2);
+          HD.drawGlow(ctx, ex, ey - wantH * 0.45, wantH * 0.9, '#ff3a4d', 0.18 + 0.14 * enr);
+        }
+        HD.drawSprite(ctx, sprA, ex, ey, sc, {});
         if (e.hitFlash > 0) {
-          var fa = Math.min(1, e.hitFlash / 0.12) * 0.5;
-          OMD.pixel.drawSprite(b, OMD.pixel.getMonsterSprite(e.monsterId, e.kind, 'flash', evoTier), ex, ey, sc, { alpha: fa });
+          var fa = Math.min(1, e.hitFlash / 0.12) * 0.55;
+          HD.drawSprite(ctx, HD.getMonsterSprite(e.monsterId, e.kind, 'flash', evoTier), ex, ey, sc, { alpha: fa });
         }
       }
+
       // 미니 HP 바 (일반 몬스터)
       if (e.alive && e.kind !== 'boss') {
         var eCount = run.enemies.length;
-        var capBw = eCount >= 3 ? 52 : eCount === 2 ? 74 : 132;
-        var bw2 = Math.max(12, Math.min(Math.round(slot.size * 0.72 * k), Math.round(capBw * k)));
-        var bh2 = 2;
-        var bx = Math.max(1, Math.min(bw - bw2 - 1, ex - Math.round(bw2 / 2)));
-        var by = Math.round((slot.groundY - slot.size * (e.kind === 'normal' ? 1.0 : 1.35) - 16) * k);
-        b.fillStyle = '#05060f'; b.fillRect(bx - 1, by - 1, bw2 + 2, bh2 + 2);
-        b.fillStyle = e.kind === 'normal' ? '#ff5c6d' : '#ffb347';
-        b.fillRect(bx, by, Math.max(0, Math.round(bw2 * Math.max(0, e.hp / e.maxHp))), bh2);
-        b.fillStyle = '#ffffff'; b.fillRect(bx, by, 1, 1);
+        var capW = eCount >= 3 ? 60 : eCount === 2 ? 84 : 150;
+        var bw2 = Math.max(26, Math.min(Math.round(slot.size * 0.82), capW));
+        var bh2 = 5;
+        var bx = Math.max(4, Math.min(w - bw2 - 4, ex - bw2 / 2));
+        by = slot.groundY - slot.size * (e.kind === 'normal' ? 1.12 : 1.5) - 18;
+        var hpRatio = Math.max(0, Math.min(1, e.hp / e.maxHp));
+        ctx.save();
+        HD_rr(ctx, bx - 1.5, by - 1.5, bw2 + 3, bh2 + 3, (bh2 + 3) / 2);
+        ctx.fillStyle = 'rgba(4,6,14,0.85)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 0.9; ctx.stroke();
+        var fillW = Math.max(0, (bw2 - 1) * hpRatio);
+        if (fillW > 0.5) {
+          HD_rr(ctx, bx, by, fillW, bh2, bh2 / 2);
+          var eg = ctx.createLinearGradient(0, by, 0, by + bh2);
+          if (e.kind === 'normal') { eg.addColorStop(0, '#ffb4bc'); eg.addColorStop(0.45, '#ff5c6d'); eg.addColorStop(1, '#b8223a'); }
+          else { eg.addColorStop(0, '#ffe0a0'); eg.addColorStop(0.45, '#ffb347'); eg.addColorStop(1, '#c06a12'); }
+          ctx.fillStyle = eg;
+          ctx.shadowColor = e.kind === 'normal' ? '#ff5c6d' : '#ffb347'; ctx.shadowBlur = 6;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          // 상단 광택
+          HD_rr(ctx, bx + 1, by + 0.7, Math.max(0, fillW - 2), bh2 * 0.38, bh2 * 0.2);
+          ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
+        }
+        ctx.restore();
       }
-      // 패링 텔레그래프: 적 머리 위 빨간 ! 경보 (깜박임 · 미니 HP 바/게이지와 겹치지 않게 배치)
+
+      // 패링 텔레그래프: 적 머리 위 빛나는 ! 경보
       if (e.alive && run.parry && run.parry.active && run.parry.enemyIdx === i) {
-        var alertY = e.kind === 'boss' ? Math.max(64, Math.round(ey - wantH) - 8) : (by - 11);
-        var alertBlink = (Math.floor(run.time * 14) & 1) === 0;
-        OMD.pixel.drawText(b, '!', ex, alertY, { scale: 2, color: alertBlink ? '#ff3b30' : '#ffd447', outline: '#2a0404', align: 'center' });
+        var alertY = e.kind === 'boss' ? Math.max(104, ey - wantH - 10) : (by - 18);
+        var pulse = 0.72 + 0.28 * Math.sin(run.time * 22);
+        HD.drawGlow(ctx, ex, alertY, 30 * pulse, '#ff3b30', 0.8);
+        var alertCol = (Math.floor(run.time * 14) & 1) === 0 ? '#ff6a5a' : '#ffd447';
+        HD.drawText(ctx, '!', ex, alertY, { size: 34 + 5 * pulse, color: alertCol, outline: 'rgba(46,4,4,0.95)', glow: true, glowBlur: 16 });
       }
     }
 
-    // 4) 픽셀 FX (파티클 · 슬래시 · 데미지 텍스트 · 플래시)
-    run.fx.draw(b, PS);
-    b.restore();
-
-    // 5) 타이밍 게이지 · 패링 게이지 · 콤보 카운터 (아트 픽셀)
-    if (run.phase === 'battle') {
-      if (run.parry && run.parry.active) {
-        // 적 공격 텔레그래프 중에는 빨강/주황 PARRY! 게이지만 표시 (공격 게이지는 잠잠)
-        OMD.pixel.drawParryGauge(b, bw, bh, run.parry, { perfectHalf: PARRY.perfectHalf, guardHalf: PARRY.guardHalf, time: run.time, top: 44 });
-      } else {
-        OMD.pixel.drawGauge(b, bw, bh, run.gauge, { perfectHalf: TIMING.perfectHalf, goodHalf: TIMING.goodHalf, time: run.time });
-      }
-    }
-    OMD.pixel.drawCombo(b, bw, run.combo, { pop: run.comboPop });
-
-    // 6) 아트 버퍼 → 표시 캔버스 (최근접 이웃 확대, imageSmoothingEnabled=false)
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bufCanvas, 0, 0, bw, bh, 0, 0, canvas.width, canvas.height);
+    // 4) HD 전투 FX (파티클 · 초승달 슬래시 · 충격파 링 · 떠오르는 데미지 숫자 · 플래시 · 색수차 엣지)
+    run.fx.draw(ctx);
     ctx.restore();
 
-    // 7) 보스 등장 배너 (한글 가독성을 위해 표시 해상도로 오버레이)
+    // 5) 타이밍 게이지 · 패링 게이지 · 콤보 카운터
+    if (run.phase === 'battle') {
+      if (run.parry && run.parry.active) {
+        HD.drawParryGauge(ctx, w, h, run.parry, { perfectHalf: PARRY.perfectHalf, guardHalf: PARRY.guardHalf, time: run.time, top: 68 });
+      } else {
+        HD.drawGauge(ctx, w, h, run.gauge, { perfectHalf: TIMING.perfectHalf, goodHalf: TIMING.goodHalf, time: run.time });
+      }
+    }
+    HD.drawCombo(ctx, w, run.combo, { pop: run.comboPop });
+
+    // 6) 시네마틱 비네트 (화면 가장자리 어둡게 → 깊이감)
+    HD.drawVignette(ctx, w, h, 0.72);
+
+    // 7) 보스 등장 배너 (세리프 타이포 + 금빛 글린트)
     if (run.banner) {
       var bp = 1 - run.banner.t / run.banner.dur;
       var ba = Math.min(1, run.banner.t * 2.2);
       ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalAlpha = ba;
-      var bw3 = w * (0.2 + 0.7 * Math.min(1, bp * 3));
-      var by3 = h * 0.16;
-      var g = ctx.createLinearGradient(w / 2 - bw3 / 2, 0, w / 2 + bw3 / 2, 0);
-      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.2, 'rgba(0,0,0,0.7)'); g.addColorStop(0.8, 'rgba(0,0,0,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g; ctx.fillRect(w / 2 - bw3 / 2, by3 - 20, bw3, 40);
-      ctx.fillStyle = run.banner.color;
-      ctx.font = '900 20px "Galmuri11", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.shadowColor = run.banner.color; ctx.shadowBlur = 12;
-      ctx.fillText(run.banner.text, w / 2, by3);
+      var bandW = w * (0.26 + 0.68 * Math.min(1, bp * 3));
+      var by3 = h * 0.19;
+      var bg3 = ctx.createLinearGradient(w / 2 - bandW / 2, 0, w / 2 + bandW / 2, 0);
+      bg3.addColorStop(0, 'rgba(4,4,12,0)'); bg3.addColorStop(0.24, 'rgba(4,4,12,0.74)'); bg3.addColorStop(0.76, 'rgba(4,4,12,0.74)'); bg3.addColorStop(1, 'rgba(4,4,12,0)');
+      ctx.fillStyle = bg3; ctx.fillRect(w / 2 - bandW / 2, by3 - 22, bandW, 44);
+      var lg3 = ctx.createLinearGradient(w / 2 - bandW / 2, 0, w / 2 + bandW / 2, 0);
+      lg3.addColorStop(0, 'rgba(255,207,107,0)'); lg3.addColorStop(0.5, run.banner.color || '#ffcf6b'); lg3.addColorStop(1, 'rgba(255,207,107,0)');
+      ctx.fillStyle = lg3; ctx.fillRect(w / 2 - bandW / 2, by3 - 22, bandW, 1.2); ctx.fillRect(w / 2 - bandW / 2, by3 + 20.8, bandW, 1.2);
+      HD.drawText(ctx, run.banner.text, w / 2, by3, { size: 22, color: run.banner.color, outline: 'rgba(4,4,12,0.95)', glow: true, glowBlur: 16, maxWidth: w - 28 });
       ctx.restore();
     }
+    ctx.restore();
+  }
+  function HD_rr(ctx, x, y, w, h, r) {
+    r = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
   }
 
   /* ============ HUD 동기화 ============ */

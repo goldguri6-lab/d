@@ -292,7 +292,7 @@
       if (tier === 5) title = '신화 강림';
       if (tier === 6) title = '초 월';
       var fs = tier === 6 ? 46 : tier >= 4 ? 40 : 28;
-      ctx.font = '900 ' + fs + 'px "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+      ctx.font = '800 ' + fs + 'px "Cinzel", "Noto Serif KR", "Apple SD Gothic Neo", Georgia, serif';
       ctx.fillStyle = tier === 6 ? 'hsl(' + hueBase + ',100%,82%)' : R.color;
       ctx.shadowColor = R.color; ctx.shadowBlur = 22;
       ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
@@ -334,7 +334,7 @@
 
       var rect = overlay.getBoundingClientRect();
       var w = Math.max(300, rect.width || 390), h = Math.max(400, rect.height || 844);
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var dpr = Math.min(window.devicePixelRatio || 1, 3);
       cv.width = w * dpr; cv.height = h * dpr;
       cv.style.width = w + 'px'; cv.style.height = h + 'px';
       var ctx = cv.getContext('2d');
