@@ -578,6 +578,7 @@
       run.fx.burst(sp.x, sp.y, ['#ffd447', '#fff6d0', '#ff9a3d', '#ffffff'], 26, { speed: 300, life: 0.65, size: 4, gravity: 80, shape: 'star' });
       run.fx.burst(sp.x, sp.y, ['#ffd447', '#ffe066', '#ffffff'], 16, { speed: 190, life: 0.85, size: 3.5, gravity: -50, drag: 1.2, shape: 'px' });
       run.fx.flash('#ffe9a0', 0.26, 0.16);
+      run.fx.chroma(0.5, 0.24);
       run.fx.text(L.w * 0.5, L.h * 0.30, 'PERFECT!', { color: '#ffd447', size: 46, vy: -22, life: 0.9, crit: true, outline: '#4a2400' });
       run.fx.shake(10 + Math.min(8, run.combo * 0.5));
       run.hitstop = TIMING.hitstopPerfect;
@@ -685,6 +686,7 @@
     }
     if (e.kind === 'boss') {
       run.fx.flash('#ffe9a0', 0.32, 0.42);
+      run.fx.chroma(0.6, 0.36);
       OMD.audio.sfx('bossRoar');
     }
     if (run.enemies.every(function (x) { return !x.alive; }) && run.phase === 'battle') {
@@ -850,6 +852,7 @@
       run.fx.burst(pp.x, pp.y, ['#ffd447', '#ff7a2d', '#ffffff', '#ffb347'], 24, { speed: 260, life: 0.6, size: 4, gravity: 120, shape: 'star' });
       run.fx.burst(sp.x, sp.y, ['#ffd447', '#ff8a3d', '#ffffff'], 16, { speed: 210, life: 0.5, size: 3.5, gravity: 140, shape: 'px' });
       run.fx.flash('#ffe9a0', 0.28, 0.14);
+      run.fx.chroma(0.55, 0.26);
       run.fx.text(L.w * 0.5, L.h * 0.24, 'PARRY!', { color: '#ff9a3d', size: 44, vy: -20, life: 0.85, crit: true, outline: '#4a1500' });
       run.fx.shake(10);
       // 반격 피해 (플레이어 공격력 × 0.85)
