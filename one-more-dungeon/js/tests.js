@@ -739,14 +739,26 @@
         }
         var sp1 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 1), sp2 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 2), sp3 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 3), sp4 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 4), sp5 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 5), sp6 = OMD.hd.getMonsterSprite('endlessLord', 'boss', 0, 6);
         var a = stats(sp1.canvas), b2 = stats(sp2.canvas), c3 = stats(sp3.canvas), c4 = stats(sp4.canvas), c5 = stats(sp5.canvas), c6 = stats(sp6.canvas);
-        var grow = b2.opaque > a.opaque && c3.opaque > b2.opaque * 1.15 && c4.opaque > c3.opaque && c5.opaque > a.opaque * 1.4 && c6.opaque > a.opaque * 1.5 && c6.w > a.w && c6.h > a.h && sp6.nominalH > sp1.nominalH;
         var sigs = [sp1, sp2, sp3, sp4, sp5, sp6].map(sig);
         var distinct = true;
         for (var x = 0; x < sigs.length; x++) for (var y = x + 1; y < sigs.length; y++) if (sigs[x] === sigs[y]) distinct = false;
         // 플레시 프레임도 티어별로 생성 가능해야 함
         var flashOk = stats(OMD.hd.getMonsterSprite('endlessLord', 'boss', 'flash', 4).canvas).opaque > 100;
+        var grow, realMode = !!(sp1 && sp1.real);
+        if (realMode) {
+          // 실사 컷아웃: 티어별로 서로 다른 고유 아트(endless1..6) + 명목 키·면적 증가
+          var keys = [sp1, sp2, sp3, sp4, sp5, sp6].map(function (s) { return s.key; });
+          var keySet = {}; keys.forEach(function (k) { keySet[k] = 1; });
+          var keysOk = Object.keys(keySet).length === 6 && keys.join() === 'endless1,endless2,endless3,endless4,endless5,endless6';
+          grow = keysOk && distinct && sp6.nominalH > sp1.nominalH && sp6.nominalH > sp5.nominalH && sp5.nominalH > sp3.nominalH &&
+            a.opaque > 2000 && b2.opaque > 2000 && c3.opaque > 2000 && c4.opaque > 2000 && c5.opaque > 2000 && c6.opaque > 2000 &&
+            c3.w >= 260 && c6.h >= 400;
+          spriteDetail = 'REAL cutouts T1 ' + sp1.key + ' ' + a.w + 'x' + a.h + '/' + a.opaque + 'px → T2 ' + sp2.key + ' → T3 ' + c3.w + 'x' + c3.h + '/' + c3.opaque + ' → T4 ' + sp4.key + ' → T5 ' + sp5.key + ' → T6 ' + sp6.key + ' ' + c6.w + 'x' + c6.h + '/' + c6.opaque + ' (grow=' + grow + ', distinct=' + distinct + ', flash=' + flashOk + ')';
+        } else {
+          grow = b2.opaque > a.opaque && c3.opaque > b2.opaque * 1.15 && c4.opaque > c3.opaque && c5.opaque > a.opaque * 1.4 && c6.opaque > a.opaque * 1.5 && c6.w > a.w && c6.h > a.h && sp6.nominalH > sp1.nominalH;
+          spriteDetail = 'HD vector T1 ' + a.w + 'x' + a.h + '/' + a.opaque + 'px → T2 ' + b2.opaque + ' → T3 ' + c3.w + 'x' + c3.h + '/' + c3.opaque + ' → T4 ' + c4.opaque + ' → T5 ' + c5.opaque + ' → T6 ' + c6.w + 'x' + c6.h + '/' + c6.opaque + ' (grow=' + grow + ', distinct=' + distinct + ', flash=' + flashOk + ')';
+        }
         ok = ok && grow && distinct && flashOk;
-        spriteDetail = 'T1 ' + a.w + 'x' + a.h + '/' + a.opaque + 'px → T2 ' + b2.opaque + ' → T3 ' + c3.w + 'x' + c3.h + '/' + c3.opaque + ' → T4 ' + c4.opaque + ' → T5 ' + c5.opaque + ' → T6 ' + c6.w + 'x' + c6.h + '/' + c6.opaque + ' (grow=' + grow + ', distinct=' + distinct + ', flash=' + flashOk + ')';
       }
       return { pass: ok, detail: 'tiers=' + tiers + ' | ' + D0.ENDLESS_TIERS.map(function (t) { return 'S' + t.minStage + '+→T' + t.tier + ' ' + t.title + ' ' + t.name + '(' + t.features.length + ')'; }).join(', ') + ' | ' + spriteDetail };
     });
@@ -923,6 +935,55 @@
       OMD.i18n.setLang(prev);
       document.body.removeChild(phone);
       return { pass: enOk && koOk, detail: 'EN=[' + enSnap + '] | KO restored=' + koOk };
+    });
+
+    /* 39. 실사(포토리얼) 에셋 엔진: 9테마 배경·전 몬스터 매핑·무한 6티어·컷아웃/피격 실루엣/배경 렌더 */
+    check('real: photoreal asset manifest complete (9 backgrounds, all monsters mapped, 6 endless tiers) and real sprites/background render', function () {
+      var R = OMD.real;
+      if (!R) return { pass: false, detail: 'OMD.real missing' };
+      var themes = Object.keys(OMD.hd.THEMES);
+      var bgMissing = themes.filter(function (th) { return !R.BG[th] || R.BG_KEYS.indexOf(R.BG[th]) < 0; });
+      var monIds = Object.keys(OMD.DATA.MONSTERS);
+      var unMapped = monIds.filter(function (id) { var k = R.assetFor(id, 1); return !k || R.SPRITE_KEYS.indexOf(k) < 0; });
+      var tiersOk = R.ENDLESS.length === 6 && R.ENDLESS.every(function (k, i) { return R.assetFor('endlessLord', i + 1) === k && R.SPRITE_KEYS.indexOf(k) >= 0; });
+      var variantsOk = Object.keys(R.VARIANT_BASE).every(function (v) { return R.SPRITE_KEYS.indexOf(v) >= 0 && R.SPRITE_KEYS.indexOf(R.VARIANT_BASE[v]) >= 0; });
+      var manifestOk = themes.length >= 9 && bgMissing.length === 0 && unMapped.length === 0 && tiersOk && variantsOk && R.SPRITE_KEYS.length === 53 && R.BG_KEYS.length === 9 && R.allKeys().length === 62;
+      // 실사 에셋이 로드된 상태라면 실제 렌더 경로 검증
+      var active = false, realDetail = 'assets not preloaded (vector fallback active)';
+      if (R.isLoaded('hero') && R.isLoaded('goblin') && R.isLoaded('endless6') && R.isLoaded('bg_cave')) {
+        active = true;
+        var hs = R.heroSprite('idle', 0), atk = [0, 1, 2, 3, 4].map(function (f) { return R.heroSprite('attack', f); });
+        var ms = R.monsterSprite('goblin', 'normal', 0), mf = R.monsterSprite('goblin', 'normal', 'flash');
+        var bs = R.monsterSprite('endlessLord', 'boss', 0, 6);
+        var bgc = document.createElement('canvas'); bgc.width = 130; bgc.height = 110;
+        var bctx = bgc.getContext('2d');
+        var bgDrawn = R.drawBg(bctx, 130, 110, 'cave', 1.5, {});
+        var bd = bctx.getImageData(0, 0, 130, 110).data, bcol = {}, blit = 0;
+        for (var i = 0; i < bd.length; i += 4) { if (bd[i + 3] > 0) blit++; if ((i / 4) % 5 === 0) bcol[(bd[i] >> 3 << 10) | (bd[i + 1] >> 3 << 5) | (bd[i + 2] >> 3)] = 1; }
+        function alphaStats(cv) {
+          var d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, opq = 0, tr = 0, semi = 0, white = 0, cols = {};
+          for (var j = 0; j < d.length; j += 4) {
+            var al = d[j + 3]; if (al === 0) { tr++; continue; } opq++; if (al < 250) semi++;
+            if (d[j] > 250 && d[j + 1] > 250 && d[j + 2] > 250) white++;
+            cols[(d[j] >> 4 << 8) | (d[j + 1] >> 4 << 4) | (d[j + 2] >> 4)] = 1;
+          }
+          return { opq: opq, tr: tr, semi: semi, white: white, cols: Object.keys(cols).length };
+        }
+        var hsA = alphaStats(hs.canvas), msA = alphaStats(ms.canvas), mfA = alphaStats(mf.canvas), bsA = alphaStats(bs.canvas);
+        var atkDiff = 0;
+        for (var f = 1; f < atk.length; f++) {
+          var fa = atk[f - 1].canvas.getContext('2d').getImageData(0, 0, atk[0].canvas.width, atk[0].canvas.height).data;
+          var fb = atk[f].canvas.getContext('2d').getImageData(0, 0, atk[0].canvas.width, atk[0].canvas.height).data;
+          for (var q = 0; q < fa.length; q += 4) if (fa[q] !== fb[q] || fa[q + 3] !== fb[q + 3]) { atkDiff++; break; }
+        }
+        var realOk = hs.real === true && ms.real === true && bs.real === true && bs.key === 'endless6' &&
+          hsA.opq > 20000 && hsA.tr > 5000 && hsA.cols > 120 && hsA.semi > 500 && atkDiff >= 4 &&
+          msA.opq > 8000 && msA.cols > 100 && mfA.white > 5000 && mfA.white === mfA.opq &&
+          bsA.opq > 20000 && bgDrawn === true && blit > 130 * 110 * 0.9 && Object.keys(bcol).length > 40;
+        manifestOk = manifestOk && realOk;
+        realDetail = 'active=9/9 preloaded (' + R.loadedCount() + ' loaded) | hero ' + hs.canvas.width + 'x' + hs.canvas.height + ' colors=' + hsA.cols + ' AA=' + hsA.semi + ' atkFramesDiff=' + atkDiff + '/4 | goblin colors=' + msA.cols + ' flashWhite=' + mfA.white + '/' + mfA.opq + ' | T6 ' + bs.canvas.width + 'x' + bs.canvas.height + ' | bg colors=' + Object.keys(bcol).length;
+      }
+      return { pass: manifestOk, detail: 'themes=' + themes.length + ' bgMissing=' + bgMissing.length + ' monsters=' + monIds.length + ' unmapped=' + unMapped.length + ' variants=' + Object.keys(R.VARIANT_BASE).length + ' keys=' + R.allKeys().length + ' | ' + realDetail };
     });
 
     var passed = results.filter(function (r) { return r.pass; }).length;

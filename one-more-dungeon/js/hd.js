@@ -852,11 +852,17 @@
     var th = themeOf(theme);
     var tr = ctx.getTransform ? ctx.getTransform() : null;
     var rs = tr && tr.a ? clamp(tr.a, 1, 2.5) : 1;
-    var st = buildStaticBg(THEMES[theme] ? theme : 'cave', w, h, Math.round(rs * 4) / 4 || 1);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(st, 0, 0, w, h);
+    /* photoreal background layer (WebP) when loaded — otherwise the HD painterly vector background */
+    var realBg = false;
+    if (OMD.real && OMD.real.drawBg && OMD.real.drawBg(ctx, w, h, theme, t, opt)) {
+      realBg = true;
+    } else {
+      var st = buildStaticBg(THEMES[theme] ? theme : 'cave', w, h, Math.round(rs * 4) / 4 || 1);
+      ctx.drawImage(st, 0, 0, w, h);
+    }
 
     var small = !!opt.small || h < 220;
     var cx = w / 2;
@@ -876,7 +882,7 @@
       var topHalf = w * 0.016;
       var botHalf = w * 0.09;
       var grad = ctx.createLinearGradient(topX, h * 0.06, botX, baseY + (h - baseY) * 0.4);
-      var a0 = 0.15 + 0.06 * Math.sin(time * 0.6 + r * 2.1);
+      var a0 = (0.15 + 0.06 * Math.sin(time * 0.6 + r * 2.1)) * (realBg ? 0.45 : 1);
       grad.addColorStop(0, hexA(th.window, 0.0));
       grad.addColorStop(0.16, hexA(th.window, a0));
       grad.addColorStop(0.7, hexA(th.window, a0 * 0.35));
@@ -897,6 +903,12 @@
       var flick = 0.82 + 0.16 * Math.sin(time * 9.5 + ph) + 0.07 * Math.sin(time * 21 + ph * 1.7) + 0.05 * Math.sin(time * 33.7 + ph);
       var fh = h * (small ? 0.085 : 0.068) * flick;
       var fw = w * (small ? 0.026 : 0.019) * (0.9 + 0.15 * flick);
+      if (realBg) {
+        /* photoreal bg: only a soft flickering warm light on top (no vector flame shapes) */
+        drawGlow(ctx, tp.x, tp.y - fh * 0.4, w * 0.17 * flick, th.light, 0.22);
+        drawGlow(ctx, tp.x, tp.y - fh * 0.2, w * 0.06 * flick, th.light, 0.28);
+        continue;
+      }
       drawGlow(ctx, tp.x, tp.y - fh * 0.55, w * 0.24 * flick, th.light, 0.55);
       drawGlow(ctx, tp.x, tp.y - fh * 0.3, w * 0.085 * flick, th.light, 0.75);
       // outer flame teardrop
@@ -948,17 +960,17 @@
       var lg = ctx.createLinearGradient(0, h * 0.93, 0, h);
       lg.addColorStop(0, 'rgba(255,120,35,0)'); lg.addColorStop(1, 'rgba(255,190,80,' + (0.22 + 0.12 * Math.sin(time * 2.1)).toFixed(3) + ')');
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = lg; ctx.fillRect(0, h * 0.93, w, h * 0.07); ctx.restore();
-      for (var bi = 0; bi < 5; bi++) {
+      for (var bi = 0; bi < (realBg ? 0 : 5); bi++) {
         var bph = frac(time * (0.4 + bi * 0.11) + bi * 0.23);
         var bxx = w * (0.1 + hash(bi * 5.3) * 0.8), byy = h * 0.98 - bph * h * 0.08;
         drawGlow(ctx, bxx, byy, Math.max(2, w * 0.02 * (1 - bph)), '#ffd447', (1 - bph) * 0.8);
       }
-    } else if (prop === 'rune') {
+    } else if (!realBg && prop === 'rune') {
       for (var rn = 0; rn < 3; rn++) {
         var rph = 0.55 + 0.45 * Math.sin(time * 1.4 + rn * 2.1);
         drawGlow(ctx, w * (0.2 + rn * 0.3), h * (0.26 + rn * 0.08), w * 0.06, th.accent, rph * 0.35);
       }
-    } else if (prop === 'crystal' || prop === 'lantern' || prop === 'ice' || prop === 'event') {
+    } else if (!realBg && (prop === 'crystal' || prop === 'lantern' || prop === 'ice' || prop === 'event')) {
       for (var tw2 = 0; tw2 < 6; tw2++) {
         var twk = Math.abs(Math.sin(time * (1.1 + tw2 * 0.23) + tw2 * 1.9));
         if (twk > 0.82) {
@@ -1083,6 +1095,11 @@
     if (!HERO_FRAMES[mode]) mode = 'idle';
     var list = HERO_FRAMES[mode];
     frame = Math.max(0, Math.min(list.length - 1, frame | 0));
+    /* photoreal cutout hero when loaded, HD vector fallback otherwise */
+    if (OMD.real && OMD.real.heroSprite) {
+      var rsp = OMD.real.heroSprite(mode, frame);
+      if (rsp) return rsp;
+    }
     var key = mode + ':' + frame;
     if (heroCache[key]) return heroCache[key];
     var tmp = makeCanvas(HERO_W * HERO_RES, HERO_H * HERO_RES);
@@ -1117,6 +1134,11 @@
   function getMonsterSprite(monsterId, kind, frame, evoTier) {
     if (!MONSTER_BUCKET[kind]) kind = 'normal';
     evoTier = Math.max(0, evoTier | 0);
+    /* photoreal cutout monster when loaded, HD vector fallback otherwise */
+    if (OMD.real && OMD.real.monsterSprite) {
+      var rsp = OMD.real.monsterSprite(monsterId, kind, frame, evoTier);
+      if (rsp) return rsp;
+    }
     var key = monsterId + '|' + kind + '|' + frame + (evoTier ? '|e' + evoTier : '');
     if (monsterCache[key]) return monsterCache[key];
     var s = MONSTER_BUCKET[kind];
@@ -1166,9 +1188,17 @@
     ctx.imageSmoothingQuality = 'high';
     var w = (sp.canvas.width / res) * sc;
     var h = (sp.canvas.height / res) * sc;
-    var dx = x - sp.ax * sc;
-    var dy = y - sp.ay * sc;
-    ctx.drawImage(sp.canvas, dx, dy, w, h);
+    if (opt.sx !== undefined || opt.sy !== undefined || opt.rot) {
+      /* breathing / lean transform anchored at the sprite's feet */
+      ctx.translate(x, y);
+      if (opt.rot) ctx.rotate(opt.rot);
+      ctx.scale(opt.sx === undefined ? 1 : opt.sx, opt.sy === undefined ? 1 : opt.sy);
+      ctx.drawImage(sp.canvas, -sp.ax * sc, -sp.ay * sc, w, h);
+    } else {
+      var dx = x - sp.ax * sc;
+      var dy = y - sp.ay * sc;
+      ctx.drawImage(sp.canvas, dx, dy, w, h);
+    }
     ctx.restore();
   }
 

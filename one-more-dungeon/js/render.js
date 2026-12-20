@@ -2119,9 +2119,12 @@
             bg.addColorStop(0, '#1d2b52'); bg.addColorStop(1, '#05070f');
             octx.fillStyle = bg; octx.fillRect(0, 0, res, res);
             HD.drawGlow(octx, res / 2, res * 0.55, res * 0.6, '#8fb4ff', 0.25);
-            var sp = HD.getMonsterSprite(bid, 'boss', 0);
-            var sc = (res * 0.86) / sp.nominalH;
-            HD.drawSprite(octx, sp, res / 2, res * 0.97, sc, {});
+            var realKey = OMD.real && OMD.real.assetFor ? OMD.real.assetFor(bid, 0) : null;
+            if (!(realKey && OMD.real.drawPortraitSprite(octx, res, realKey))) {
+              var sp = HD.getMonsterSprite(bid, 'boss', 0);
+              var sc = (res * 0.86) / sp.nominalH;
+              HD.drawSprite(octx, sp, res / 2, res * 0.97, sc, {});
+            }
             var rim = octx.createLinearGradient(0, 0, 0, res);
             rim.addColorStop(0, 'rgba(255,255,255,0.28)'); rim.addColorStop(1, 'rgba(255,255,255,0.05)');
             octx.strokeStyle = rim; octx.lineWidth = 1.2; octx.strokeRect(0.6, 0.6, res - 1.2, res - 1.2);
@@ -2136,9 +2139,11 @@
             fg.addColorStop(0, '#243768'); fg.addColorStop(1, '#0a0f20');
             octx.fillStyle = fg; octx.fillRect(0, Math.round(res * 0.72), res, Math.round(res * 0.28));
             octx.fillStyle = 'rgba(127,227,255,0.55)'; octx.fillRect(0, Math.round(res * 0.72), res, Math.max(1, res * 0.02));
-            var sp = HD.getHeroSprite('idle', 0);
-            var sc = (res * 0.9) / 54;
-            HD.drawSprite(octx, sp, res / 2, res * 0.99, sc, {});
+            if (!(OMD.real && OMD.real.drawPortraitSprite && OMD.real.drawPortraitSprite(octx, res, 'hero'))) {
+              var sp = HD.getHeroSprite('idle', 0);
+              var sc = (res * 0.9) / 54;
+              HD.drawSprite(octx, sp, res / 2, res * 0.99, sc, {});
+            }
           });
         } else if (parts[0] === 'skill') {
           var sk = OMD.DATA.SKILLS.filter(function (s) { return s.id === parts[1]; })[0];

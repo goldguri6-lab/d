@@ -1769,7 +1769,10 @@
     if (run.phase === 'defeat' || run.player.hp <= 0) {
       HD.drawSprite(ctx, HD.getHeroSprite('hurt', 0), px, gy, heroScale, { alpha: 0.42 });
     } else {
-      HD.drawSprite(ctx, HD.getHeroSprite(mode, frame), px, gy, heroScale, {});
+      // 실사/벡터 스프라이트 공용: 대기 시 부드러운 호흡(발밑 기준 미세 스케일)
+      var brH = Math.sin(run.time * 2.6);
+      var heroOpt = mode === 'idle' ? { sx: 1 + brH * 0.006, sy: 1 + brH * 0.013 } : {};
+      HD.drawSprite(ctx, HD.getHeroSprite(mode, frame), px, gy, heroScale, heroOpt);
       if (mode === 'hurt' && pp < 0.6) {
         HD.drawSprite(ctx, HD.getHeroSprite(mode, 0), px, gy, heroScale, { alpha: 0.45 * (1 - pp) });
       }
@@ -1806,11 +1809,18 @@
       var sprA = HD.getMonsterSprite(e.monsterId, e.kind, frameIdx, evoTier);
       var nominal = sprA.nominalH || HD.monsterNominalHeight(e.kind);
       var sc = wantH / nominal;
+      // 실사 컷아웃(넓은 날개·꼬리 포함)이 화면 밖으로 잘리지 않도록 반폭 제한
+      // 단독 등장하는 넓은 보스(드래곤 등)는 살짝 왼쪽으로 옮겨 더 크게 보여준다
+      var wideBossShift = (run.enemies.length === 1 && sprA.real && (sprA.canvas.width / sprA.canvas.height) > 1.3) ? w * 0.09 : 0;
+      if (wideBossShift) ex -= wideBossShift;
+      var sprFullW = (sprA.canvas.width / sprA.res) * sc;
+      var eMaxW = Math.min(ex, w - ex) * 2 * 1.14;
+      if (sprFullW > eMaxW) sc *= eMaxW / sprFullW;
 
       // 발밑 그림자
       var shR = Math.max(16, wantH * 0.32);
       ctx.save();
-      ctx.translate(slot.x, slot.groundY + 2); ctx.scale(1, 0.30);
+      ctx.translate(ex, slot.groundY + 2); ctx.scale(1, 0.30);
       var esg = ctx.createRadialGradient(0, 0, 0, 0, 0, shR);
       esg.addColorStop(0, 'rgba(0,0,0,0.55)'); esg.addColorStop(0.6, 'rgba(0,0,0,0.26)'); esg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = esg; ctx.beginPath(); ctx.arc(0, 0, shR, 0, TAU2); ctx.fill();
@@ -1849,12 +1859,15 @@
           var enr = 0.5 + 0.5 * Math.sin(run.time * 5.2);
           HD.drawGlow(ctx, ex, ey - wantH * 0.45, wantH * 0.9, '#ff3a4d', 0.18 + 0.14 * enr);
         }
-        HD.drawSprite(ctx, sprA, ex, ey, sc, {});
+        // 실사/벡터 스프라이트 공용: 대기 호흡 + 적 공격 시 앞으로 기우는 모션
+        var brE = Math.sin(run.time * 3.0 + i * 1.4);
+        var mOpt = { sx: 1 - brE * 0.007, sy: 1 + brE * 0.013 };
+        if (e.atkAnim > 0) mOpt.rot = -0.05 * Math.sin((e.atkAnim / 0.3) * Math.PI);
+        HD.drawSprite(ctx, sprA, ex, ey, sc, mOpt);
         if (e.hitFlash > 0) {
           var fa = Math.min(1, e.hitFlash / 0.12) * 0.55;
           HD.drawSprite(ctx, HD.getMonsterSprite(e.monsterId, e.kind, 'flash', evoTier), ex, ey, sc, { alpha: fa });
-        }
-      }
+        }      }
 
       // 미니 HP 바 (일반 몬스터)
       if (e.alive && e.kind !== 'boss') {
