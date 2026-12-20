@@ -1470,7 +1470,7 @@
      아이템 아이콘
   ========================================================= */
   function prepareCanvas(cv, size) {
-    var dpr = Math.min(window.devicePixelRatio || 1, 3);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(size * dpr);
     cv.height = Math.round(size * dpr);
     var ctx = cv.getContext('2d');
@@ -1719,7 +1719,7 @@
   var PET_ARCH = { rat: 'rat', sprite: 'sprite', bat: 'bat', cat: 'cat', toad: 'toad', lizard: 'serpent', owl: 'owl', ghostCat: 'cat', drake: 'dragon', fox: 'fox', abyssDragon: 'dragon', qilin: 'fox', phoenix: 'phoenix', starWhale: 'whale' };
 
   /* ---------- 아이콘 (고해상도 벡터 · devicePixelRatio 대응) ---------- */
-  function maxDpr() { return Math.min(window.devicePixelRatio || 1, 3); }
+  function maxDpr() { return Math.min(window.devicePixelRatio || 1, 2); }
   function prepIconCanvas(cv, size) {
     var dpr = maxDpr();
     cv.width = Math.round(size * dpr);
@@ -1961,13 +1961,13 @@
      메인 화면용 장면 (던전 카드 / 가챠 제단 / 무한 모드) — HD 파이프라인
   ========================================================= */
   function sceneCanvas(cv, w, h, dprCap) {
-    var dpr = Math.min(window.devicePixelRatio || 1, dprCap || 2.5);
+    var dpr = Math.min(window.devicePixelRatio || 1, dprCap || 2);
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     cv.style.imageRendering = 'auto';
     var ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = 'low';
     ctx.clearRect(0, 0, w, h);
     return ctx;
   }
@@ -1990,7 +1990,7 @@
     HD.drawGlow(ctx, bx, by - wantH * 0.38, wantH * 0.66, dungeon.accent, 0.42);
     ctx.save();
     ctx.translate(bx, by); ctx.scale(1, 0.26);
-    ctx.strokeStyle = HD.hexA(dungeon.accent, 0.85); ctx.shadowColor = dungeon.accent; ctx.shadowBlur = 10; ctx.lineWidth = 2.2;
+    ctx.strokeStyle = HD.hexA(dungeon.accent, 0.85); ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.arc(0, 0, wantH * 0.34, 0, TAU); ctx.stroke();
     ctx.restore();
     HD.drawSprite(ctx, sp, bx, by, sc, {});
@@ -2013,7 +2013,7 @@
       var dir = (ring % 2 === 0) ? 1 : -1;
       ctx.save();
       ctx.rotate(t * 0.55 * dir + ring);
-      ctx.strokeStyle = HD.hexA(col, 0.85); ctx.shadowColor = col; ctx.shadowBlur = 10;
+      ctx.strokeStyle = HD.hexA(col, 0.85);
       ctx.lineWidth = 2.4 - ring * 0.4;
       ctx.globalAlpha = 0.65 + 0.3 * Math.sin(t * 2 + ring);
       ctx.beginPath(); ctx.arc(0, 0, rr2, 0, TAU); ctx.stroke();
@@ -2091,7 +2091,7 @@
     var bx = w * 0.5, by = h * 0.98;
     HD.drawGlow(ctx, bx, by - h * 0.36, h * 0.62, tierCfg.c[2], 0.45);
     ctx.save(); ctx.translate(bx, by); ctx.scale(1, 0.24);
-    ctx.strokeStyle = HD.hexA(tierCfg.c[2], 0.9); ctx.shadowColor = tierCfg.c[2]; ctx.shadowBlur = 8; ctx.lineWidth = 2;
+    ctx.strokeStyle = HD.hexA(tierCfg.c[2], 0.9); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(0, 0, w * 0.3, 0, TAU); ctx.stroke();
     ctx.restore();
     HD.drawSprite(ctx, sp, bx, by, sc, {});

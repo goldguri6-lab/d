@@ -175,7 +175,7 @@
     ctx.save();
     ctx.imageSmoothingEnabled = true;
 
-    /* ---------- shockwave rings ---------- */
+    /* ---------- shockwave rings (layered strokes instead of shadowBlur) ---------- */
     for (i = 0; i < this.rings.length; i++) {
       p = this.rings[i];
       k = 1 - p.life / p.maxLife;
@@ -184,16 +184,18 @@
       var fade = Math.max(0, 1 - k);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      // wide soft halo ring
-      ctx.globalAlpha = fade * 0.55;
+      // soft wide halo ring
+      ctx.globalAlpha = fade * 0.30;
       ctx.strokeStyle = p.color;
-      ctx.shadowColor = p.color; ctx.shadowBlur = 16;
+      ctx.lineWidth = Math.max(1.5, p.width * (2.4 - k * 1.3));
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.9, 0, 0, Math.PI * 2); ctx.stroke();
+      // main colored ring
+      ctx.globalAlpha = fade * 0.72;
       ctx.lineWidth = Math.max(1, p.width * (1.4 - k * 0.9));
       ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.9, 0, 0, Math.PI * 2); ctx.stroke();
       // crisp bright inner ring
       ctx.globalAlpha = fade * 0.95;
       ctx.strokeStyle = '#ffffff';
-      ctx.shadowBlur = 6;
       ctx.lineWidth = Math.max(0.8, p.width * 0.42 * (1 - k * 0.6));
       ctx.beginPath(); ctx.ellipse(p.x, p.y, r * 0.97, r * 0.87, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
@@ -219,7 +221,7 @@
       // arc band path (outer arc -> inner arc reversed)
       function arcBand(radOuter, radInner, a0, a1) {
         ctx.beginPath();
-        var steps = 26;
+        var steps = 16;
         for (var s = 0; s <= steps; s++) {
           var ang = a0 + (a1 - a0) * (s / steps);
           var x1 = Math.cos(ang) * radOuter, y1 = Math.sin(ang) * radOuter;
@@ -236,12 +238,17 @@
       }
       var grad = ctx.createLinearGradient(-rad, -rad, rad, rad);
       grad.addColorStop(0, p.color); grad.addColorStop(0.5, '#ffffff'); grad.addColorStop(1, p.color);
+      // soft outer halo band (replaces shadowBlur glow)
+      ctx.globalAlpha = alpha * 0.32;
+      ctx.fillStyle = p.color;
+      arcBand(rad + thick * 0.5, Math.max(1, rad - thick * 2.2), tail, lead);
+      ctx.fill();
+      // main crescent
+      ctx.globalAlpha = alpha;
       ctx.fillStyle = grad;
-      ctx.shadowColor = p.color; ctx.shadowBlur = p.style === 2 ? 22 : 12;
       arcBand(rad, Math.max(1, rad - thick * 1.6), tail, lead);
       ctx.fill();
       // bright core crescent
-      ctx.shadowBlur = 0;
       ctx.globalAlpha = alpha * 0.95;
       ctx.fillStyle = '#ffffff';
       arcBand(rad - thick * 0.25, Math.max(1, rad - thick * 0.75), tail + sweep * 0.28, lead);
@@ -283,7 +290,6 @@
         var len = Math.max(4, Math.hypot(p.vx, p.vy) * 0.07);
         ctx.globalAlpha = a;
         ctx.strokeStyle = p.color; ctx.lineCap = 'round';
-        ctx.shadowColor = p.color; ctx.shadowBlur = 8;
         ctx.lineWidth = Math.max(1, p.size * 0.7);
         ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - Math.cos(angS) * len, py - Math.sin(angS) * len); ctx.stroke();
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(0.6, p.size * 0.3);

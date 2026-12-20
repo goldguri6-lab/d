@@ -986,6 +986,45 @@
       return { pass: manifestOk, detail: 'themes=' + themes.length + ' bgMissing=' + bgMissing.length + ' monsters=' + monIds.length + ' unmapped=' + unMapped.length + ' variants=' + Object.keys(R.VARIANT_BASE).length + ' keys=' + R.allKeys().length + ' | ' + realDetail };
     });
 
+    /* 40. 공격·피격 모션: 히어로 와인드업→런지(잔상)→타격 홀드→복귀, 스킬 도약, 패링 가드→카운터 런지, 몬스터 와인드업·돌진·리코일 */
+    check('motion: hero wind-up→lunge(afterimage)→hit-hold→return, skill leap, parry guard→counter, monster wind-up/lunge/recoil', function () {
+      var B = OMD.battle, M = B && B._motion;
+      if (!M) return { pass: false, detail: 'OMD.battle._motion missing' };
+      var H = M.HERO_MOTION;
+      function hero(kind, frac, power) {
+        var d = H[kind];
+        return M.computeHeroPose({ kind: kind, t: d.dur * frac, dur: d.dur, power: power === undefined ? 1 : power }, 158, 90);
+      }
+      // 1) 기본 공격: 당겨서 웅크림(와인드업 + 글린트) → 전방 런지(+잔상 2개, 기울임·가로 스트레치·도약) → 타격 홀드(미세 정지) → 스프링 복귀
+      var wind = hero('attack', 0.15), lunge = hero('attack', 0.38), holdA = hero('attack', 0.50), holdB = hero('attack', 0.57), ret = hero('attack', 0.80), end = hero('attack', 0.995);
+      var freeze = Math.abs(holdA.dx - holdB.dx) < 0.01 && Math.abs(holdA.rot - holdB.rot) < 0.01;
+      var okAttack = wind.dx < -5 && wind.rot < -0.08 && wind.glint > 0.2 &&
+        lunge.dx > 40 && lunge.dx < 95 && lunge.rot > 0.1 && lunge.sx > 1.08 && lunge.dy < 0 && lunge.ghosts && lunge.ghosts.length >= 2 && lunge.ghosts[0].alpha > 0.05 &&
+        holdA.dx >= 88 && freeze && holdA.frame === 3 &&
+        ret.dx < holdB.dx && ret.dx > 0 && ret.dy < 0 &&
+        Math.abs(end.dx) < 2 && Math.abs(end.rot) < 0.05;
+      // 2) 스킬: 더 높이 도약 + 잔상 3개 + 큰 곡예
+      var skL = hero('skill', 0.26), skH = hero('skill', 0.50), skE = hero('skill', 0.995);
+      var okSkill = skL.dx > 40 && skL.dy < -30 && skL.ghosts && skL.ghosts.length >= 3 && skH.rot > 0.3 && skH.sx > 1.15 && Math.abs(skE.dx) < 2;
+      // 3) 패링: 가드 전진 → 카운터 런지(잔상) → 복귀
+      var pg = hero('parry', 0.15), pc = hero('parry', 0.62), pe = hero('parry', 0.995);
+      var okParry = pg.dx > 15 && pg.dx < 45 && pc.dx > 70 && pc.ghosts && pc.ghosts.length >= 2 && Math.abs(pe.dx) < 3;
+      // 4) 히어로 피격 리코일(뒤로 + 기울임 + 플래시)
+      var hu = hero('hurt', 0.2), okHurt = hu.dx < -8 && hu.rot < -0.05 && hu.flash > 0.2;
+      // 5) 몬스터: 패링 경보 와인드업(뒤로 당김·웅크림·기울임·차지), 돌진(히어로 앞까지 + 잔상), 피격 넉백 리코일
+      var L = { w: 420, h: 552, playerX: 100, slots: [{ x: 300, groundY: 474, size: 150 }] };
+      function mon(state, parry) { return M.computeEnemyPose(state, 0, L, 150, 158, 1.0, parry); }
+      var tWind = mon({ alive: true, recoilT: 0, motion: null }, { active: true, pos: 0.4, enemyIdx: 0 });
+      var tLunge = mon({ alive: true, recoilT: 0, motion: { kind: 'lunge', t: 0.06, dur: M.MON_MOTION.lunge.dur } }, { active: false });
+      var eRec = { alive: true, recoilT: 0.14, recoilDur: 0.28, recoilDist: 62, recoilRot: 0.4, motion: null };
+      var tRec = mon(eRec, { active: false });
+      var okWind = tWind.dx > 8 && tWind.rot > 0.08 && tWind.sx > 1.05 && tWind.sy < 0.9 && tWind.charge > 0.8;
+      var okLunge = tLunge.dx < -60 && tLunge.rot < -0.15 && tLunge.sx > 1.05 && tLunge.ghosts && tLunge.ghosts.length >= 2 && tLunge.dy < 0;
+      var okRecoil = tRec.dx > 8 && tRec.rot > 0.1 && tRec.flash > 0.2;
+      var ok = okAttack && okSkill && okParry && okHurt && okWind && okLunge && okRecoil;
+      return { pass: ok, detail: 'atk wind(dx=' + wind.dx.toFixed(0) + ',rot=' + wind.rot.toFixed(2) + ') lunge(dx=' + lunge.dx.toFixed(0) + ',ghosts=' + (lunge.ghosts ? lunge.ghosts.length : 0) + ') holdFreeze=' + freeze + ' ret=' + ret.dx.toFixed(0) + ' | skill leap dy=' + skL.dy.toFixed(0) + ' ghosts=' + (skL.ghosts ? skL.ghosts.length : 0) + ' | parry guard→counter dx=' + pc.dx.toFixed(0) + ' | hurt dx=' + hu.dx.toFixed(0) + ' | mon windup dx=' + tWind.dx.toFixed(0) + ' sy=' + tWind.sy.toFixed(2) + ' charge=' + tWind.charge.toFixed(2) + ' | lunge dx=' + tLunge.dx.toFixed(0) + ' ghosts=' + (tLunge.ghosts ? tLunge.ghosts.length : 0) + ' | recoil dx=' + tRec.dx.toFixed(0) + ' rot=' + tRec.rot.toFixed(2) + ' flash=' + tRec.flash.toFixed(2) };
+    });
+
     var passed = results.filter(function (r) { return r.pass; }).length;
     var summary = { total: results.length, passed: passed, failed: results.length - passed, results: results };
     if (typeof console !== 'undefined') {

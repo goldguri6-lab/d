@@ -19,6 +19,8 @@
   var BG_FOCUS = { cave: 0.50, grave: 0.50, swamp: 0.50, magma: 0.52, frost: 0.50, abyss: 0.48, weekly: 0.54, event: 0.48, altar: 0.50 };
   /* per-theme grade tint (soft-light) */
   var BG_TINT = { cave: '#63c9a0', grave: '#9a7aff', swamp: '#6fe39a', magma: '#ff8a4a', frost: '#8fc8ff', abyss: '#d04bff', weekly: '#ffcf6b', event: '#8fe8ff', altar: '#c8a8ff' };
+  /* per-theme god-ray colour */
+  var BG_RAY = { cave: '#5ad4c0', grave: '#9a7aff', swamp: '#6fe39a', magma: '#ff7a4a', frost: '#8fd0ff', abyss: '#ff4f6d', weekly: '#ffd35a', event: '#7ffff4', altar: '#c8a8ff' };
 
   /* monster id -> photoreal asset key. Some monsters share a base sprite with a pre-baked tint variant. */
   var MONSTERS = {
@@ -103,7 +105,10 @@
 
   /* =========================================================
      Sprite canvases (cutout -> cached frames / white flash silhouette)
+     Baked once at ~display resolution (max 5 px per logical unit) instead of native
+     640px textures: ~3x fewer pixels to blend every frame on mobile GPUs / SwiftShader.
   ========================================================= */
+  var MAX_PPL = 5.0;                          // px per logical unit cap for baked sprite frames
   function makeCanvas(w, h) {
     var c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
@@ -114,7 +119,7 @@
     var padL = opts.pad * opts.lh;            // logical padding around the content (room for lunge / rotation)
     var logicalH = opts.lh + padL * 2;
     var logicalW = aspect * opts.lh + padL * 2;
-    var pxPerLogical = ih / opts.lh;          // native source pixels per logical unit
+    var pxPerLogical = Math.min(ih / opts.lh, opts.maxRes || MAX_PPL); // baked at display resolution
     var cw = Math.round(logicalW * pxPerLogical), ch = Math.round(logicalH * pxPerLogical);
     var cv = makeCanvas(cw, ch), c = cv.getContext('2d');
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
@@ -207,49 +212,99 @@
   }
 
   /* =========================================================
-     Cinematic photoreal background
+     Cinematic photoreal background — PRE-BAKED static layer
+     Photo + theme colour grade + god rays + top/bottom shading are baked ONCE per
+     (theme, size, device resolution) into one offscreen canvas; each frame is a single
+     1:1 blit (integer pan) instead of a cover-scaled 640px draw + soft-light blend + 6 gradients.
   ========================================================= */
+  var bgBaked = {};
+  var bgOrder = [];
+  var BG_BLEED = 1.05;
+  function ctxRes(ctx) {
+    var tr = ctx.getTransform ? ctx.getTransform() : null;
+    var r = (tr && tr.a) ? tr.a : 1;
+    if (!isFinite(r) || r <= 0) r = 1;
+    return Math.max(1, Math.min(2, Math.round(r * 2) / 2));
+  }
+  function bakeBg(theme, w, h, rs, img, small) {
+    var key = theme + '|' + Math.round(w) + 'x' + Math.round(h) + '@' + rs;
+    if (bgBaked[key]) return bgBaked[key];
+    var cw = Math.max(1, Math.round(w * rs)), ch = Math.max(1, Math.round(h * rs));
+    var bw = Math.round(cw * BG_BLEED), bh = Math.round(ch * BG_BLEED);
+    var cv = makeCanvas(bw, bh), c = cv.getContext('2d');
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    var iw = img.naturalWidth, ih = img.naturalHeight;
+    var focus = BG_FOCUS[theme] !== undefined ? BG_FOCUS[theme] : 0.5;
+    // base zoom 1.075 (middle of the old breathing range) — bleed margin lets us pan the window
+    var scale = Math.max(bw / iw, bh / ih) * 1.075;
+    var dw = iw * scale, dh = ih * scale;
+    c.drawImage(img, (bw - dw) / 2, (bh - dh) * focus, dw, dh);
+    // per-theme colour grade (soft-light tint keeps the photo texture) — baked once
+    c.globalCompositeOperation = 'soft-light';
+    c.globalAlpha = 0.16;
+    c.fillStyle = BG_TINT[theme] || BG_TINT.cave;
+    c.fillRect(0, 0, bw, bh);
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+    // static volumetric god rays from the high arch window (once, instead of 5 gradients/frame)
+    if (!small) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      var rc = BG_RAY[theme] || BG_RAY.cave;
+      var rr = parseInt(rc.slice(1, 3), 16), rg = parseInt(rc.slice(3, 5), 16), rb = parseInt(rc.slice(5, 7), 16);
+      var rayCol = rr + ',' + rg + ',' + rb;
+      var rayN = 4;
+      for (var r = 0; r < rayN; r++) {
+        var rp = (r + 0.5) / rayN;
+        var topX = bw * 0.5 + (rp - 0.5) * bw * 0.26;
+        var botX = topX + (rp - 0.5) * bw * 0.42;
+        var topHalf = bw * 0.016, botHalf = bw * 0.09;
+        var gy1 = bh * 0.06, gy2 = bh * 0.76 + bh * 0.24 * 0.4;
+        var grad = c.createLinearGradient(topX, gy1, botX, gy2);
+        grad.addColorStop(0, 'rgba(' + rayCol + ',0)');
+        grad.addColorStop(0.16, 'rgba(' + rayCol + ',0.06)');
+        grad.addColorStop(0.7, 'rgba(' + rayCol + ',0.022)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = grad;
+        c.beginPath();
+        c.moveTo(topX - topHalf, bh * 0.04); c.lineTo(topX + topHalf, bh * 0.04);
+        c.lineTo(botX + botHalf, gy2); c.lineTo(botX - botHalf, gy2);
+        c.closePath(); c.fill();
+      }
+      c.restore();
+    }
+    // cinematic top & bottom shading (HUD / card text readability, grounded depth)
+    var topH = bh * (small ? 0.16 : 0.20);
+    var gTop = c.createLinearGradient(0, 0, 0, topH);
+    gTop.addColorStop(0, 'rgba(3,5,12,0.46)'); gTop.addColorStop(1, 'rgba(3,5,12,0)');
+    c.fillStyle = gTop; c.fillRect(0, 0, bw, topH);
+    var botY = bh * (small ? 0.55 : 0.66);
+    var gBot = c.createLinearGradient(0, botY, 0, bh);
+    gBot.addColorStop(0, 'rgba(3,5,12,0)'); gBot.addColorStop(1, 'rgba(3,5,12,' + (small ? 0.55 : 0.42) + ')');
+    c.fillStyle = gBot; c.fillRect(0, botY, bw, bh - botY);
+    var rec = { cv: cv, cw: cw, ch: ch, seed: (iw * 0.013 + ih * 0.007) };
+    bgBaked[key] = rec;
+    bgOrder.push(key);
+    if (bgOrder.length > 10) { var old = bgOrder.shift(); delete bgBaked[old]; }
+    return rec;
+  }
   function drawBg(ctx, w, h, theme, t, opt) {
-    var key = BG[theme] || BG.cave;
-    var img = get(key);
+    var img = get(BG[theme] || BG.cave);
     if (!img) return false;
     opt = opt || {};
-    var iw = img.naturalWidth, ih = img.naturalHeight;
-    var time = t || 0;
-    var focus = BG_FOCUS[theme] !== undefined ? BG_FOCUS[theme] : 0.5;
+    var rs = ctxRes(ctx);
     var small = !!opt.small || h < 220;
-    // slow camera breathing (parallax push-in + drift)
-    var zoom = 1.07 + 0.011 * Math.sin(time * 0.30 + iw * 0.001);
-    var scale = Math.max(w / iw, h / ih) * zoom;
-    var dw = iw * scale, dh = ih * scale;
-    var panX = Math.sin(time * 0.21 + ih * 0.001) * w * 0.006;
-    var panY = Math.sin(time * 0.17 + iw * 0.001) * h * 0.004;
-    var dx = (w - dw) / 2 + panX;
-    var dy = (h - dh) * focus + panY;
-
+    var rec = bakeBg(theme, w, h, rs, img, small);
+    var time = t || 0;
+    var bleedX = rec.cv.width - rec.cw, bleedY = rec.cv.height - rec.ch;
+    // slow hand-held camera drift inside the baked bleed margin (integer px ⇒ 1:1 blit, no resample)
+    var panX = Math.round(bleedX / 2 + Math.sin(time * 0.21 + rec.seed) * bleedX * 0.34);
+    var panY = Math.round(bleedY / 2 + Math.sin(time * 0.17 + rec.seed * 1.7) * bleedY * 0.30);
+    if (panX < 0) panX = 0; if (panY < 0) panY = 0;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, dx, dy, dw, dh);
-
-    // per-theme colour grade (soft-light tint keeps the photo texture)
-    var tint = BG_TINT[theme] || BG_TINT.cave;
-    ctx.globalCompositeOperation = 'soft-light';
-    ctx.globalAlpha = 0.16;
-    ctx.fillStyle = tint;
-    ctx.fillRect(0, 0, w, h);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-
-    // cinematic top & bottom shading (HUD / card text readability, grounded depth)
-    var topH = h * (small ? 0.16 : 0.20);
-    var gTop = ctx.createLinearGradient(0, 0, 0, topH);
-    gTop.addColorStop(0, 'rgba(3,5,12,0.46)'); gTop.addColorStop(1, 'rgba(3,5,12,0)');
-    ctx.fillStyle = gTop; ctx.fillRect(0, 0, w, topH);
-    var botY = h * (small ? 0.55 : 0.66);
-    var gBot = ctx.createLinearGradient(0, botY, 0, h);
-    gBot.addColorStop(0, 'rgba(3,5,12,0)'); gBot.addColorStop(1, 'rgba(3,5,12,' + (small ? 0.55 : 0.42) + ')');
-    ctx.fillStyle = gBot; ctx.fillRect(0, botY, w, h - botY);
+    ctx.imageSmoothingQuality = 'low';
+    ctx.drawImage(rec.cv, panX, panY, rec.cw, rec.ch, 0, 0, w, h);
     ctx.restore();
     return true;
   }

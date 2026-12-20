@@ -112,6 +112,38 @@
     ctx.drawImage(spr, x - r, y - r, r * 2, r * 2);
     ctx.restore();
   }
+  /* pre-baked soft contact shadow (replaces per-frame createRadialGradient fills) */
+  var shadowCv = null;
+  function shadowSprite() {
+    if (shadowCv) return shadowCv;
+    var s = 64; shadowCv = makeCanvas(s, s);
+    var g = shadowCv.getContext('2d');
+    var gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    gr.addColorStop(0, 'rgba(0,0,0,0.60)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, s, s);
+    return shadowCv;
+  }
+  function drawShadow(ctx, x, y, rx, ry, alpha) {
+    if (rx <= 0 || ry <= 0) return;
+    ctx.save();
+    if (alpha !== undefined) ctx.globalAlpha *= clamp(alpha, 0, 1);
+    ctx.drawImage(shadowSprite(), x - rx, y - ry, rx * 2, ry * 2);
+    ctx.restore();
+  }
+  /* tinted silhouette of any baked sprite (attack afterimage ghosts) — built once per colour */
+  function ghostSprite(sp, color) {
+    if (!sp || !sp.canvas) return null;
+    var key = color || '#b8ecff';
+    var map = sp._ghosts || (sp._ghosts = {});
+    if (map[key]) return map[key];
+    var cv = makeCanvas(sp.canvas.width, sp.canvas.height), c = cv.getContext('2d');
+    c.drawImage(sp.canvas, 0, 0);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = key; c.fillRect(0, 0, cv.width, cv.height);
+    var g = { canvas: cv, ax: sp.ax, ay: sp.ay, res: sp.res, nominalH: sp.nominalH };
+    map[key] = g;
+    return g;
+  }
   var noiseCv = null;
   function noisePattern(ctx) {
     if (!noiseCv) {
@@ -871,29 +903,31 @@
     var time = t || 0;
 
     /* volumetric god rays from the high arch window */
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    var rayN = small ? 3 : 5;
-    for (var r = 0; r < rayN; r++) {
-      var rp = (r + 0.5) / rayN;
-      var sway = Math.sin(time * 0.35 + r * 1.7) * w * 0.02;
-      var topX = cx + (rp - 0.5) * w * 0.26;
-      var botX = topX + (rp - 0.5) * w * 0.42 + sway;
-      var topHalf = w * 0.016;
-      var botHalf = w * 0.09;
-      var grad = ctx.createLinearGradient(topX, h * 0.06, botX, baseY + (h - baseY) * 0.4);
-      var a0 = (0.15 + 0.06 * Math.sin(time * 0.6 + r * 2.1)) * (realBg ? 0.45 : 1);
-      grad.addColorStop(0, hexA(th.window, 0.0));
-      grad.addColorStop(0.16, hexA(th.window, a0));
-      grad.addColorStop(0.7, hexA(th.window, a0 * 0.35));
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(topX - topHalf, h * 0.04); ctx.lineTo(topX + topHalf, h * 0.04);
-      ctx.lineTo(botX + botHalf, baseY + (h - baseY) * 0.4); ctx.lineTo(botX - botHalf, baseY + (h - baseY) * 0.4);
-      ctx.closePath(); ctx.fill();
+    if (!realBg) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      var rayN = small ? 3 : 4;
+      for (var r = 0; r < rayN; r++) {
+        var rp = (r + 0.5) / rayN;
+        var sway = Math.sin(time * 0.35 + r * 1.7) * w * 0.02;
+        var topX = cx + (rp - 0.5) * w * 0.26;
+        var botX = topX + (rp - 0.5) * w * 0.42 + sway;
+        var topHalf = w * 0.016;
+        var botHalf = w * 0.09;
+        var grad = ctx.createLinearGradient(topX, h * 0.06, botX, baseY + (h - baseY) * 0.4);
+        var a0 = (0.15 + 0.06 * Math.sin(time * 0.6 + r * 2.1));
+        grad.addColorStop(0, hexA(th.window, 0.0));
+        grad.addColorStop(0.16, hexA(th.window, a0));
+        grad.addColorStop(0.7, hexA(th.window, a0 * 0.35));
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(topX - topHalf, h * 0.04); ctx.lineTo(topX + topHalf, h * 0.04);
+        ctx.lineTo(botX + botHalf, baseY + (h - baseY) * 0.4); ctx.lineTo(botX - botHalf, baseY + (h - baseY) * 0.4);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
     }
-    ctx.restore();
 
     /* torch flames + warm dynamic light */
     var torches = torchPositions(w, h);
@@ -943,20 +977,22 @@
       }
     }
 
-    /* drifting mist bands near the floor */
-    ctx.save();
-    for (var fi = 0; fi < (small ? 2 : 3); fi++) {
-      var fy = baseY - h * 0.03 + fi * h * 0.075;
-      var fx = ((time * (9 + fi * 6) + fi * w * 0.6) % (w * 1.8)) - w * 0.4;
-      var fgrad = ctx.createRadialGradient(fx, fy, 2, fx, fy, w * 0.62);
-      fgrad.addColorStop(0, hexA(th.fog, 0.22)); fgrad.addColorStop(0.6, hexA(th.fog, 0.08)); fgrad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.save(); ctx.translate(fx, fy); ctx.scale(1, 0.24); ctx.translate(-fx, -fy);
-      ctx.fillStyle = fgrad; ctx.beginPath(); ctx.arc(fx, fy, w * 0.62, 0, TAU); ctx.fill(); ctx.restore();
+    /* drifting mist bands near the floor (baked bg: skipped — mist is pre-baked soft shading) */
+    if (!realBg) {
+      ctx.save();
+      for (var fi = 0; fi < (small ? 1 : 2); fi++) {
+        var fy = baseY - h * 0.03 + fi * h * 0.075;
+        var fx = ((time * (9 + fi * 6) + fi * w * 0.6) % (w * 1.8)) - w * 0.4;
+        var fgrad = ctx.createRadialGradient(fx, fy, 2, fx, fy, w * 0.62);
+        fgrad.addColorStop(0, hexA(th.fog, 0.22)); fgrad.addColorStop(0.6, hexA(th.fog, 0.08)); fgrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.save(); ctx.translate(fx, fy); ctx.scale(1, 0.24); ctx.translate(-fx, -fy);
+        ctx.fillStyle = fgrad; ctx.beginPath(); ctx.arc(fx, fy, w * 0.62, 0, TAU); ctx.fill(); ctx.restore();
+      }
+      ctx.restore();
     }
-    ctx.restore();
 
-    /* theme-specific animated details */
-    if (prop === 'lava') {
+    /* theme-specific animated details (baked real bg already carries its mood lighting) */
+    if (!realBg && prop === 'lava') {
       var lg = ctx.createLinearGradient(0, h * 0.93, 0, h);
       lg.addColorStop(0, 'rgba(255,120,35,0)'); lg.addColorStop(1, 'rgba(255,190,80,' + (0.22 + 0.12 * Math.sin(time * 2.1)).toFixed(3) + ')');
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = lg; ctx.fillRect(0, h * 0.93, w, h * 0.07); ctx.restore();
@@ -986,9 +1022,9 @@
       }
     }
 
-    /* ambient drifting particles (embers / dust motes / snow / wisps / spores / stars) */
+    /* ambient drifting particles (embers / dust motes / snow / wisps / spores / stars) — capped for mobile fps */
     var amb = th.ambient, col = th.ambCol;
-    var n = small ? 12 : 28;
+    var n = small ? 9 : (realBg ? 14 : 20);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (var pi = 0; pi < n; pi++) {
@@ -1039,11 +1075,28 @@
     ctx.restore();
   }
 
+  /* Cinematic vignette — pre-baked once per size/resolution, then a single 1:1 blit */
+  var vignetteCache = {};
   function drawVignette(ctx, w, h, strength) {
     var s = strength === undefined ? 1 : strength;
-    var g = ctx.createRadialGradient(w / 2, h * 0.5, Math.min(w, h) * 0.36, w / 2, h * 0.52, Math.max(w, h) * 0.78);
-    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.7, 'rgba(0,0,0,' + (0.2 * s).toFixed(3) + ')'); g.addColorStop(1, 'rgba(0,0,0,' + (0.6 * s).toFixed(3) + ')');
-    ctx.save(); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); ctx.restore();
+    var tr = ctx.getTransform ? ctx.getTransform() : null;
+    var rs = tr && tr.a ? clamp(Math.round(tr.a * 2) / 2, 1, 2) : 1;
+    var key = Math.round(w) + 'x' + Math.round(h) + '@' + rs + '#' + s;
+    var cv = vignetteCache[key];
+    if (!cv) {
+      var cw = Math.max(1, Math.round(w * rs)), ch = Math.max(1, Math.round(h * rs));
+      cv = makeCanvas(cw, ch);
+      var c = cv.getContext('2d');
+      var g = c.createRadialGradient(cw / 2, ch * 0.5, Math.min(cw, ch) * 0.36, cw / 2, ch * 0.52, Math.max(cw, ch) * 0.78);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.7, 'rgba(0,0,0,' + (0.2 * s).toFixed(3) + ')'); g.addColorStop(1, 'rgba(0,0,0,' + (0.6 * s).toFixed(3) + ')');
+      c.fillStyle = g; c.fillRect(0, 0, cw, ch);
+      if (Object.keys(vignetteCache).length > 12) vignetteCache = {};
+      vignetteCache[key] = cv;
+    }
+    ctx.save();
+    ctx.imageSmoothingQuality = 'low';
+    ctx.drawImage(cv, 0, 0, w, h);
+    ctx.restore();
   }
 
   /* =========================================================
@@ -1185,13 +1238,17 @@
     ctx.save();
     if (opt.alpha !== undefined) ctx.globalAlpha *= clamp(opt.alpha, 0, 1);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = 'low';
     var w = (sp.canvas.width / res) * sc;
     var h = (sp.canvas.height / res) * sc;
     if (opt.sx !== undefined || opt.sy !== undefined || opt.rot) {
-      /* breathing / lean transform anchored at the sprite's feet */
+      /* breathing / lean / lunge transform anchored at the sprite's feet (or pivotY above them) */
       ctx.translate(x, y);
-      if (opt.rot) ctx.rotate(opt.rot);
+      if (opt.rot) {
+        if (opt.pivotY) {
+          ctx.translate(0, -opt.pivotY * sc); ctx.rotate(opt.rot); ctx.translate(0, opt.pivotY * sc);
+        } else ctx.rotate(opt.rot);
+      }
       ctx.scale(opt.sx === undefined ? 1 : opt.sx, opt.sy === undefined ? 1 : opt.sy);
       ctx.drawImage(sp.canvas, -sp.ax * sc, -sp.ay * sc, w, h);
     } else {
@@ -1253,22 +1310,26 @@
       if (tx + tw > cssW - 4) tx = Math.max(4, cssW - 4 - tw);
       if (tx < 4) tx = 4;
     }
-    ctx.globalAlpha *= alpha;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
-    if (opt.shadow || opt.glow) {
-      ctx.shadowColor = opt.glowColor || color;
-      ctx.shadowBlur = opt.glowBlur || Math.max(6, size * 0.45);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    // soft glow via pre-baked glow sprite (ctx.shadowBlur stalls mobile GPU frame rate)
+    if (opt.glow || opt.shadow) {
+      var ga = clamp((opt.glow ? 0.5 : 0.3) * alpha, 0, 1);
+      var gr = Math.max(tw * 0.62, size * 1.25) + (opt.glowBlur || 0) * 1.1;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = ctx.globalAlpha * ga;
+      ctx.drawImage(glowSprite(opt.glowColor || color), tx + tw / 2 - gr, y - gr * 0.62, gr * 2, gr * 1.24);
+      ctx.restore();
     }
+    ctx.globalAlpha *= alpha;
     if (outline) {
       ctx.strokeStyle = outline;
       ctx.lineWidth = opt.outlineWidth || Math.max(2, size * 0.16);
       ctx.strokeText(str, tx, y);
     }
-    ctx.shadowBlur = opt.glowBlur || (opt.shadow ? Math.max(5, size * 0.3) : 0);
-    ctx.shadowColor = opt.glowColor || color;
     // subtle vertical gradient for metallic sheen
     var g = ctx.createLinearGradient(0, y - size * 0.55, 0, y + size * 0.55);
     var base = parseColor(color);
@@ -1284,23 +1345,49 @@
   /* =========================================================
      Timing gauge / parry gauge / combo HUD (CSS-pixel coordinates)
   ========================================================= */
+  var gaugeBaseCache = {};
+  var gaugeBaseOrder = [];
+  /* Pre-baked static gauge layer (track + zone bands + ticks + shields) — one blit per frame */
+  function gaugeBase(kind, GW, GH, stateKey, drawFn) {
+    var res = gaugeRes();
+    var key = kind + '|' + GW + '|' + GH + '|' + stateKey + '|' + res;
+    var rec = gaugeBaseCache[key];
+    if (rec) return rec;
+    var PAD = 24;
+    var w = GW + PAD * 2, h = GH + PAD * 2;
+    var cv = makeCanvas(Math.ceil(w * res), Math.ceil(h * res));
+    var c = cv.getContext('2d');
+    c.setTransform(res, 0, 0, res, 0, 0);
+    c.translate(PAD, PAD);
+    drawFn(c);
+    rec = { cv: cv, w: w, h: h, pad: PAD };
+    gaugeBaseCache[key] = rec;
+    gaugeBaseOrder.push(key);
+    if (gaugeBaseOrder.length > 24) { var old = gaugeBaseOrder.shift(); delete gaugeBaseCache[old]; }
+    return rec;
+  }
+  function gaugeRes() {
+    var r = 1;
+    try { r = Math.min(window.devicePixelRatio || 1, 1.5); } catch (e) {}
+    return Math.round(clamp(r, 1, 1.5) * 2) / 2;
+  }
   function glassTrack(ctx, x, y, w, h, frameCol, glowAmt) {
     ctx.save();
-    // outer soft shadow
+    // soft outer shadow (offset dark rim — no shadowBlur)
+    rr(ctx, x - 3, y - 0.5, w + 6, h + 6, h / 2 + 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fill();
     rr(ctx, x - 3, y - 3, w + 6, h + 6, h / 2 + 3);
-    ctx.fillStyle = 'rgba(4,5,12,0.78)';
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3; ctx.fill();
-    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.fillStyle = 'rgba(4,5,12,0.86)'; ctx.fill();
     // frame gradient stroke
     var fg = ctx.createLinearGradient(0, y - 3, 0, y + h + 3);
     fg.addColorStop(0, hexA('#ffffff', 0.55)); fg.addColorStop(0.5, frameCol); fg.addColorStop(1, hexA(frameCol, 0.5));
     rr(ctx, x - 3, y - 3, w + 6, h + 6, h / 2 + 3);
     ctx.strokeStyle = fg; ctx.lineWidth = 1.6; ctx.stroke();
-    if (glowAmt > 0) { ctx.shadowColor = frameCol; ctx.shadowBlur = 14 * glowAmt; ctx.stroke(); ctx.shadowBlur = 0; }
+    if (glowAmt > 0) { ctx.strokeStyle = hexA(frameCol, 0.34 * glowAmt); ctx.lineWidth = 5.5; ctx.stroke(); ctx.strokeStyle = fg; ctx.lineWidth = 1.6; ctx.stroke(); }
     // inner dark track
     rr(ctx, x, y, w, h, h / 2);
     var tg = ctx.createLinearGradient(0, y, 0, y + h);
-    tg.addColorStop(0, 'rgba(8,10,22,0.95)'); tg.addColorStop(0.5, 'rgba(16,20,40,0.95)'); tg.addColorStop(1, 'rgba(8,10,22,0.95)');
+    tg.addColorStop(0, 'rgba(8,10,22,0.96)'); tg.addColorStop(0.5, 'rgba(16,20,40,0.96)'); tg.addColorStop(1, 'rgba(8,10,22,0.96)');
     ctx.fillStyle = tg; ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.restore();
@@ -1335,42 +1422,41 @@
     var result = gauge.result || null;
     var frameCol = result === 'PERFECT' ? '#ffd447' : result === 'GOOD' ? '#6fd8ff' : active ? '#9db4f0' : 'rgba(150,165,210,0.5)';
     var time = opt.time || 0;
-
-    glassTrack(ctx, gx, gy, GW, GH, frameCol, active ? 0.7 : 0);
-
-    // GOOD zone
-    var gx0 = gx + (0.5 - gHalf) * GW, gx1 = gx + (0.5 + gHalf) * GW;
-    zoneBand(ctx, gx0, gy + 1, gx1 - gx0, GH - 2, active ? '#3aa4e8' : '#2a4468', active ? '#1b5a9a' : '#16273f', active ? 0.85 : 0.6, false);
-    // PERFECT core
-    var px0 = gx + (0.5 - pHalf) * GW, px1 = gx + (0.5 + pHalf) * GW;
     var inPerfect = active && gauge.pos >= 0.5 - pHalf && gauge.pos <= 0.5 + pHalf;
-    ctx.save();
-    if (active) { ctx.shadowColor = '#ffd447'; ctx.shadowBlur = inPerfect ? 16 : 8; }
-    zoneBand(ctx, px0, gy + 0.5, px1 - px0, GH - 1, inPerfect ? '#fff7cf' : (active ? '#ffd447' : '#7a6428'), inPerfect ? '#ffe9a0' : (active ? '#ff9f1a' : '#4a3c18'), 1, true);
-    ctx.restore();
-    // zone boundary ticks
-    ctx.save();
-    ctx.lineCap = 'round';
-    [gx0, gx1].forEach(function (bx) { ctx.strokeStyle = 'rgba(200,235,255,0.85)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(bx, gy - 2); ctx.lineTo(bx, gy + GH + 2); ctx.stroke(); });
-    [px0, px1].forEach(function (bx) { ctx.strokeStyle = 'rgba(255,244,190,0.95)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(bx, gy - 2); ctx.lineTo(bx, gy + GH + 2); ctx.stroke(); });
-    // fine ticks
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1;
-    for (var ti = 1; ti < 10; ti++) {
-      if (ti === 5) continue;
-      var txx = gx + (ti / 10) * GW;
-      ctx.beginPath(); ctx.moveTo(txx, gy + GH - 4); ctx.lineTo(txx, gy + GH - 1.5); ctx.stroke();
-    }
-    ctx.restore();
+
+    var base = gaugeBase('atk', GW, GH, frameCol + '|' + (active ? 1 : 0) + '|' + (inPerfect ? 1 : 0), function (c) {
+      glassTrack(c, 0, 0, GW, GH, frameCol, active ? 0.7 : 0);
+      // GOOD zone
+      var gx0 = (0.5 - gHalf) * GW, gx1 = (0.5 + gHalf) * GW;
+      zoneBand(c, gx0, 1, gx1 - gx0, GH - 2, active ? '#3aa4e8' : '#2a4468', active ? '#1b5a9a' : '#16273f', active ? 0.85 : 0.6, false);
+      // PERFECT core
+      var px0 = (0.5 - pHalf) * GW, px1 = (0.5 + pHalf) * GW;
+      zoneBand(c, px0, 0.5, px1 - px0, GH - 1, inPerfect ? '#fff7cf' : (active ? '#ffd447' : '#7a6428'), inPerfect ? '#ffe9a0' : (active ? '#ff9f1a' : '#4a3c18'), 1, true);
+      // zone boundary ticks
+      c.save();
+      c.lineCap = 'round';
+      [gx0, gx1].forEach(function (bx) { c.strokeStyle = 'rgba(200,235,255,0.85)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(bx, -2); c.lineTo(bx, GH + 2); c.stroke(); });
+      [px0, px1].forEach(function (bx) { c.strokeStyle = 'rgba(255,244,190,0.95)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(bx, -2); c.lineTo(bx, GH + 2); c.stroke(); });
+      // fine ticks
+      c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 1;
+      for (var ti = 1; ti < 10; ti++) {
+        if (ti === 5) continue;
+        var txx = (ti / 10) * GW;
+        c.beginPath(); c.moveTo(txx, GH - 4); c.lineTo(txx, GH - 1.5); c.stroke();
+      }
+      c.restore();
+    });
+    ctx.drawImage(base.cv, gx - base.pad, gy - base.pad, base.w, base.h);
 
     if (active) {
       var pxp = gx + gauge.pos * GW;
       ctx.save();
-      // pointer glow + blade
+      // pointer glow (pre-baked glow sprite) + blade
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.75; ctx.drawImage(glowSprite(inPerfect ? '#ffffff' : '#9fe8ff'), pxp - 22, gy - 12, 44, GH + 28);
+      ctx.globalAlpha = 0.75;
+      ctx.drawImage(glowSprite(inPerfect ? '#ffffff' : '#9fe8ff'), pxp - 22, gy - 12, 44, GH + 28);
       ctx.restore();
       ctx.save();
-      ctx.shadowColor = inPerfect ? '#ffffff' : '#8fe4ff'; ctx.shadowBlur = 12;
       ctx.fillStyle = inPerfect ? '#ffffff' : '#e6fbff';
       rr(ctx, pxp - 1.8, gy - 6, 3.6, GH + 12, 1.8); ctx.fill();
       ctx.restore();
@@ -1398,57 +1484,56 @@
     var time = opt.time || 0;
     var pulse = active ? (0.72 + 0.28 * Math.sin(time * 18)) : 1;
     var frameCol = result === 'PARRY' ? '#ffd447' : result === 'GUARD' ? '#7fc8ff' : result === 'MISS' ? '#8b96c8' : active ? '#ff8a3d' : 'rgba(190,110,90,0.45)';
+    var inPerfect = active && parry.pos >= 0.5 - pHalf && parry.pos <= 0.5 + pHalf;
 
     // red alarm halo behind the gauge when active
     if (active) drawGlow(ctx, w / 2, gy + GH / 2, GW * 0.62, '#ff3a2a', 0.16 * pulse);
 
-    glassTrack(ctx, gx, gy, GW, GH, frameCol, active ? pulse : 0);
+    var gx0 = (0.5 - gHalf) * GW, gx1 = (0.5 + gHalf) * GW;
+    var px0 = (0.5 - pHalf) * GW, px1 = (0.5 + pHalf) * GW;
+    var base = gaugeBase('parry', GW, GH, frameCol + '|' + (active ? 1 : 0) + '|' + (inPerfect ? 1 : 0), function (c) {
+      glassTrack(c, 0, 0, GW, GH, frameCol, active ? pulse : 0);
+      // GUARD zone (orange/crimson)
+      zoneBand(c, gx0, 1, gx1 - gx0, GH - 2, active ? '#e8622a' : '#5a2a1c', active ? '#a82c14' : '#3a1810', active ? 0.88 : 0.62, false);
+      // PARRY! core (bright flame)
+      zoneBand(c, px0, 0.5, px1 - px0, GH - 1, inPerfect ? '#ffffff' : (active ? '#ffe27a' : '#6e5a28'), inPerfect ? '#fff2b0' : (active ? '#ffbf2a' : '#3f3218'), 1, true);
+      c.save();
+      c.lineCap = 'round';
+      [gx0, gx1].forEach(function (bx) { c.strokeStyle = 'rgba(255,220,190,0.85)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(bx, -2); c.lineTo(bx, GH + 2); c.stroke(); });
+      [px0, px1].forEach(function (bx) { c.strokeStyle = 'rgba(255,246,200,0.95)'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(bx, -2); c.lineTo(bx, GH + 2); c.stroke(); });
+      c.strokeStyle = 'rgba(255,220,200,0.25)'; c.lineWidth = 1;
+      for (var ti = 1; ti < 10; ti++) {
+        if (ti === 5) continue;
+        var txx = (ti / 10) * GW;
+        c.beginPath(); c.moveTo(txx, GH - 4); c.lineTo(txx, GH - 1.5); c.stroke();
+      }
+      c.restore();
+      // shield emblems at both ends
+      function miniShield(sx, sy, s, col) {
+        c.save(); c.translate(sx, sy); c.scale(s, s);
+        c.fillStyle = col; c.strokeStyle = 'rgba(40,10,6,0.9)'; c.lineWidth = 1.2;
+        c.beginPath(); c.moveTo(0, -8); c.lineTo(7, -5.5); c.lineTo(7, 1); c.quadraticCurveTo(6, 6, 0, 9); c.quadraticCurveTo(-6, 6, -7, 1); c.lineTo(-7, -5.5); c.closePath();
+        c.fill(); c.stroke();
+        c.fillStyle = 'rgba(255,255,255,0.65)'; c.beginPath(); c.moveTo(0, -6); c.lineTo(3, -4.5); c.lineTo(0, 0); c.lineTo(-3, -4.5); c.closePath(); c.fill();
+        c.restore();
+      }
+      miniShield(-15, GH / 2, 0.95, active ? '#ff8a4d' : '#8a5a4a');
+      miniShield(GW + 15, GH / 2, 0.95, active ? '#ff8a4d' : '#8a5a4a');
+    });
+    ctx.drawImage(base.cv, gx - base.pad, gy - base.pad, base.w, base.h);
 
-    // GUARD zone (orange/crimson)
-    var gx0 = gx + (0.5 - gHalf) * GW, gx1 = gx + (0.5 + gHalf) * GW;
-    zoneBand(ctx, gx0, gy + 1, gx1 - gx0, GH - 2, active ? '#e8622a' : '#5a2a1c', active ? '#a82c14' : '#3a1810', active ? 0.88 : 0.62, false);
-    // molten streaks inside guard zone
+    // molten streaks inside guard zone (cheap animated lines)
     ctx.save();
-    rr(ctx, gx0, gy + 1, gx1 - gx0, GH - 2, GH / 2); ctx.clip();
+    rr(ctx, gx + gx0, gy + 1, gx1 - gx0, GH - 2, GH / 2); ctx.clip();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = active ? 0.35 : 0.12;
     ctx.strokeStyle = '#ffcf6b'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
     var guardSpan = gx1 - gx0;
     for (var si = 0; si < 5; si++) {
-      var sx = gx0 + frac(time * (active ? 0.5 : 0.12) + si * 0.21) * guardSpan;
+      var sx = gx + gx0 + frac(time * (active ? 0.5 : 0.12) + si * 0.21) * guardSpan;
       ctx.beginPath(); ctx.moveTo(sx - 5, gy + GH - 4); ctx.lineTo(sx + 3, gy + 4); ctx.stroke();
     }
     ctx.restore();
-    // PARRY! core (bright flame)
-    var px0 = gx + (0.5 - pHalf) * GW, px1 = gx + (0.5 + pHalf) * GW;
-    var inPerfect = active && parry.pos >= 0.5 - pHalf && parry.pos <= 0.5 + pHalf;
-    ctx.save();
-    if (active) { ctx.shadowColor = '#ffd447'; ctx.shadowBlur = inPerfect ? 20 : 10; }
-    zoneBand(ctx, px0, gy + 0.5, px1 - px0, GH - 1, inPerfect ? '#ffffff' : (active ? '#ffe27a' : '#6e5a28'), inPerfect ? '#fff2b0' : (active ? '#ffbf2a' : '#3f3218'), 1, true);
-    ctx.restore();
-    ctx.save();
-    ctx.lineCap = 'round';
-    [gx0, gx1].forEach(function (bx) { ctx.strokeStyle = 'rgba(255,220,190,0.85)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(bx, gy - 2); ctx.lineTo(bx, gy + GH + 2); ctx.stroke(); });
-    [px0, px1].forEach(function (bx) { ctx.strokeStyle = 'rgba(255,246,200,0.95)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(bx, gy - 2); ctx.lineTo(bx, gy + GH + 2); ctx.stroke(); });
-    ctx.strokeStyle = 'rgba(255,220,200,0.25)'; ctx.lineWidth = 1;
-    for (var ti = 1; ti < 10; ti++) {
-      if (ti === 5) continue;
-      var txx = gx + (ti / 10) * GW;
-      ctx.beginPath(); ctx.moveTo(txx, gy + GH - 4); ctx.lineTo(txx, gy + GH - 1.5); ctx.stroke();
-    }
-    ctx.restore();
-
-    // shield emblems at both ends
-    function miniShield(sx, sy, s, col) {
-      ctx.save(); ctx.translate(sx, sy); ctx.scale(s, s);
-      ctx.fillStyle = col; ctx.strokeStyle = 'rgba(40,10,6,0.9)'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(7, -5.5); ctx.lineTo(7, 1); ctx.quadraticCurveTo(6, 6, 0, 9); ctx.quadraticCurveTo(-6, 6, -7, 1); ctx.lineTo(-7, -5.5); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(3, -4.5); ctx.lineTo(0, 0); ctx.lineTo(-3, -4.5); ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-    miniShield(gx - 15, gy + GH / 2, 0.95, active ? '#ff8a4d' : '#8a5a4a');
-    miniShield(gx + GW + 15, gy + GH / 2, 0.95, active ? '#ff8a4d' : '#8a5a4a');
 
     if (active) {
       var pxp = gx + parry.pos * GW;
@@ -1457,7 +1542,6 @@
       ctx.drawImage(glowSprite(inPerfect ? '#ffffff' : '#ff7a4d'), pxp - 24, gy - 14, 48, GH + 30);
       ctx.restore();
       ctx.save();
-      ctx.shadowColor = inPerfect ? '#ffffff' : '#ff5a3d'; ctx.shadowBlur = 14;
       ctx.fillStyle = inPerfect ? '#ffffff' : '#ffb08a';
       rr(ctx, pxp - 2, gy - 7, 4, GH + 14, 2); ctx.fill();
       ctx.restore();
@@ -1502,7 +1586,7 @@
     }
     ctx.restore();
     // orbiting motes and feature particles rising around the body
-    var n = tierN >= 5 ? 22 : 15;
+    var n = tierN >= 5 ? 16 : 12;
     for (var k = 0; k < n; k++) {
       var ph = frac(t * (0.22 + (k % 4) * 0.06) + k * 0.37);
       var px = cx + Math.sin(k * 2.1 + t * 1.2) * hpx * 0.38 + (hash(k * 3.3) - 0.5) * hpx * 0.44;
@@ -1510,17 +1594,18 @@
       var fade = Math.sin(ph * Math.PI) * 0.95;
       if (f.lightning && k % 3 === 0) {
         ctx.strokeStyle = 'rgba(255,250,210,' + (fade * 0.9).toFixed(3) + ')';
-        ctx.lineWidth = 1.6; ctx.shadowColor = g; ctx.shadowBlur = 8;
+        ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.moveTo(px, py - 8); ctx.lineTo(px + 4, py - 2); ctx.lineTo(px - 3, py + 1); ctx.lineTo(px + 2, py + 9); ctx.stroke();
       } else if (f.starlight && k % 2 === 0) {
         starPath(ctx, px, py, 5.5 * fade + 2, 0.42, 4, t * 2 + k);
         ctx.fillStyle = hexA(g, 0.9 * fade); ctx.fill();
         drawGlow(ctx, px, py, 12, '#ffffff', fade * 0.75);
       } else if (f.holyFlame) {
-        var fg = ctx.createLinearGradient(0, py + 8, 0, py - 12);
-        fg.addColorStop(0, hexA(g, 0)); fg.addColorStop(0.5, hexA('#ffffff', 0.9 * fade)); fg.addColorStop(1, hexA(g, 0.2));
-        ctx.fillStyle = fg;
-        ctx.beginPath(); ctx.moveTo(px - 3, py + 8); ctx.quadraticCurveTo(px - 4, py - 2, px, py - 12); ctx.quadraticCurveTo(px + 4, py - 2, px + 3, py + 8); ctx.closePath(); ctx.fill();
+        // pre-baked flame teardrop sprite (was a gradient created per particle per frame)
+        var fs = holyFlameSprite(g);
+        ctx.globalAlpha = fade;
+        ctx.drawImage(fs, px - 6, py - 15, 12, 24);
+        ctx.globalAlpha = 1;
       } else {
         drawGlow(ctx, px, py, 9 * (0.5 + fade * 0.6), k % 2 ? g : a, fade * 0.9);
         ctx.fillStyle = 'rgba(255,255,255,' + (fade * 0.8).toFixed(3) + ')';
@@ -1528,6 +1613,18 @@
       }
     }
     ctx.restore();
+  }
+  var flameSprites = {};
+  function holyFlameSprite(col) {
+    if (flameSprites[col]) return flameSprites[col];
+    var cv = makeCanvas(24, 48), c = cv.getContext('2d');
+    c.scale(2, 2);
+    var fg = c.createLinearGradient(0, 16, 0, -4);
+    fg.addColorStop(0, hexA(col, 0)); fg.addColorStop(0.5, 'rgba(255,255,255,0.92)'); fg.addColorStop(1, hexA(col, 0.2));
+    c.fillStyle = fg;
+    c.beginPath(); c.moveTo(3, 16); c.quadraticCurveTo(2, 6, 6, -4); c.quadraticCurveTo(10, 6, 9, 16); c.closePath(); c.fill();
+    flameSprites[col] = cv;
+    return cv;
   }
 
   function comboColor(combo) {
@@ -1554,7 +1651,7 @@
       var fx = w / 2 - tw / 2 - 14;
       ctx.save(); ctx.translate(fx, y); ctx.scale(0.8, 0.8);
       starPath(ctx, 0, -1, 9, 0.45, 4, 0);
-      ctx.fillStyle = '#ff9a3d'; ctx.shadowColor = '#ffb347'; ctx.shadowBlur = 8; ctx.fill();
+      ctx.fillStyle = '#ff9a3d'; ctx.fill();
       ctx.fillStyle = '#ffe9a0'; starPath(ctx, 0, -1, 4.2, 0.45, 4, 0); ctx.fill();
       ctx.restore();
     }
@@ -1588,6 +1685,9 @@
     makeCanvas: makeCanvas,
     glowSprite: glowSprite,
     drawGlow: drawGlow,
+    shadowSprite: shadowSprite,
+    drawShadow: drawShadow,
+    ghostSprite: ghostSprite,
     starPath: starPath,
     getHeroSprite: getHeroSprite,
     getMonsterSprite: getMonsterSprite,

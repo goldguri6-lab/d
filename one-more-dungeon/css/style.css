@@ -570,8 +570,7 @@ canvas { display: block; }
 .overlay { position: absolute; inset: 0; z-index: 30; }
 .modal-backdrop {
   position: absolute; inset: 0; z-index: 40;
-  background: rgba(2, 3, 10, 0.72);
-  backdrop-filter: blur(3px);
+  background: rgba(2, 3, 10, 0.82);
   display: flex; align-items: flex-end; justify-content: center;
   animation: fadeIn 0.15s ease;
 }
@@ -734,8 +733,7 @@ canvas { display: block; }
   position: absolute; inset: 0; z-index: 35;
   display: flex; align-items: center; justify-content: center;
   padding: 16px;
-  background: rgba(3, 4, 12, 0.78);
-  backdrop-filter: blur(4px);
+  background: rgba(3, 4, 12, 0.88);
   animation: fadeIn 0.18s ease;
 }
 .bp-card {
@@ -843,8 +841,7 @@ canvas { display: block; }
 #tutorial {
   z-index: 60;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(2, 3, 10, 0.86);
-  backdrop-filter: blur(5px);
+  background: rgba(2, 3, 10, 0.94);
   padding: 18px;
 }
 .tut-card {
@@ -983,7 +980,6 @@ canvas { image-rendering: auto; }
 #topbar {
   position: relative;
   background: linear-gradient(180deg, rgba(19, 24, 52, 0.92), rgba(8, 10, 22, 0.88));
-  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   border-bottom: 1px solid rgba(255, 214, 140, 0.16);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
@@ -1007,12 +1003,11 @@ canvas { image-rendering: auto; }
 .power-ico { display: inline-flex; align-items: center; color: #ffd98a; }
 .power-ico svg { width: 12px; height: 12px; display: block; }
 .res {
-  background: rgba(8, 11, 24, 0.6);
+  background: rgba(8, 11, 24, 0.84);
   border: 1px solid rgba(160, 180, 240, 0.16);
   border-radius: 999px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(8px);
-}
+  }
 .res.gold span { color: #ffd98a; text-shadow: 0 0 8px rgba(255, 190, 80, 0.35); }
 .res.gem span { color: #9fe8ff; text-shadow: 0 0 8px rgba(110, 210, 255, 0.35); }
 .res.ticket span { color: #ffe9a0; }
@@ -1030,7 +1025,6 @@ canvas { image-rendering: auto; }
 /* ---------- Bottom navigation ---------- */
 #bottomnav {
   background: linear-gradient(180deg, rgba(14, 18, 38, 0.86), rgba(5, 7, 16, 0.98));
-  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   border-top: 1px solid rgba(255, 214, 140, 0.14);
   box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
@@ -1045,8 +1039,7 @@ canvas { image-rendering: auto; }
 .bp-card, .modal-sheet, .item-row, .rate-row, .mission-row, .milestone-row, .synth-bar, .synth-item,
 .note-box, .stat-cell, .es-cell, .toast, .banner, .endless-card, .streak-card, .dungeon-showcase,
 .gacha-hero, .dchip, .slot, .bp-line, .box-line, .gr-card, .detail-stat {
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-}
+  }
 .card, .char-card, .detail-box, .meta-box, .history-card, .shop-item, .codex-card, .bp-card,
 .item-row, .rate-row, .mission-row, .milestone-row, .synth-bar, .slot, .shop-head {
   background: linear-gradient(160deg, var(--glass-hi) 0%, rgba(16, 20, 44, 0.82) 46%, var(--glass-lo) 100%);
@@ -1069,7 +1062,7 @@ canvas { image-rendering: auto; }
 .modal-sheet.center { border-radius: 22px; border-bottom: 1px solid rgba(255, 214, 140, 0.22); }
 .modal-head { border-bottom: 1px solid rgba(255, 214, 140, 0.14); }
 .modal-close { border-radius: 11px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(165, 188, 255, 0.28); }
-.modal-backdrop { background: rgba(2, 3, 10, 0.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.modal-backdrop { background: rgba(2, 3, 10, 0.82); }
 
 /* ---------- Banners / streak / showcase ---------- */
 .banner {
@@ -1095,8 +1088,8 @@ canvas { image-rendering: auto; }
   background: #070a16;
 }
 .ds-overlay { background: linear-gradient(180deg, rgba(4, 6, 14, 0.55) 0%, rgba(4, 6, 14, 0.08) 22%, transparent 46%, rgba(4, 6, 14, 0.9) 100%); }
-.ds-tag { border-radius: 999px; background: rgba(6, 8, 18, 0.62); border: 1px solid rgba(255, 224, 160, 0.36); color: #ffe6b8; font-weight: 800; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.ds-boss { border-radius: 14px; background: rgba(6, 8, 18, 0.78); border: 1px solid rgba(255, 196, 100, 0.5); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.ds-tag { border-radius: 999px; background: rgba(6, 8, 18, 0.86); border: 1px solid rgba(255, 224, 160, 0.36); color: #ffe6b8; font-weight: 800; }
+.ds-boss { border-radius: 14px; background: rgba(6, 8, 18, 0.78); border: 1px solid rgba(255, 196, 100, 0.5); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
 .ds-boss canvas { border-radius: 9px; overflow: hidden; }
 
 /* ---------- Buttons ---------- */
@@ -1209,8 +1202,7 @@ canvas { image-rendering: auto; }
 .endless-badge {
   flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: nowrap;
   padding: 4px 6px 3px; background: rgba(24, 10, 36, 0.88); border-bottom: 1px solid rgba(255, 200, 110, 0.24);
-  overflow: hidden; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-}
+  overflow: hidden; }
 .endless-badge .eb { font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
 .endless-badge .eb-stage { color: #ffe066; background: rgba(255, 207, 107, 0.16); border: 1px solid rgba(255, 207, 107, 0.45); }
 .endless-badge .eb-speed { color: #ffb4c0; background: rgba(255, 79, 109, 0.18); border: 1px solid rgba(255, 100, 120, 0.5); }
@@ -1220,7 +1212,6 @@ canvas { image-rendering: auto; }
 #battle { background: #05070f; }
 .battle-top {
   background: linear-gradient(180deg, rgba(16, 20, 44, 0.96), rgba(8, 10, 24, 0.86));
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(255, 214, 140, 0.16);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
@@ -1231,7 +1222,6 @@ canvas { image-rendering: auto; }
 .b-dot.current { transform: scale(1.4); box-shadow: 0 0 12px rgba(255, 255, 255, 0.9); border-color: #fff; }
 .enemy-hud {
   background: linear-gradient(180deg, rgba(10, 12, 28, 0.88), rgba(10, 12, 28, 0.3));
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   border-bottom: 1px solid rgba(255, 214, 140, 0.08);
 }
 #btEnemyName { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.3px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9), 0 0 14px rgba(120, 150, 255, 0.25); }
@@ -1240,7 +1230,6 @@ canvas { image-rendering: auto; }
 .battle-canvas-wrap { background: #04060d; }
 .battle-bottom {
   background: linear-gradient(0deg, rgba(5, 7, 16, 0.99), rgba(12, 16, 36, 0.94));
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   border-top: 1px solid rgba(255, 214, 140, 0.16);
   box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
 }
@@ -1336,10 +1325,10 @@ canvas { image-rendering: auto; }
 .codex-card { border-radius: 13px; }
 .codex-card canvas { border-radius: 10px; }
 @keyframes rarityShimmer { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
-.gacha-skip { border-radius: 999px; border: 1px solid rgba(255, 224, 160, 0.45); background: rgba(10, 12, 28, 0.72); color: #ffe6b8; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.gacha-skip { border-radius: 999px; border: 1px solid rgba(255, 224, 160, 0.45); background: rgba(10, 12, 28, 0.90); color: #ffe6b8; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
 .gacha-hero { border-radius: 18px; border: 1px solid rgba(200, 170, 255, 0.45); box-shadow: 0 12px 34px rgba(70, 40, 160, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
 .gh-overlay { background: linear-gradient(180deg, rgba(4, 4, 16, 0.62) 0%, rgba(4, 4, 16, 0.12) 26%, rgba(4, 4, 16, 0.18) 58%, rgba(4, 4, 16, 0.78) 100%); }
-.gacha-result { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.gacha-result { }
 
 /* ---------- Narrow screens ---------- */
 @media (max-width: 380px) {
