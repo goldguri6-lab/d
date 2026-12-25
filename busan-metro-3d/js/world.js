@@ -252,7 +252,8 @@ function addTunnelTube(group, z0, z1, pts){
   const tube = new THREE.Mesh(tubeRaw, repMat('wall', 1, 1));
   tube.userData.disposable = true; group.add(tube);
 }
-function buildTunnelZone(group, z0, z1){
+function buildTunnelZone(group, z0, z1, opts){
+  opts = opts || {};
   const L = z1 - z0, zc = (z0 + z1) / 2;
   if (L < 4) return;
   const pts = tunnelArchPts();
@@ -315,7 +316,7 @@ function buildTunnelZone(group, z0, z1){
   }
   // 자동 폐색 신호기 (v3.1 — 실제 3색 연동: addSignalHead로 동적 생성) · 90m 간격
   let sig = 0;
-  for (let z = z0 + 42; z < z1; z += 90){
+  for (let z = z0 + 42; z < z1 && !opts.noSignals; z += 90){
     const sx = -2.2 + (sig % 2 ? 2.6 : -0.5);
     addSignalHead(group, sx, 4.95, z, { rod: 1.1 });
     sig++;
@@ -336,7 +337,7 @@ function buildTunnelZone(group, z0, z1){
   }
   m.build(group, { lamp: TEX.lampGlowMat });
   addBallast(group, z0, z1, 0);
-  addSleepers(group, z0, z1, 0, true);
+  addSleepers(group, z0, z1, 0, !opts.noClips);
 
   // 거리 표지판 (별도 캔버스 텍스처 — '1.2', '0.8', '0.4' …)
   const dtexts = ['1.2', '0.8', '0.4', '0.0'];
@@ -461,9 +462,14 @@ function buildBridgeZone(group, z0, z1, opts){
   addSignalHead(group, -2.1, 3.9, z1 - Math.min(50, L * 0.14), { post: true, baseY: -0.4 });
 
   // 양쪽 끝 터널 포털 (콘크리트 입구)
-  for (const pz of [z0 - 0.6, z1 + 0.6]){
-    m.box('matte', 0x6c757a, 12.4, 8.4, 1.6, 0.5, 3.9, pz + (pz < zc ? -1.2 : 1.2));
-    m.box('matte', 0x2b3236, 10.4, 5.6, 1.4, 0.5, 2.6, pz + (pz < zc ? 0.2 : -0.2));
+  if (!opts.noPortals){
+    for (let pi = 0; pi < 2; pi++){
+      if (pi === 0 && opts.noPortal0) continue;
+      if (pi === 1 && opts.noPortal1) continue;
+      const pz = pi === 0 ? z0 - 0.6 : z1 + 0.6;
+      m.box('matte', 0x6c757a, 12.4, 8.4, 1.6, 0.5, 3.9, pz + (pz < zc ? -1.2 : 1.2));
+      m.box('matte', 0x2b3236, 10.4, 5.6, 1.4, 0.5, 2.6, pz + (pz < zc ? 0.2 : -0.2));
+    }
   }
 
   // 먼 스카이라인 · 산
@@ -549,11 +555,19 @@ function buildCityZone(group, z0, z1, opts){
   const L = z1 - z0, zc = (z0 + z1) / 2;
   const GY = STREET_Y;
   const rnd = _rng(haeundae ? 9137 : 5521);
+  /* v3.2: backward extension (backfill) + station blank/rail-skip ranges */
+  const backfill = !!opts.backfill;
+  const blankZ = opts.blankZ || [];
+  const inBlank = z => { for (let i = 0; i < blankZ.length; i++) if (z >= blankZ[i][0] && z <= blankZ[i][1]) return true; return false; };
+  const skipRailZ = opts.skipRailZ || [];
+  const subtractRail = (a, b) => { let segs = [[a, b]]; for (const sk of skipRailZ){ segs = segs.flatMap(([p, q]) => (sk[1] > p + 0.5 && sk[0] < q - 0.5) ? [[p, Math.max(p, sk[0])], [Math.min(q, sk[1]), q]].filter(([u, v]) => v - u > 0.5) : [[p, q]]); } return segs; };
+  const padZ = opts.padZ !== undefined ? opts.padZ : (backfill ? 30 : 420);
+  const dropY = backfill ? 0.07 : 0;
 
   // 지면
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(560, 0.4, L + 420), repMat('grass', 1.5, 1.2, { color:0x8a948c }));
-  ground.material.map.repeat.set(60, (L + 420) / 10);
-  ground.position.set(0, GY - 0.2, zc); ground.userData.disposable = true; group.add(ground);
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(560, 0.4, L + padZ), repMat('grass', 1.5, 1.2, { color:0x8a948c }));
+  ground.material.map.repeat.set(60, (L + padZ) / 10);
+  ground.position.set(0, GY - 0.2 - dropY, zc); ground.userData.disposable = true; group.add(ground);
 
   // 도로 (편도 2차선 × 양방향 = 4차선, x 6.2 .. 20.2)
   const road = new THREE.Mesh(new THREE.BoxGeometry(14, 0.08, L), repMat('road', 1, L / 14));
@@ -625,14 +639,19 @@ function buildCityZone(group, z0, z1, opts){
     m.box('matte', 0x8a9296, 6.0, 1.5, wl, 8.2, -0.25, wideZ0 + wl / 2);
   }
   // 난간
-  m.box('metal', 0x8f979c, 0.14, 0.1, L, -5.3, 0.75, zc);
-  m.box('metal', 0x8f979c, 0.08, 0.08, L, -5.3, 0.28, zc);
-  for (let z = z0; z <= z1; z += 3) m.box('metal', 0x7a8288, 0.1, 0.8, 0.12, -5.3, 0.35, z);
+  for (const [a, b] of subtractRail(z0, z1)){
+    const l = b - a, c = (a + b) / 2;
+    m.box('metal', 0x8f979c, 0.14, 0.1, l, -5.3, 0.75, c);
+    m.box('metal', 0x8f979c, 0.08, 0.08, l, -5.3, 0.28, c);
+    for (let z = a; z <= b; z += 3) m.box('metal', 0x7a8288, 0.1, 0.8, 0.12, -5.3, 0.35, z);
+  }
   if (wideZ0 > z0 + 2){
-    const l0 = wideZ0 - z0;
-    m.box('metal', 0x8f979c, 0.14, 0.1, l0, 5.3, 0.75, z0 + l0 / 2);
-    m.box('metal', 0x8f979c, 0.08, 0.08, l0, 5.3, 0.28, z0 + l0 / 2);
-    for (let z = z0; z < wideZ0; z += 3) m.box('metal', 0x7a8288, 0.1, 0.8, 0.12, 5.3, 0.35, z);
+    for (const [a, b] of subtractRail(z0, wideZ0)){
+      const l = b - a, c = (a + b) / 2;
+      m.box('metal', 0x8f979c, 0.14, 0.1, l, 5.3, 0.75, c);
+      m.box('metal', 0x8f979c, 0.08, 0.08, l, 5.3, 0.28, c);
+      for (let z = a; z < b; z += 3) m.box('metal', 0x7a8288, 0.1, 0.8, 0.12, 5.3, 0.35, z);
+    }
   }
   // 교각 (원형 캡 + 26m 간격)
   for (let z = z0 + 10; z < z1; z += 26){
@@ -654,9 +673,18 @@ function buildCityZone(group, z0, z1, opts){
   // ---- 건물: 오른쪽 (해운대=커튼월 호텔 타워 / 도심=오피스 타워 + 상가) ----
   const mb = new Merger();
   const bTypes = haeundae ? ['winD', 'winE', 'winF', 'winD'] : ['winA', 'winF', 'winC', 'winA', 'winB'];
+  if (backfill){
+    // 연장 구간: 먼 배경의 단순 건물 몇 동만 (성능 보존)
+    for (let i = 0; i < 4; i++){
+      addTowerMesh(group, 34 + i * 14, z0 + 30 + i * 55, 16 + (i % 2) * 6, 18 + (i % 3) * 12, 18, bTypes[i % bTypes.length]);
+    }
+    addTowerMesh(group, -34, z0 + 70, 18, 22, 20, 'winB');
+    addTowerMesh(group, -38, z0 + 165, 16, 30, 18, 'winC');
+  }
   let z = z0 + 8;
-  while (z < z1 + 30){
+  while (!backfill && z < z1 + 30){
     const wz = 15 + rnd() * 12;
+    if (inBlank(z + wz / 2)){ z += wz + 6; continue; }
     if (haeundae && rnd() < 0.28){ z += wz + 12; continue; }
     const dep = 16 + rnd() * 12;
     const h = haeundae ? (44 + rnd() * 66) : (16 + rnd() * 42);
@@ -666,14 +694,15 @@ function buildCityZone(group, z0, z1, opts){
     z += wz + 4 + rnd() * 8;
   }
   // 해운대: 파라다이스/LCT 느낌 초고층 랜드마크 2기
-  if (haeundae){
+  if (haeundae && !backfill){
     addCurtainTower(group, mb, 88, zc - L * 0.18, 22, 118, 20, 'winE', { rnd, finCol: 0x3f6272, cell: 3.2 });
     addCurtainTower(group, mb, 82, zc + L * 0.2, 18, 96, 18, 'winD', { rnd, finCol: 0x4a6c80, cell: 3.2 });
   }
   // 왼쪽 건물
   z = z0 + 12;
-  while (z < z1 + 20){
+  while (!backfill && z < z1 + 20){
     const wz = 15 + rnd() * 14, dep = 14 + rnd() * 10, h = 12 + rnd() * 36;
+    if (inBlank(z + wz / 2)){ z += wz + 8; continue; }
     const texKey = ['winA', 'winB', 'winF', 'winC'][(rnd() * 4) | 0];
     const bx = -(22 + dep / 2 + rnd() * 4);
     if (rnd() < 0.45) addCurtainTower(group, mb, bx, z + wz / 2, dep, h, wz, texKey, { rnd, finCol: 0x6a7680, podium: true });
@@ -682,7 +711,7 @@ function buildCityZone(group, z0, z1, opts){
   }
   mb.build(group);
   // 해운대: 바다 · 모래사장 · 산책로
-  if (haeundae){
+  if (haeundae && !backfill){
     const sea = new THREE.Mesh(new THREE.BoxGeometry(470, 0.14, L + 600), repMat('water', 10, (L + 600) / 60, { color:0xcfe9f5 }));
     sea.position.set(315, GY + 0.2, zc); sea.userData.disposable = true; group.add(sea);
     const beach = new THREE.Mesh(new THREE.BoxGeometry(12, 0.16, L + 100), stdMat(0xe6d7ab, 0.95, 0));
@@ -846,11 +875,17 @@ function buildCountryZone(group, z0, z1, opts){
   const ktx = !!opts.ktx;
   const L = z1 - z0, zc = (z0 + z1) / 2;
   const GY = -0.5;
+  /* v3.2: 역 승강장·역사 구간(skipZ)에서 전차선 전주·울타리·방음벽을 비워 실제 역 구조물과 겹치지 않게 한다 */
+  const skipZ = opts.skipZ || [];
+  const inSkip = z => { for (let i = 0; i < skipZ.length; i++) if (z >= skipZ[i][0] && z <= skipZ[i][1]) return true; return false; };
+  const subtractSkip = (a, b) => { let segs = [[a, b]]; for (const sk of skipZ){ segs = segs.flatMap(([p, q]) => (sk[1] > p + 0.5 && sk[0] < q - 0.5) ? [[p, Math.max(p, sk[0])], [Math.min(q, sk[1]), q]].filter(([u, v]) => v - u > 0.5) : [[p, q]]); } return segs; };
+  const padZ = opts.padZ === undefined ? 420 : opts.padZ;
+  const dropY = opts.dropY || 0;
   const rnd = (() => { let s = ktx ? 7717 : (opts.seed || 3301); return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })();
 
   // 들판
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(640, 0.4, L + 420), repMat('grass', 60, (L + 420) / 11));
-  ground.position.set(0, GY - 0.2, zc); ground.userData.disposable = true; group.add(ground);
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(640, 0.4, L + padZ), repMat('grass', 60, (L + padZ) / 11));
+  ground.position.set(0, GY - 0.2 - dropY, zc); ground.userData.disposable = true; group.add(ground);
 
   const m = new Merger();
   const fieldCols = [0x8fb650, 0xd6c45c, 0x9cbf5e, 0x7aa348, 0xb89c5c, 0x6d9642, 0xc9b850];
@@ -864,13 +899,14 @@ function buildCountryZone(group, z0, z1, opts){
       z += len + 3 + rnd() * 14;
     }
     // 먼 들판 띠
-    m.box('matte', 0x7fa651, 150, 0.05, L + 420, side * 190, GY + 0.02, zc);
+    m.box('matte', 0x7fa651, 150, 0.05, L + padZ, side * 190, GY + 0.02 - dropY, zc);
   }
 
   addTracksToMerger(m, z0, z1);
 
   // 전차선 (카테너리 전주 + 전선)
   for (let z = z0 + 8; z < z1 + 10; z += 46){
+    if (inSkip(z)) continue;
     for (const side of [-1, 1]){
       const px = side * 2.95;
       m.box('matte', 0x8f979c, 0.22, 7.6, 0.22, px, GY + 3.8, z);
@@ -910,11 +946,13 @@ function buildCountryZone(group, z0, z1, opts){
       const fx = side * 5.6;
       let segs = [[z0, z1]];
       for (const cz of crossZ){ segs = segs.flatMap(([a, b]) => (cz > a + 8 && cz < b - 8) ? [[a, cz - 4.6], [cz + 4.6, b]] : [[a, b]]); }
-      for (const [a, b] of segs){
+      for (const sg of segs){
+        for (const [a, b] of subtractSkip(sg[0], sg[1])){
         const l = b - a; if (l < 2) continue; const c = (a + b) / 2;
         m.box('metal', 0x8d959b, 0.06, 0.07, l, fx, GY + 1.05, c);
         m.box('metal', 0x8d959b, 0.06, 0.07, l, fx, GY + 0.72, c);
         for (let z = a + 2; z < b; z += 4) m.box('matte', 0x6a7278, 0.1, 1.2, 0.1, fx, GY + 0.6, z);
+        }
       }
     }
   }
@@ -938,19 +976,22 @@ function buildCountryZone(group, z0, z1, opts){
   if (ktx){
     for (const side of [-1, 1]){
       const bx = side * 5.1;
-      for (let z = z0; z < z1; z += 8){
-        const bl = Math.min(7.8, z1 - z);
-        m.box('matte', (Math.floor(z / 8) % 2) ? 0x9fb4c4 : 0x86a9c2, 0.12, 3.1, bl, bx, GY + 1.55, z + bl / 2);
-        m.box('metal', 0x6f7a82, 0.2, 3.3, 0.2, bx, GY + 1.65, z);
+      for (const [sa, sb] of subtractSkip(z0, z1)){
+        for (let z = sa; z < sb - 0.5; z += 8){
+          const bl = Math.min(7.8, sb - z);
+          m.box('matte', (Math.floor(z / 8) % 2) ? 0x9fb4c4 : 0x86a9c2, 0.12, 3.1, bl, bx, GY + 1.55, z + bl / 2);
+          m.box('metal', 0x6f7a82, 0.2, 3.3, 0.2, bx, GY + 1.65, z);
+        }
+        m.box('metal', 0x5c6770, 0.3, 0.14, sb - sa, bx, GY + 3.16, (sa + sb) / 2);       // 방음벽 상단 캡
+        m.box('metal', 0x5c6770, 0.08, 0.08, sb - sa, bx - side * 0.12, GY + 1.2, (sa + sb) / 2);
       }
-      m.box('metal', 0x5c6770, 0.3, 0.14, L, bx, GY + 3.16, zc);       // 방음벽 상단 캡
-      m.box('metal', 0x5c6770, 0.08, 0.08, L, bx - side * 0.12, GY + 1.2, zc);
     }
   } else if (opts.barrier){
     // 시골 구간에도 가끔 짧은 방음벽
     for (let z = z0 + 30; z < z1 - 60; z += 380){
       const bl = 120;
       for (let k = 0; k < bl; k += 8){
+        if (inSkip(z + k + 3.9)) continue;
         m.box('matte', 0x9fb4c4, 0.12, 2.6, 7.8, 5.1, GY + 1.3, z + k + 3.9);
         m.box('metal', 0x6f7a82, 0.2, 2.8, 0.2, 5.1, GY + 1.4, z + k);
       }
@@ -970,9 +1011,16 @@ function buildCountryZone(group, z0, z1, opts){
 }
 const DOOR_OFFSETS = [4.5, 13.5, 22.5, 31.5, 40.5, 49.5, 58.5, 67.5];
 
-function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
-  const L = stZ1 - stZ0, zc = (stZ0 + stZ1) / 2;
+function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind, opts){
+  opts = opts || {};
+  /* v3.2: 역별 실제 건축 — 물금·동대구는 전용 대규모 역사, 시골 간이역은 테마 빌더로 일원화 */
+  if (stInfo.ko === '물금' && typeof buildMulgeumStation === 'function'){ buildMulgeumStation(group, stInfo, stZ0, stZ1, stopAt, lineKind, opts); return; }
+  if (stInfo.ko === '동대구' && typeof buildDongdaeguStation === 'function'){ buildDongdaeguStation(group, stInfo, stZ0, stZ1, stopAt, lineKind, opts); return; }
   const under = platType === 'plat_under', over = platType === 'plat_over';
+  if (!under && !over && typeof buildCountryStationArch === 'function'){ buildCountryStationArch(group, stInfo, stZ0, stZ1, stopAt, lineKind, opts); return; }
+  const L = stZ1 - stZ0, zc = (stZ0 + stZ1) / 2;
+  const isDep = !!opts.isDeparture;
+  WORLD.theme = stInfo.ko;
   const m = new Merger();
   const signKind = (lineKind === 'mug' || lineKind === 'ktx') ? 'country' : 'metro';
   const signTex = makeSignTexture(stInfo.ko, stInfo.en, signKind);
@@ -982,7 +1030,12 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
   const doorZs = DOOR_OFFSETS.map(d => stopAt - d);   // 내림차순 → 오름차순 정렬
   const doorsSorted = doorZs.slice().sort((a, b) => a - b);
   const hasPSD = under || over;
-  const platformBackX = under ? 11.0 : over ? 10.4 : 6.9;
+  const STH = (under && typeof ST_THEME !== 'undefined') ? ST_THEME[stInfo.ko] : null;
+  const platformBackX = under ? ((STH && STH.backX) || 11.0) : over ? 10.4 : 6.9;
+  const bandCol = (STH && STH.band) || 0x3cb44a;
+  const bandCol2 = (STH && STH.band2) || 0x2a9a3c;
+  const wallTint = STH && STH.wallTint;
+  const ceilY = (STH && STH.ceilY) || 7.12;
 
   // ---------- 승강장 바닥 ----------
   const platW = platformBackX - 1.95;
@@ -1066,13 +1119,13 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
     return p;
   }
   if (under){
-    // ---- 뒷벽: 고해상도 타일 + 초록 리본 띠 (3CB44A) ----
-    const wallMat = repMat('tile', L / 3.2, 7.4 / 2.6);
+    // ---- 뒷벽: 고해상도 타일 + 노선 리본 띠 (기본 3CB44A / 테마별 색) ----
+    const wallMat = wallTint ? repMat('tile', L / 3.2, 7.4 / 2.6, { color: wallTint }) : repMat('tile', L / 3.2, 7.4 / 2.6);
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(L, 7.4), wallMat);
     wall.position.set(platformBackX, 4.2, zc); wall.rotation.y = -Math.PI / 2; wall.userData.disposable = true; group.add(wall);
-    m.box('matte', 0x3cb44a, 0.07, 0.46, L, platformBackX - 0.045, 2.72, zc);
+    m.box('matte', bandCol, 0.07, 0.46, L, platformBackX - 0.045, 2.72, zc);
     m.box('gloss', 0xffffff, 0.075, 0.045, L, platformBackX - 0.05, 2.99, zc);
-    m.box('matte', 0x2a9a3c, 0.065, 0.1, L, platformBackX - 0.05, 3.08, zc);
+    m.box('matte', bandCol2, 0.065, 0.1, L, platformBackX - 0.05, 3.08, zc);
     m.box('matte', 0x37424a, 0.08, 0.95, L, platformBackX - 0.05, 1.42, zc);
     m.box('metal', 0xb9c0c5, 0.1, 0.07, L, platformBackX - 0.06, 0.96, zc);      // 걸레받이
     // 역명판 2개 (뒷벽)
@@ -1093,16 +1146,18 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
       adi++;
     }
     // ---- 천장: 루버/배플 + 매립 LED 조명열 + 후광 ----
-    m.box('matte', 0x394147, 18.2, 0.25, L + 2, 2.3, 7.12, zc);
+    const ceilW = platformBackX + 6.8, ceilX = (platformBackX - 6.8) / 2;
+    m.box('matte', 0x394147, ceilW, 0.25, L + 2, ceilX, ceilY, zc);
     for (let z = stZ0 + 0.8; z < stZ1; z += 1.6){
-      m.box('matte', 0x4d5861, 16.8, 0.22, 0.1, 2.3, 6.92, z);
+      m.box('matte', 0x4d5861, ceilW - 1.4, 0.22, 0.1, ceilX, ceilY - 0.2, z);
     }
     for (let z = stZ0 + 4.5; z < stZ1; z += 6){
-      for (const lx of [4.6, 7.6, 10.0]){
-        m.box('matte', 0x2c343a, 2.1, 0.1, 0.5, lx, 6.84, z);
-        m.box('emit', 0xf2f8ff, 1.9, 0.06, 0.34, lx, 6.785, z);
+      for (const lx of (STH && STH.lamps) || [4.6, 7.6, 10.0]){
+        if (lx > platformBackX - 1.2) continue;
+        m.box('matte', 0x2c343a, 2.1, 0.1, 0.5, lx, ceilY - 0.28, z);
+        m.box('emit', 0xf2f8ff, 1.9, 0.06, 0.34, lx, ceilY - 0.335, z);
         const gp = new THREE.PlaneGeometry(2.6, 1.5);
-        m.put(gp, 'lamp', null, lx, 6.77, z, 1, 1, 1, Math.PI / 2, 0, 0); gp.dispose();
+        m.put(gp, 'lamp', null, lx, ceilY - 0.35, z, 1, 1, 1, Math.PI / 2, 0, 0); gp.dispose();
       }
     }
     // ---- 기둥: 원형 느낌 베벨 기둥 + 초록 띠 + 한글 역명판 ----
@@ -1111,8 +1166,8 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
     for (let z = stZ0 + 9; z < stZ1; z += 18){
       m.box('matte', 0xe2e8e3, 0.8, 5.9, 0.8, 7.6, 3.95, z);
       m.box('gloss', 0xc9d2cb, 0.86, 0.16, 0.86, 7.6, 6.85, z);
-      m.box('matte', 0x3cb44a, 0.86, 0.5, 0.86, 7.6, 2.72, z);
-      m.box('matte', 0x2a9a3c, 0.84, 0.1, 0.84, 7.6, 3.04, z);
+      m.box('matte', bandCol, 0.86, 0.5, 0.86, 7.6, 2.72, z);
+      m.box('matte', bandCol2, 0.84, 0.1, 0.84, 7.6, 3.04, z);
       for (const sgn of [-1, 1]){
         const cs = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.32), colSignMat);
         cs.position.set(7.6 + sgn * 0.405, 4.35, z); cs.rotation.y = sgn > 0 ? Math.PI / 2 : -Math.PI / 2; cs.userData.disposable = true; group.add(cs);
@@ -1150,18 +1205,21 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
       for (const hz of [-0.7, 0.7]) m.cyl('metal', 0x8b939a, 0.025, 0.025, 2.0, 6, 3.6, 5.8, lz + hz);
     }
     // ---- 왼쪽 벽 ----
-    const lw = new THREE.Mesh(new THREE.PlaneGeometry(L, 7.4), repMat('tile', L / 3.2, 7.4 / 2.6, { color:0xaab4ba }));
+    const lw = new THREE.Mesh(new THREE.PlaneGeometry(L, 7.4), wallTint ? repMat('tile', L / 3.2, 7.4 / 2.6, { color:0xaab4ba }) : repMat('tile', L / 3.2, 7.4 / 2.6, { color:0xaab4ba }));
     lw.position.set(-6.25, 4.2, zc); lw.rotation.y = Math.PI / 2; lw.userData.disposable = true; group.add(lw);
     // 승강장 끝 — 선로를 막는 벽 대신 '열린 터널 포털': 선로가 앞뒤로 뚫려 있어 통과·오버런 가능
     {
-      m.box('matte', 0x8b979c, 0.85, 7.4, 0.5, -5.82, 3.7, stZ1);
-      m.box('matte', 0x8b979c, 3.7, 7.4, 0.5, 9.1, 3.7, stZ1);
+      const pH = 7.4, pY = 3.7;
+      m.box('matte', 0x8b979c, 0.85, pH, 0.5, -5.82, pY, stZ1);
+      m.box('matte', 0x8b979c, 3.7, pH, 0.5, 9.1, pY, stZ1);
       m.box('matte', 0x8b979c, 12.0, 2.0, 0.5, 2.3, 6.42, stZ1);
-      m.box('matte', 0x3cb44a, 12.0, 0.34, 0.08, 2.3, 5.34, stZ1 - 0.3);
+      m.box('matte', bandCol, 12.0, 0.34, 0.08, 2.3, 5.34, stZ1 - 0.3);
       m.box('matte', 0x2f363b, 0.24, 5.4, 0.62, -5.4, 2.7, stZ1);
       m.box('matte', 0x2f363b, 0.24, 5.4, 0.62, 7.2, 2.7, stZ1);
       for (const lx of [0.5]) m.box('emit', 0xfff2c8, 0.9, 0.08, 0.12, lx, 5.36, stZ1 - 0.34);
     }
+    /* v3.2: 지하역 테마 데코 (서면 환승역·전포·수영) */
+    if (STH && typeof buildUnderStationDecor === 'function') buildUnderStationDecor(m, group, stInfo, STH, { stZ0, stZ1, stopAt, zc, L, platformBackX, doorsSorted });
   } else if (over){
     // 안전 펜스 (뒤쪽 유리 난간)
     m.box('psdglass', 0xffffff, 0.04, 1.15, L, platformBackX, 1.6, zc);
@@ -1169,10 +1227,10 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
     m.box('metal', 0x8f979c, 0.1, 0.08, L, platformBackX, 2.24, zc);
     // 캐노피 기둥 + 지붕
     for (let z = stZ0 + 8; z < stZ1; z += 15){
-      m.box('metal', 0xb4bcc1, 0.34, 3.3, 0.34, 8.9, 2.65, z);
+      m.box('metal', (STH && STH.col) || 0xb4bcc1, 0.34, 3.3, 0.34, 8.9, 2.65, z);
     }
-    m.box('metal', 0xd0d5d8, 9.0, 0.18, L + 2, 6.4, 4.4, zc);
-    m.box('metal', 0x189a4c, 0.14, 0.4, L, 2.06, 4.18, zc);   // 앞면 초록 파시아
+    m.box('metal', (STH && STH.roof) || 0xd0d5d8, 9.0, 0.18, L + 2, 6.4, 4.4, zc);
+    m.box('metal', (STH && STH.band) || 0x189a4c, 0.14, 0.4, L, 2.06, 4.18, zc);   // 앞면 파시아(노선·역 테마 색)
     // 캐노피 조명
     for (let z = stZ0 + 6; z < stZ1; z += 9){
       m.box('emit', 0xf2f8ff, 0.55, 0.06, 1.6, 5.6, 4.29, z);
@@ -1189,6 +1247,8 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
       m.box('matte', 0x4a5157, 0.46, 0.44, 0.16, 9.7, 1.26, z - 0.9);
       m.box('matte', 0x4a5157, 0.46, 0.44, 0.16, 9.7, 1.26, z + 0.9);
     }
+    /* v3.2: 고가역 테마 데코 (광안 민트 해변 톤 · 해운대 유리 아치 캐노피) */
+    if (typeof buildOverStationDecor === 'function' && ST_THEME[stInfo.ko]) buildOverStationDecor(m, group, stInfo, ST_THEME[stInfo.ko], { stZ0, stZ1, stopAt, zc, L, platformBackX, doorsSorted });
   } else {
     // 시골 간이 승강장
     m.box('matte', 0x1c1c1c, 0.08, 0.02, L, 2.06, 1.01, zc);
@@ -1253,8 +1313,8 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
     bm.build(group);
   }
 
-  // ---------- 정차 위치 목표판 (4량 / 6량 / 8량 / 정지) — 한국 철도식 3D 표지 ----------
-  {
+  // ---------- 정차 위치 목표판 (4량 / 6량 / 8량 / 정지) — 한국 철도식 3D 표지 (출발역은 제외) ----------
+  if (!isDep) {
     const marks = [['정지', stopAt - 1.5], ['4량', stopAt - 20], ['6량', stopAt - 42], ['8량', stopAt - 64]];
     const mx = under ? 3.15 : (over ? 3.0 : 2.95);
     const baseY = 1.0;
@@ -1276,8 +1336,8 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
       WORLD.stopMarkers.push({ label, z: mz });
     }
   }
-  // ---------- 홈 시그널 (정지선 직후 적신호 — 초과 통과 시 비상제동) ----------
-  {
+  // ---------- 홈 시그널 (정지선 직후 적신호 — 초과 통과 시 비상제동) — 출발역은 제외 ----------
+  if (!isDep) {
     const hz = Math.min(stZ1 - 2, stopAt + 13);
     if (under) addSignalHead(group, -2.1, 4.95, hz, { rod: 1.1 });
     else addSignalHead(group, -2.35, 4.0, hz, { post: true, baseY: over ? STREET_Y : -0.5 });
@@ -1310,6 +1370,7 @@ function disposeWorld(){
   WORLD.tempTextures = [];
   WORLD.psdDoors = []; WORLD.traffic = []; WORLD.peds = []; WORLD.waiters = []; WORLD.agents = []; WORLD.zones = []; WORLD.waterTex = [];
   WORLD.signals = []; WORLD.crossings = []; WORLD.stopMarkers = []; WORLD.ledScroll = null; WORLD.sparks = null;
+  WORLD.theme = ''; WORLD.depKo = ''; WORLD.feat = {}; WORLD.trackMinZ = 0; WORLD.trackMaxZ = 0; WORLD.trainBack = 0;
   if (WORLD.headlight){ try { scene.remove(WORLD.headlight); scene.remove(WORLD.headlight.target); } catch(e){} WORLD.headlight = null; }
   if (WORLD.pass){ try { scene.remove(WORLD.pass.spot); scene.remove(WORLD.pass.spot.target); } catch(e){} }
   WORLD.pass = null; WORLD.passKey = '';
@@ -1328,6 +1389,10 @@ function rebuildWorld(route, secIdx){
   const trainKey = route.trainKey || M.active;
   const dest = route.stations[route.stations.length - 1].ko;
   const stInfo = route.stations[Math.min(secIdx + 1, route.stations.length - 1)];
+  const depInfo = (secIdx === 0) ? route.stations[0] : null;   // v3.2: 출발역(구간 시작 z=0)
+  const BACK_EXT = (typeof BACK_EXT_V32 !== 'undefined') ? BACK_EXT_V32 : 220;
+  WORLD.trainBack = BACK_EXT; WORLD.trackMinZ = -BACK_EXT; WORLD.trackMaxZ = L;
+  WORLD.depKo = depInfo ? depInfo.ko : '';
   const lineKind = trainKey === 'mug' ? 'mug' : (trainKey === 'ktx' ? 'ktx' : 'line2');
 
   WORLD.L = L; WORLD.stopAt = stopAt; WORLD.stationPlat = stInfo.plat; WORLD.station = stInfo;
@@ -1372,25 +1437,45 @@ function rebuildWorld(route, secIdx){
 
   // 승강장 영역
   const stZ0 = Math.max(0, stopAt - 92), stZ1 = Math.min(L, stopAt + 20);
+  // v3.2: 출발역은 구간 시작 z=0(열차 출발 위치)에 실제 건축 — 뒤쪽 -92m 까지 승강장·역사
+  const firstKind = mix[0][2];
+  const depOK = !!depInfo && firstKind !== 'bridge' && firstKind !== 'bridge_river' && firstKind !== 'bridge_river';
+  const depZ0 = -92, depZ1 = 20;
+  const skipZ = [];
+  if (depOK) skipZ.push([-BACK_EXT, depZ1]);
+  skipZ.push([stZ0 - 4, stZ1]);
   let wideFrom = stZ1 + 1;
   for (let zi = 0; zi < zones.length; zi++){
     const z = zones[zi];
-    let z1 = z.z1;
+    let z0 = z.z0, z1 = z.z1;
+    if (zi === 0 && depOK && depInfo.plat === 'plat_under') z0 = Math.max(z0, depZ1);   // 지하 출발역 앞에서 터널 시작
     if (z.last && under){ z1 = Math.min(z1, stZ0); }    // 지하 승강장 앞에서 터널 종료
     let wf;
-    if (z.kind === 'tunnel') buildTunnelZone(grp, z.z0, Math.max(z.z0, z1));
-    else if (z.kind === 'bridge_river') buildBridgeZone(grp, z.z0, z.z1, { steel: 0x2f8a5f, riverY: -9.5, span: 36, archH: 10.5 });
-    else if (z.kind === 'bridge') buildBridgeZone(grp, z.z0, z.z1, { steel: 0x4f7a68, riverY: -11, span: 44, archH: 13 });
+    if (z.kind === 'tunnel') buildTunnelZone(grp, z0, Math.max(z0, z1));
+    else if (z.kind === 'bridge_river') buildBridgeZone(grp, z0, z1, { steel: 0x2f8a5f, riverY: -9.5, span: 36, archH: 10.5, noPortal0: (zi === 0 && (firstKind === 'bridge_river' || firstKind === 'bridge')) });
+    else if (z.kind === 'bridge') buildBridgeZone(grp, z0, z1, { steel: 0x4f7a68, riverY: -11, span: 44, archH: 13, noPortal0: (zi === 0 && (firstKind === 'bridge_river' || firstKind === 'bridge')) });
     else if (z.kind === 'street' || z.kind === 'city'){
-      wf = (z.last && (stInfo.plat === 'plat_over')) ? stZ0 - 4 : z.z1 + 1;
+      const wideSt = (stInfo.plat === 'plat_over') || stInfo.ko === '동대구';
+      wf = (z.last && wideSt) ? stZ0 - 4 : z.z1 + 1;
       wideFrom = wf;
-      buildCityZone(grp, z.z0, z.z1, { haeundae: z.kind === 'street', wideFrom: wf });
+      buildCityZone(grp, z0, z1, { haeundae: z.kind === 'street', wideFrom: wf, skipRailZ: skipZ, padZ: zi === 0 ? 420 : 24, blankZ: stInfo.ko === '동대구' ? [[stZ0 - 110, z1 + 1]] : [] });
     }
-    else if (z.kind === 'ktxway') buildCountryZone(grp, z.z0, z.z1, { ktx: true });
-    else if (z.kind === 'country') buildCountryZone(grp, z.z0, z.z1, { ktx: false, seed: 3301 + zi * 77, barrier: true });
+    else if (z.kind === 'ktxway') buildCountryZone(grp, z0, z1, { ktx: true, skipZ: skipZ });
+    else if (z.kind === 'country') buildCountryZone(grp, z0, z1, { ktx: false, seed: 3301 + zi * 77, barrier: true, skipZ: skipZ });
   }
-  // 승강장 구조물
-  buildStation(grp, stInfo, stZ0, stZ1, stopAt, stInfo.plat, lineKind);
+  // v3.2: 구간 시작 z=0 뒤쪽으로 선로·도상·침목·전차선을 끊김 없이 연속 연장 (열차가 선로 밖 잔디밭에 뜨지 않도록)
+  {
+    const bz1 = (depOK && depInfo.plat === 'plat_under') ? depZ0 : 0;
+    if (firstKind === 'tunnel') buildTunnelZone(grp, -BACK_EXT, bz1, { noClips: true, noSignals: true });
+    else if (firstKind === 'bridge_river') buildBridgeZone(grp, -BACK_EXT, bz1, { steel: 0x2f8a5f, riverY: -9.5, span: 36, archH: 10.5, noPortals: true });
+    else if (firstKind === 'bridge') buildBridgeZone(grp, -BACK_EXT, bz1, { steel: 0x4f7a68, riverY: -11, span: 44, archH: 13, noPortals: true });
+    else if (firstKind === 'street' || firstKind === 'city') buildCityZone(grp, -BACK_EXT, bz1, { haeundae: firstKind === 'street', wideFrom: bz1 + 1, backfill: true });
+    else if (firstKind === 'ktxway') buildCountryZone(grp, -BACK_EXT, bz1, { ktx: true, padZ: 20, dropY: 0.07, skipZ });
+    else buildCountryZone(grp, -BACK_EXT, bz1, { ktx: false, seed: 3301 + 77, barrier: true, padZ: 20, dropY: 0.07, skipZ });
+  }
+  // 승강장 구조물 (출발역 + 도착역)
+  if (depOK) buildStation(grp, depInfo, depZ0, depZ1, 0, depInfo.plat, lineKind, { isDeparture: true });
+  buildStation(grp, stInfo, stZ0, stZ1, stopAt, stInfo.plat, lineKind, {});
 
   // ---- 열차 전조등 SpotLight ----
   const hl = new THREE.SpotLight(0xfff4d6, IS_SOFTWARE ? 30 : 90, 90, 0.46, 0.6, 1.3);
@@ -1715,6 +1800,8 @@ function freePresetParams(preset){
   }
   // rear
   if (enclosed) return { az: Math.PI - 0.45, el: 0.18, r: 17, tz: 62, ty: 2.2 };
+  // v3.2: 지상·고가 승강장에서는 캐노피 지붕을 넘지 않고 선로 골목으로 내려다보는 뒤 시점
+  if (nearSt && WORLD.stationPlat !== 'plat_under') return { az: Math.PI + 0.10, el: 0.24, r: 30, tz: 56, ty: 2.2 };
   return { az: Math.PI - 0.38, el: 0.17, r: 24, tz: 56, ty: 2.2 };
 }
 function setFreePreset(preset){

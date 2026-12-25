@@ -822,6 +822,7 @@ window.__BM = {
       spark: WORLD.sparks ? WORLD.sparks.alive : 0, hasSparks: !!WORLD.sparks,
       passKind: WORLD.pass ? WORLD.pass.kind : null, passKey: WORLD.passKey,
       ktxStyle: WORLD.train ? WORLD.train.style : '',
+      theme: WORLD.theme || '', dep: WORLD.depKo || '', trackMin: WORLD.trackMinZ || 0, trackMax: WORLD.trackMaxZ || 0, feat: WORLD.feat || {},
       frontVisible: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.visible : null,
       frontKids: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.children.length : 0,
       err: (window.__updErr || window.__worldErr || window.__renderErr || window.__audErr || window.__showErr || window.__hudErr || null)

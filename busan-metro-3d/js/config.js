@@ -3,7 +3,7 @@
    (순수 Three.js 3D · 사진 에셋 0 · localStorage 키 100% 보존)
    ============================================================ */
 'use strict';
-window.__BM_VER = '3.1';
+window.__BM_VER = '3.2';
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
 const lerp = (a,b,t)=> a+(b-a)*t;
@@ -40,7 +40,7 @@ const ROUTES = [
     sections:[
       { len:320, scene:'tunnel', limit:60, passes:[0.62] },
       { len:400, scene:'tunnel', limit:60, passes:[0.55] },
-      { len:520, scene:'tunnel', limit:70, passes:[0.42], mix:[[0,0.22,'tunnel'],[0.22,0.78,'bridge_river'],[0.78,1,'tunnel']] },
+      { len:520, scene:'tunnel', limit:70, passes:[0.42], mix:[[0,0.22,'tunnel'],[0.22,0.78,'bridge_river'],[0.78,1,'city']] },
       { len:470, scene:'street', limit:70, passes:[0.5] }
     ],
     complete:{ coins:150, xp:120 }, label:'도시철도 2호선' },
