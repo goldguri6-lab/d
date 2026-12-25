@@ -1413,7 +1413,7 @@ function rebuildWorld(route, secIdx){
   {
     const stl = model.style || 'metro';
     WORLD.winZ = stl === 'ktx' ? (-27 - 1.076) : (stl === 'mug' ? (-27 + 1.25) : -27);
-    WORLD.winYaw = 0.22; WORLD.winPitch = -0.06;
+    WORLD.winYaw = 0.20; WORLD.winPitch = -0.04;
     if (WORLD.winRig && WORLD.winStyle !== stl){
       try { if (WORLD.winRig.parent) WORLD.winRig.parent.remove(WORLD.winRig); disposeObject(WORLD.winRig); } catch(e){}
       WORLD.winRig = null;
@@ -1911,14 +1911,15 @@ function updateCamera3D(dt){
     }
     _camDesired.set(cx, cy, cz);
   } else {
-    // ---- v3.3: 창문 시점 (객실 창가 좌석에서 창밖 풍경을 바라봄) ----
-    fov = 82;
+    // ---- v3.4: 창문 시점 (객실 창가 — 화면 전체에 시원하게 열린 둥근 고속열차 창문 너머로 바깥 풍경만) ----
+    //   카메라를 유리 바로 안쪽(x=1.18 · 외벽 안쪽면 1.29보다 앞)에 두어 벽·기둥·방음벽 상단이 앞을 가리지 않게
+    fov = 76;
     const wz = (WORLD.winZ !== undefined ? WORLD.winZ : -28);
     const yaw = (WORLD.winYaw || 0), pit = (WORLD.winPitch || 0);
-    const eyeX = 0.90, eyeY = 2.46;
+    const eyeX = 1.18, eyeY = 2.72;
     _camDesired.set(eyeX, eyeY, p + wz);
     const dx = Math.cos(yaw) * Math.cos(pit), dz = Math.sin(yaw) * Math.cos(pit), dy = Math.sin(pit);
-    _tgtDesired.set(eyeX + dx * 6, eyeY + dy * 6 - 0.10, p + wz + dz * 6);
+    _tgtDesired.set(eyeX + dx * 6, eyeY + dy * 6, p + wz + dz * 6);
     WORLD.camSnap = true;
   }
 
@@ -1936,7 +1937,15 @@ function updateCamera3D(dt){
   if (WORLD.winRig){
     const on = (G.cam === 'window');
     if (WORLD.winRig.visible !== on) WORLD.winRig.visible = on;
-    if (on){ WORLD.winRig.position.copy(camera.position); WORLD.winRig.quaternion.copy(camera.quaternion); }
+    if (on){
+      WORLD.winRig.position.copy(camera.position); WORLD.winRig.quaternion.copy(camera.quaternion);
+      const mk = WORLD.winRig.userData && WORLD.winRig.userData.mask;
+      if (mk){
+        const D = -mk.position.z;
+        const hh = 2 * D * Math.tan((camera.fov * Math.PI / 180) / 2) * 1.03;
+        mk.scale.set(hh * camera.aspect, hh, 1);
+      }
+    }
   }
 }
 

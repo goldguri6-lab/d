@@ -3,7 +3,7 @@
    (순수 Three.js 3D · 사진 에셋 0 · localStorage 키 100% 보존)
    ============================================================ */
 'use strict';
-window.__BM_VER = '3.3';
+window.__BM_VER = '3.4';
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
 const lerp = (a,b,t)=> a+(b-a)*t;
@@ -22,8 +22,8 @@ const TRAINS = {
               desc:'플래그십 급행 · 최고 140 km/h · 제동 +46% · 코인 +25%' },
   mug:      { name:'무궁화호', short:'무궁화호', price:-1, maxKmh:150, accelMs:1.35, brakeMs:1.45, stopWin:1.0, coinBonus:1.0, cap:90, initOnboard:30, color:'#D7352E',
               desc:'경부선 무궁화호 · 최고 150 km/h' },
-  ktx:      { name:'KTX-산천', short:'KTX', price:-1, maxKmh:300, accelMs:2.65, brakeMs:2.80, stopWin:1.0, coinBonus:1.0, cap:70, initOnboard:26, color:'#2C6FD6',
-              desc:'경부 고속선 KTX · 최고 300 km/h' }
+  ktx:      { name:'ZZX-01 (Zzindo)', short:'ZZX-01', price:-1, maxKmh:300, accelMs:2.65, brakeMs:2.80, stopWin:1.0, coinBonus:1.0, cap:70, initOnboard:26, color:'#E84D8A',
+              desc:'ZZINDO 오리지널 고속열차 · 최고 300 km/h' }
 };
 const SHOP_ORDER = ['t2000','vexpress','brakepro','hyper'];
 const TIER_XP = [0, 300, 800];
@@ -57,7 +57,7 @@ const ROUTES = [
       { len:1300, scene:'country', limit:120, passes:[0.35,0.8], mix:[[0,0.55,'country'],[0.55,1,'city']] }
     ],
     complete:{ coins:200, xp:250 }, label:'일반열차 무궁화호' },
-  { id:'ktx', tier:3, xpReq:800, name:'경부 고속선 KTX', sub:'물금 → 밀양 → 동대구', trainKey:'ktx', color:'#2C6FD6',
+  { id:'ktx', tier:3, xpReq:800, name:'경부 고속선 ZZX-01', sub:'물금 → 밀양 → 동대구', trainKey:'ktx', color:'#E84D8A',
     stations:[
       {ko:'물금', en:'Mulgeum', plat:'plat_country'}, {ko:'밀양', en:'Miryang', plat:'plat_country'}, {ko:'동대구', en:'Dongdaegu', plat:'plat_country'}
     ],
@@ -66,7 +66,7 @@ const ROUTES = [
       { len:2800, scene:'ktxway', limit:280, passes:[0.38,0.78] },
       { len:2600, scene:'ktxway', limit:300, passes:[0.3,0.62], mix:[[0,0.70,'ktxway'],[0.70,1,'city']] }
     ],
-    complete:{ coins:300, xp:300 }, label:'고속열차 KTX' }
+    complete:{ coins:300, xp:300 }, label:'초고속열차 ZZX-01' }
 ];
 
 /* ============================================================

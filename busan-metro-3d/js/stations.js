@@ -258,7 +258,7 @@ function buildMulgeumStation(group, stInfo, stZ0, stZ1, stopAt, lineKind, opts){
   const rnd = _rng(7701);
   const GY = -0.5;
 
-  WORLD.feat = Object.assign(WORLD.feat || {}, { mulgeum: true, mulgeumTracks: 4, mulgeumIslands: 2, mulgeumArchStation: true, mulgeumFootbridge: true, mulgeumApts: 7, mulgeumCherry: 18 });
+  if (!opts.csClean) WORLD.feat = Object.assign(WORLD.feat || {}, { mulgeum: true, mulgeumTracks: 4, mulgeumIslands: 2, mulgeumArchStation: true, mulgeumFootbridge: true, mulgeumApts: 7, mulgeumCherry: 18 });
 
   // ---- 추가 본선 2선 (바깥쪽) : 2면 4선 쌍섬식 — 양끝 분기(turnout)로 본선과 매끄럽게 합류 ----
   const tC = 9.0, tD = -12.8;
@@ -427,7 +427,8 @@ function buildMulgeumStation(group, stInfo, stZ0, stZ1, stopAt, lineKind, opts){
     for (const pz of [bz - 12, bz + 12]) m.box('matte', 0x123b7a, 0.14, 1.0, 4.4, fx - 0.08, GY + 1.9, pz);
   }
   // ---- 물금신도시 고층 아파트 단지 스카이라인 (밝은 크림 판상형 아파트 + 컬러 포인트 띠) ----
-  {
+  // (v3.4 컷신용 csClean: 역사 정면 광장·도로가 보이도록 아파트 스카이라인은 생략)
+  if (!opts.csClean) {
     const aptTex = makeAptTexture();
     const apts = [[40, zc - 62, 17, 46, 26], [42, zc - 30, 17, 54, 26], [44, zc + 4, 18, 58, 26], [43, zc + 38, 17, 50, 26],
                   [42, zc + 72, 17, 44, 26], [62, zc - 44, 18, 60, 26], [64, zc + 20, 18, 52, 26]];
@@ -467,7 +468,7 @@ function buildMulgeumStation(group, stInfo, stZ0, stZ1, stopAt, lineKind, opts){
   }
 
   m.build(group, { psdglass: PSD_GLASS_MAT, glassblue: new THREE.MeshStandardMaterial({ color: 0x7fb6dd, roughness: 0.08, metalness: 0.4, transparent: true, opacity: 0.55 }), navy: new THREE.MeshStandardMaterial({ color: 0x123b7a, roughness: 0.5, metalness: 0.3 }) });
-  addStationWaiters(group, stopAt, DOOR_OFFSETS.map(d => stopAt - d).sort((a, b) => a - b), 8, 2.8, 3.0);
+  if (!opts.csClean) addStationWaiters(group, stopAt, DOOR_OFFSETS.map(d => stopAt - d).sort((a, b) => a - b), 8, 2.8, 3.0);
   if (!isDep){
     addStopMarkers(group, stZ0, stZ1, stopAt, 2.95);
     addSignalHead(group, -2.1, 3.9, Math.min(stZ1 - 2, stopAt + 13), { post: true, baseY: GY });

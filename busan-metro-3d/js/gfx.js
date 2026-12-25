@@ -548,16 +548,16 @@ function makeCrossingSignTexture(){
 }
 /* 출입문 문짝 텍스처 (스테인리스 코러게이션 + 창/고무패킹 + 손잡이 + 띠) — v3 고해상도 */
 const _doorTexCache = {};
-/* KTX-산천 전용 도어 문짝 텍스처 — 차체 리버리와 정확히 같은 높이의 블루 밴드 + 은색 문틀 + 고무 패킹 + 창문 */
+/* v3.4 ZZX-01 (Zzindo) 오리지널 고속열차 도어 문짝 텍스처 — 미드나잇 차콜 패널 + 로즈/코랄 핑크 밴드 + 샴페인 골드 라인 + 은색 문틀 + 창문 */
 function makeKtxDoorLeafTexture(glassColor){
   const key = 'ktx_' + glassColor;
   if (_doorTexCache[key]) return _doorTexCache[key];
   const t = cvsTex(256, 512, (g,w,h) => {
-    // KTX-산천 출입문(로얄블루 도어 패널 + 창 + 은색 트림 + 고무 패킹) — y 0.995~3.115(2.12m), 폭 0.78m
+    // ZZX-01 출입문(미드나잇 차콜 도어 패널 + 로즈 핑크 밴드 + 창 + 은색 트림 + 고무 패킹) — y 0.995~3.115(2.12m), 폭 0.78m
     const Yd = yw => clamp((3.115 - yw) / 2.12, 0, 1) * h;
     const gr = g.createLinearGradient(0,0,w,0);
     gr.addColorStop(0,'rgba(0,0,0,0.26)'); gr.addColorStop(0.16,'rgba(255,255,255,0.30)'); gr.addColorStop(0.5,'rgba(255,255,255,0.05)'); gr.addColorStop(0.84,'rgba(255,255,255,0.18)'); gr.addColorStop(1,'rgba(0,0,0,0.28)');
-    g.fillStyle = '#2f4cc0'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#1e2438'; g.fillRect(0, 0, w, h);
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
     // 상하 그라데이션 (위 밝게/아래 어둡게)
     const vg = g.createLinearGradient(0,0,0,h); vg.addColorStop(0,'rgba(255,255,255,0.18)'); vg.addColorStop(0.5,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,20,0.30)');
@@ -565,12 +565,15 @@ function makeKtxDoorLeafTexture(glassColor){
     // 브러시드
     const r = _rng(77);
     for (let i=0;i<120;i++){ g.strokeStyle='rgba(255,255,255,'+(0.02+r()*0.05).toFixed(2)+')'; g.lineWidth=1; const y=r()*h; g.beginPath(); g.moveTo(0,y); g.lineTo(w,y+(r()-0.5)*2); g.stroke(); }
-    // 바깥 고무 패킹(검정) → 은색 도어 트림 → 파란 패널
+    // 바깥 고무 패킹(검정) → 은색 도어 트림 → 미드나잇 차콜 패널
     g.fillStyle = '#14191e'; g.fillRect(0,0,w,h);
     g.fillStyle = '#c0c7cd'; g.fillRect(5,5,w-10,h-10);
-    g.fillStyle = '#2f4cc0'; g.fillRect(12,12,w-24,h-24);
+    g.fillStyle = '#1e2438'; g.fillRect(12,12,w-24,h-24);
     g.fillStyle = gr; g.fillRect(12,12,w-24,h-24);
     g.fillStyle = vg; g.fillRect(12,12,w-24,h-24);
+    // v3.4 ZZX-01 시그니처 — 로즈 핑크 밴드 + 샴페인 골드 라인 (창문 아래)
+    g.fillStyle = '#e84d8a'; g.fillRect(12, Yd(2.43), w-24, Yd(2.25) - Yd(2.43));
+    g.fillStyle = '#d9b98a'; g.fillRect(12, Yd(2.235), w-24, Yd(2.212) - Yd(2.235));
     // 도어 창 (측면 창 띠 높이와 정렬: y 2.45~3.00)
     const wy0 = Yd(3.00), wy1 = Yd(2.45);
     g.fillStyle = '#0d1216'; g.fillRect(20, wy0 - 4, w-40, (wy1 - wy0) + 8);
@@ -666,9 +669,21 @@ function hvacTexture(){
 
 /* 차량 차호판 텍스처 (예: 2917) */
 const _numTexCache = {};
-function trainNumberTexture(num){
-  const key = String(num);
+function trainNumberTexture(num, theme){
+  const key = String(num) + '|' + (theme || '');
   if (_numTexCache[key]) return _numTexCache[key];
+  if (theme === 'zzx'){
+    // v3.4 ZZX-01 — 투명 배경 + 차콜 라운드 플레이트 + 로즈 핑크 포인트 (흰 사각 배경 없음)
+    _numTexCache[key] = cvsTex(512, 192, (g,w,h) => {
+      g.clearRect(0, 0, w, h);
+      const rr = (x, y, ww, hh, r) => { g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+ww,y,x+ww,y+hh,r); g.arcTo(x+ww,y+hh,x,y+hh,r); g.arcTo(x,y+hh,x,y,r); g.arcTo(x,y,x+ww,y,r); g.closePath(); };
+      g.fillStyle = '#1e2438'; rr(8, 12, w-16, h-24, 28); g.fill();
+      g.strokeStyle = '#e84d8a'; g.lineWidth = 8; rr(11, 15, w-22, h-30, 25); g.stroke();
+      g.fillStyle = '#f4f6f8'; g.font = "900 122px 'Barlow Condensed', Pretendard, sans-serif";
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(num), w/2, h/2 + 10);
+    });
+    return _numTexCache[key];
+  }
   _numTexCache[key] = cvsTex(512, 192, (g,w,h) => {
     g.fillStyle = '#eef1f3'; g.fillRect(0,0,w,h);
     g.fillStyle = '#1c5fae'; g.fillRect(0,0,52,h);

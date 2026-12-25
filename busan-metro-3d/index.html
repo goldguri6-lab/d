@@ -261,6 +261,29 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
 .res-cell .v{font-family:var(--f-num);font-size:22px;font-weight:700;color:#fff;line-height:1.05}
 .res-cell .v.gold{color:#ffe27a}.res-cell .v.grn{color:#8df5a2}
 #glFail{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#07110d;color:#eafff0;font-size:14px;line-height:1.5}
+
+/* ================= v3.4 메뉴 오프닝 컷신 ================= */
+.tt-cut{height:46px;border-radius:13px;border:1px solid rgba(140,220,160,.55);background:rgba(10,28,19,.86);color:#eafff0;font-weight:900;font-size:15.5px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;letter-spacing:.3px}
+.tt-cut:active{transform:scale(.98);background:rgba(28,66,42,.92)}
+#cuLayer{position:absolute;inset:0;z-index:26;pointer-events:none;font-family:var(--f-body)}
+#cuTop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:6px;padding:calc(9px + env(safe-area-inset-top)) 10px 0}
+#cuBadge{background:rgba(5,18,11,.74);border:1px solid rgba(120,235,150,.6);border-radius:99px;padding:5px 11px;font-size:12.5px;font-weight:800;color:#eafff0;letter-spacing:.4px;white-space:nowrap}
+#cuChap{flex:1;min-width:0;font-size:12px;color:#e0f3e6;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px rgba(0,0,0,.85)}
+#cuNext,#cuSkip{pointer-events:auto;height:36px;padding:0 12px;border-radius:11px;font-weight:900;font-size:12.5px;white-space:nowrap}
+#cuNext{border:1px solid rgba(140,220,160,.6);background:rgba(20,60,38,.88);color:#eafff0}
+#cuSkip{border:1px solid rgba(255,255,255,.3);background:rgba(5,14,10,.76);color:#e7f3ea}
+#cuNext:active,#cuSkip:active{transform:scale(.96)}
+#cuSub{position:absolute;left:10px;right:10px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;justify-content:center}
+#cuSubTxt{display:block;max-width:100%;text-align:center;background:rgba(4,14,9,.82);border:1px solid rgba(255,214,140,.5);border-radius:14px;padding:10px 16px;font-size:16px;font-weight:800;color:#fff8e8;line-height:1.32;letter-spacing:.2px;box-shadow:0 8px 26px rgba(0,0,0,.55);text-shadow:0 1px 4px rgba(0,0,0,.6);transition:opacity .25s}
+#cuSubTxt.off{opacity:0}
+#cuEnd{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(3,10,7,.55);pointer-events:auto}
+.cu-end-card{width:100%;max-width:340px;background:linear-gradient(180deg,rgba(17,41,27,.97),rgba(8,22,14,.98));border:1px solid rgba(120,235,150,.55);border-radius:20px;padding:20px 18px 18px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+.cu-end-k{font-size:11.5px;color:#8fb69b;font-weight:700;letter-spacing:1px}
+.cu-end-t{font-family:var(--f-title);font-size:29px;color:#fff;margin:6px 0 4px;line-height:1.15;letter-spacing:.3px}
+.cu-end-s{font-size:12.5px;color:#bfe0cb;line-height:1.45;margin-bottom:14px}
+.cu-end-go{width:100%;height:52px;border-radius:14px;border:0;background:linear-gradient(180deg,#54d76d,#259440);color:#03140a;font-weight:900;font-size:19px;font-family:var(--f-title);letter-spacing:.5px}
+.cu-end-menu{width:100%;height:44px;border-radius:12px;margin-top:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#e6f5ea;font-weight:800;font-size:14.5px}
+#cuFade{position:absolute;inset:0;background:#000;opacity:0}
 </style>
 </head>
 <body>
@@ -340,7 +363,7 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
   <!-- TITLE -->
   <div id="scrTitle" class="screen">
     <div class="tt-wrap">
-      <div class="tt-pill">부산 도시철도 2호선 · 풀 3D 운전 v3.3</div>
+      <div class="tt-pill">부산 도시철도 2호선 · 풀 3D 운전 v3.4</div>
       <h1 class="tt-title">부산 메트로</h1>
       <div class="tt-sub">BUSAN METRO · LINE 2 · 3D</div>
       <div class="tt-stats">
@@ -351,6 +374,7 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
       </div>
       <div class="tt-route"><b id="ttRouteName">부산 2호선</b><span id="ttRouteSub">서면 → 해운대</span></div>
       <button id="btnStart" class="tt-start" disabled>운행 시작</button>
+      <button id="btnCutscene" class="tt-cut">🎬 여행 컷신 보기</button>
       <div class="tt-row">
         <button id="btnRoutes" class="btn">🗺️ 노선 · 면허</button>
         <button id="btnShop" class="btn">🚉 차고</button>
@@ -386,7 +410,7 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
         <div class="act">현재 장착<br><b id="shopActive">2000호대 2917호</b></div>
       </div>
       <div class="shop-grid" id="shopGrid"></div>
-      <div class="shop-note">무궁화호 · KTX-산천은 면허 Lv.2 / Lv.3를 딸면 「노선 · 면허」에서 운전할 수 있어요.</div>
+      <div class="shop-note">무궁화호 · ZZX-01 (Zzindo)은 면허 Lv.2 / Lv.3를 딸면 「노선 · 면허」에서 운전할 수 있어요.</div>
     </div>
   </div>
 
@@ -416,6 +440,26 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
       <button class="bbtn alt" id="btnToTitle">타이틀로</button>
     </div>
   </div>
+  <!-- v3.4 메뉴 오프닝 컷신 오버레이 -->
+  <div id="cuLayer" class="hide">
+    <div id="cuTop">
+      <div id="cuBadge">🎬 1 / 4</div>
+      <div id="cuChap">가족 기차여행</div>
+      <button id="cuNext">다음 ▸</button>
+      <button id="cuSkip">건너뛰기 ✕</button>
+    </div>
+    <div id="cuSub"><span id="cuSubTxt" class="off"></span></div>
+    <div id="cuEnd" class="hide">
+      <div class="cu-end-card">
+        <div class="cu-end-k">가족 기차여행 · 컷신 완료</div>
+        <div class="cu-end-t">이제 직접 운전해 볼까요?</div>
+        <div class="cu-end-s">물금역에서 ZZX-01을 직접 몰아 볼 시간!</div>
+        <button id="cuEndGo" class="cu-end-go">운전 시작</button>
+        <button id="cuEndMenu" class="cu-end-menu">메뉴로</button>
+      </div>
+    </div>
+    <div id="cuFade"></div>
+  </div>
   <div id="glFail" class="hide"></div>
 </div>
 <script src="vendor/three.min.js"></script>
@@ -435,7 +479,7 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
     }
     return;
   }
-  var files = ['js/config.js','js/gfx.js','js/models.js','js/world.js','js/stations.js','js/game.js'];
+  var files = ['js/config.js','js/gfx.js','js/models.js','js/world.js','js/stations.js','js/cutscene.js','js/game.js'];
   for (var i = 0; i < files.length; i++){
     var s = document.createElement('script');
     s.src = files[i]; s.async = false;   /* 삽입 순서대로 실행 */

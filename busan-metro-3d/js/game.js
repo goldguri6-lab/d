@@ -52,7 +52,7 @@ function buildRoutes(){
   } else {
     $('licXp').textContent = 'XP ' + M.xp + ' · MAX';
     $('licBar').style.width = '100%';
-    $('licNote').textContent = '최고 면허 달성! 무궁화호와 KTX를 모두 운전할 수 있어요.';
+    $('licNote').textContent = '최고 면허 달성! 무궁화호와 ZZX-01을 모두 운전할 수 있어요.';
   }
   $('routeList').innerHTML = ROUTES.map(r => {
     const locked = M.xp < r.xpReq;
@@ -143,6 +143,7 @@ function equipTrain(id){
   buildShop(); updateTitle(); buildRoutes();
 }
 function setScreen(name){
+  if (name !== 'title' && typeof CS !== 'undefined' && CS.active) CS.stop();   // v3.4: 컷신 밖 화면으로 전환 시 정리
   S.screen = name; G.screen = name;
   $('scrTitle').classList.toggle('hide', name !== 'title');
   $('scrRoutes').classList.toggle('hide', name !== 'routes');
@@ -336,7 +337,7 @@ function setCam(mode){
   if (G.cam === mode) return;
   G.cam = mode; G.camTrans = 1; WORLD.camSnap = true;
   if (mode === 'free') setFreePreset(FREE.preset);
-  if (mode === 'window'){ WORLD.winYaw = 0.22; WORLD.winPitch = -0.06; }
+  if (mode === 'window'){ WORLD.winYaw = 0.20; WORLD.winPitch = -0.04; }
   updateViewSeg(); updateFreeBar(); updateDoorsVisual();
   if (WORLD.train && WORLD.train.frontDetails) WORLD.train.frontDetails.visible = (mode !== 'cab');
   if (S.screen === 'game') { Sound.blip(700, 0.05, 'triangle', 0.06); tutorialEvent('cam'); }
@@ -682,7 +683,12 @@ function loop(ts){
     try { renderer.render(scene, camera); } catch(e){ window.__renderErr = String((e && e.stack) || e); }
   } else if (S.screen === 'title'){
     G.time += real;
-    try { renderShowcase(real, G.time); } catch(e){ window.__showErr = String((e && e.stack) || e); }
+    if (typeof CS !== 'undefined' && CS.active){
+      // v3.4: 메뉴 오프닝 컷신 렌더
+      try { CS.frame(real); } catch(e){ window.__csErr = String((e && e.stack) || e); }
+    } else {
+      try { renderShowcase(real, G.time); } catch(e){ window.__showErr = String((e && e.stack) || e); }
+    }
   }
   try { updateAudio(); } catch(e){ window.__audErr = String((e && e.stack) || e); }
   requestAnimationFrame(loop);
@@ -759,8 +765,8 @@ function bindEvents(){
       const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
       if (G.cam === 'window'){
         // 창문 시점: 고개를 살짝 좌우(앞~옆~뒤)·상하로 돌려 둘러보기
-        WORLD.winYaw = clamp((WORLD.winYaw || 0) - dx * 0.006, -2.2, 1.25);
-        WORLD.winPitch = clamp((WORLD.winPitch || 0) + dy * 0.004, -0.55, 0.5);
+        WORLD.winYaw = clamp((WORLD.winYaw || 0) - dx * 0.006, -0.52, 0.52);
+        WORLD.winPitch = clamp((WORLD.winPitch || 0) + dy * 0.004, -0.30, 0.26);
       } else freeOrbit(-dx * 0.0075, dy * 0.006);
     } else if (ptrs.size === 2){
       const d = pdist(); if (G.cam === 'free' && pinchD > 0 && d > 0) freeZoom(pinchD / d); pinchD = d;
@@ -833,7 +839,8 @@ window.__BM = {
       theme: WORLD.theme || '', dep: WORLD.depKo || '', trackMin: WORLD.trackMinZ || 0, trackMax: WORLD.trackMaxZ || 0, feat: WORLD.feat || {},
       frontVisible: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.visible : null,
       frontKids: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.children.length : 0,
-      err: (window.__updErr || window.__worldErr || window.__renderErr || window.__audErr || window.__showErr || window.__hudErr || null)
+      cs: (typeof CS !== 'undefined' && CS.state) ? CS.state() : null,
+      err: (window.__updErr || window.__worldErr || window.__renderErr || window.__audErr || window.__showErr || window.__hudErr || window.__csErr || null)
     };
   },
   teleport(mBeforeStop, kmh){ if (!G.route) return; const sec = G.route.sections[G.secIdx]; G.pos = clamp(G.stopAt - mBeforeStop, 0, sec.len); G.vel = (kmh || 0) / 3.6; G.atStation = false; G.bannerShown = false; },
@@ -881,6 +888,10 @@ window.__BM = {
   honk(mode){ if (mode === 'long'){ G.hornHold = true; G.hornHoldT = 1; honkRelease(); } else honk(); },
   startRun(id, opts){ startRun(id, opts || {}); },
   selectRoute(id){ S.selRoute = id; updateTitle(); },
+  cutsceneStart(){ if (typeof CS !== 'undefined') CS.start(); },
+  cutsceneStop(){ if (typeof CS !== 'undefined') CS.stop(); },
+  cutsceneNext(){ if (typeof CS !== 'undefined') CS.next(); },
+  cutsceneJump(idx, t, freeze){ if (typeof CS !== 'undefined') CS.jump(idx, t, freeze); },
   resetAll(){
     ['bm_coins','bm_xp','bm_license_tier','bm_owned_trains','bm_active_train','bm_best_score','bm_runs','bm_total_passengers','bm_tutorial_done'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
     M.coins = 0; M.xp = 0; M.tier = 1; M.owned = ['t2000']; M.active = 't2000'; M.best = 0; M.runs = 0; M.totalPax = 0; M.tutDone = false; updateTitle();
