@@ -143,6 +143,7 @@ function equipTrain(id){
   buildShop(); updateTitle(); buildRoutes();
 }
 function setScreen(name){
+  if (name !== 'game' && typeof CAMHOLD !== 'undefined' && CAMHOLD.on) camHoldToggle(false);   // v3.5: 메뉴·리셋 복귀 시 고정 자동 해제
   if (name !== 'title' && typeof CS !== 'undefined' && CS.active) CS.stop();   // v3.4: 컷신 밖 화면으로 전환 시 정리
   S.screen = name; G.screen = name;
   $('scrTitle').classList.toggle('hide', name !== 'title');
@@ -172,6 +173,17 @@ function updateLadder(){
 function updateViewSeg(){
   $('viewSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.cam === G.cam));
   $('stage').classList.toggle('free', G.cam === 'free');
+  updateHoldUI();
+}
+function updateHoldUI(){
+  const b = $('btnHold'); if (!b) return;
+  const on = (typeof CAMHOLD !== 'undefined') && CAMHOLD.on;
+  if (b._on !== on){
+    b._on = on; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = on ? '고정 중' : '고정';
+  }
+  const tag = $('holdTag'); if (tag && tag._on !== on){ tag._on = on; tag.classList.toggle('hide', !on); }
+  const stg = $('stage'); if (stg && stg._ho !== on){ stg._ho = on; stg.classList.toggle('hold-on', on); }
 }
 function updateFreeBar(){
   const bar = $('freeBar'); if (!bar) return;
@@ -179,6 +191,7 @@ function updateFreeBar(){
   bar.classList.toggle('hide', !show);
   const stg = $('stage'); if (stg) stg.classList.toggle('freebar-on', show);
   bar.querySelectorAll('button[data-free]').forEach(b => b.classList.toggle('on', b.dataset.free === FREE.preset));
+  updateHoldUI();
 }
 const TUT_STEPS = [
   null,
@@ -236,6 +249,7 @@ function startRun(routeId, opts){
   const r = ROUTES.find(x => x.id === routeId); if (!r) return;
   if (M.xp < r.xpReq) { setScreen('routes'); return; }
   clearAgents();
+  if (typeof CAMHOLD !== 'undefined' && CAMHOLD.on) camHoldToggle(false);   // v3.5 새 운행 시작 시 고정 해제
   G.routeId = r.id; G.route = r; G.secIdx = 0; G.pos = 0; G.vel = 0; G.lever = 5; G.rev = false;
   G.cam = 'cab'; G.camTrans = 1; G.door = 'closed'; G.doorT = 0; G.offset = 0; G.atStation = false;
   G.aTotal = 0; G.bTotal = 0; G.alightDone = 0; G.boardDone = 0; G.agents = []; G.paxClock = 0; G.boardAnnounced = false;
@@ -334,7 +348,9 @@ function setLever(i){
   if (i >= 6 && G.route && !G.paused) tutorialEvent('accel');
 }
 function setCam(mode){
-  if (G.cam === mode) return;
+  const wasHold = (typeof CAMHOLD !== 'undefined') && CAMHOLD.on;
+  if (wasHold) camHoldToggle(false);                 // v3.5: 다른 시점 버튼을 누르면 고정 자동 해제
+  if (G.cam === mode){ if (wasHold){ WORLD.camSnap = true; updateFreeBar(); } return; }
   G.cam = mode; G.camTrans = 1; WORLD.camSnap = true;
   if (mode === 'free') setFreePreset(FREE.preset);
   if (mode === 'window'){ WORLD.winYaw = 0.20; WORLD.winPitch = -0.04; }
@@ -735,9 +751,15 @@ function bindEvents(){
   $('btnLeverUp').addEventListener('click', () => setLever(G.lever + 1));
   $('btnLeverDown').addEventListener('click', () => setLever(G.lever - 1));
   // free-view preset / zoom buttons
-  $('freeBar').querySelectorAll('button[data-free]').forEach(b => b.addEventListener('click', () => { setFreePreset(b.dataset.free); updateFreeBar(); Sound.blip(820, 0.05, 'triangle', 0.06); }));
-  $('btnZoomIn').addEventListener('click', () => { freeZoom(0.82); });
-  $('btnZoomOut').addEventListener('click', () => { freeZoom(1.22); });
+  $('freeBar').querySelectorAll('button[data-free]').forEach(b => b.addEventListener('click', () => { if (CAMHOLD.on) camHoldToggle(false); setFreePreset(b.dataset.free); updateFreeBar(); Sound.blip(820, 0.05, 'triangle', 0.06); }));
+  $('btnZoomIn').addEventListener('click', () => { if (CAMHOLD.on) camHoldToggle(false); freeZoom(0.82); });
+  $('btnZoomOut').addEventListener('click', () => { if (CAMHOLD.on) camHoldToggle(false); freeZoom(1.22); });
+  // v3.5 고정(통과) 카메라 토글
+  $('btnHold').addEventListener('click', () => {
+    if (S.screen !== 'game') return;
+    const on = camHoldToggle();
+    toast(on ? '📷 고정 — 카메라는 이 자리에, 기차가 쌩 지나갑니다!' : '📷 고정 해제 — 카메라가 기차를 다시 따라갑니다');
+  });
 
   // ladder drag / tap
   const ladder = $('ladder'); let dragging = false;
@@ -752,14 +774,14 @@ function bindEvents(){
   const ptrs = new Map(); let lastX = 0, lastY = 0, pinchD = 0;
   const pdist = () => { const a = [...ptrs.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
   stage.addEventListener('pointerdown', (e) => {
-    if (S.screen !== 'game' || (G.cam !== 'free' && G.cam !== 'window')) return;
+    if (S.screen !== 'game' || (G.cam !== 'free' && G.cam !== 'window') || CAMHOLD.on) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { e.target.setPointerCapture(e.pointerId); } catch(err){}
     if (ptrs.size === 1){ lastX = e.clientX; lastY = e.clientY; }
     else if (ptrs.size === 2){ pinchD = pdist(); }
   });
   stage.addEventListener('pointermove', (e) => {
-    if (S.screen !== 'game' || (G.cam !== 'free' && G.cam !== 'window') || !ptrs.has(e.pointerId)) return;
+    if (S.screen !== 'game' || (G.cam !== 'free' && G.cam !== 'window') || CAMHOLD.on || !ptrs.has(e.pointerId)) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size === 1){
       const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
@@ -775,13 +797,13 @@ function bindEvents(){
   const endPtr = (e) => { ptrs.delete(e.pointerId); pinchD = 0; };
   stage.addEventListener('pointerup', endPtr);
   stage.addEventListener('pointercancel', endPtr);
-  stage.addEventListener('wheel', (e) => { if (S.screen === 'game' && G.cam === 'free'){ e.preventDefault(); freeZoom(1 + clamp(e.deltaY, -120, 120) * 0.0012); } }, { passive: false });
+  stage.addEventListener('wheel', (e) => { if (S.screen === 'game' && G.cam === 'free' && !CAMHOLD.on){ e.preventDefault(); freeZoom(1 + clamp(e.deltaY, -120, 120) * 0.0012); } }, { passive: false });
 
   window.addEventListener('keydown', (e) => {
     if (S.screen !== 'game') { if (e.key === 'Escape') setScreen('title'); return; }
     if (e.key === 'ArrowUp') { setLever(G.lever + 1); e.preventDefault(); }
     else if (e.key === 'ArrowDown') { setLever(G.lever - 1); e.preventDefault(); }
-    else if (e.key === '1') setCam('cab'); else if (e.key === '2') setCam('external'); else if (e.key === '3') setCam('door'); else if (e.key === '4') setCam('free');
+    else if (e.key === '1') setCam('cab'); else if (e.key === '2') setCam('external'); else if (e.key === '3') setCam('door'); else if (e.key === '4') setCam('free'); else if (e.key === '5') camHoldToggle();
     else if (e.key === ' ') { if (!e.repeat) honkPress(); e.preventDefault(); }
     else if (e.key === 'o' || e.key === 'O') tryOpenDoor(); else if (e.key === 'c' || e.key === 'C') tryCloseDoor();
     else if (e.key === 'n' || e.key === 'N') toggleNight();
@@ -815,6 +837,9 @@ window.__BM = {
       traffic: WORLD.traffic.length + WORLD.peds.length, cars3d: WORLD.traffic.length, peds3d: WORLD.peds.length,
       waiters3d: WORLD.waiters.length, enclosed: WORLD.enclosed, nearStation: WORLD.nearStation,
       free: { preset: FREE.preset, az: FREE.az, el: FREE.el, r: FREE.r, tz: FREE.targetZOff },
+      camHold: CAMHOLD.on, camHoldBase: CAMHOLD.baseCam, camHoldFov: CAMHOLD.fov,
+      camHoldPos: [CAMHOLD.pos.x, CAMHOLD.pos.y, CAMHOLD.pos.z], camHoldTarget: [CAMHOLD.target.x, CAMHOLD.target.y, CAMHOLD.target.z],
+      camHoldT0: CAMHOLD.t0, camHoldPos0: CAMHOLD.pos0,
       camPos: [cam.x, cam.y, cam.z], camTarget: [WORLD.camTarget.x, WORLD.camTarget.y, WORLD.camTarget.z],
       camFov: camera ? camera.fov : 0,
       psdOpen: G.doorT, fps: __fps, W: renderer ? renderer.domElement.width : 0, H: renderer ? renderer.domElement.height : 0,
@@ -834,6 +859,7 @@ window.__BM = {
       passKind: WORLD.pass ? WORLD.pass.kind : null, passKey: WORLD.passKey,
       ktxStyle: WORLD.train ? WORLD.train.style : '',
       ktxV33: WORLD.train && WORLD.train.v33 ? WORLD.train.v33 : null,
+      ktxV35: WORLD.train && WORLD.train.v35 ? WORLD.train.v35 : null,
       winZ: WORLD.winZ, winYaw: WORLD.winYaw, winPitch: WORLD.winPitch, winRig: !!WORLD.winRig,
       winUI: !!document.querySelector('#viewSeg button[data-cam="window"]'),
       theme: WORLD.theme || '', dep: WORLD.depKo || '', trackMin: WORLD.trackMinZ || 0, trackMax: WORLD.trackMaxZ || 0, feat: WORLD.feat || {},
@@ -861,14 +887,16 @@ window.__BM = {
   addXp(n){ addXp(n); updateTitle(); },
   setLever(i){ setLever(i); },
   setCam(m){ setCam(m); },
-  setFreePreset(p){ setFreePreset(p); updateFreeBar(); },
+  setFreePreset(p){ if (CAMHOLD.on) camHoldToggle(false); setFreePreset(p); updateFreeBar(); },
+  toggleCamHold(v){ return camHoldToggle(v); },
+  camHold(v){ return camHoldToggle(v); },
   freeOrbit(dAz, dEl){ freeOrbit(dAz, dEl); },
   setFree(az, el, r){ if (az !== undefined) FREE.az = az; if (el !== undefined) FREE.el = el; if (r !== undefined) FREE.r = r; },
   zoomFree(f){ freeZoom(f); },
   setPixelRatio(n){ window.__PR_OVERRIDE = n; resize3D(); },
   hold(v){ G.hold = !!v; },
   getCam(){
-    return { mode: G.cam, pos: [camera.position.x, camera.position.y, camera.position.z], target: [WORLD.camTarget.x, WORLD.camTarget.y, WORLD.camTarget.z], fov: camera.fov,
+    return { mode: G.cam, hold: CAMHOLD.on, pos: [camera.position.x, camera.position.y, camera.position.z], target: [WORLD.camTarget.x, WORLD.camTarget.y, WORLD.camTarget.z], fov: camera.fov,
       free: { preset: FREE.preset, az: FREE.az, el: FREE.el, r: FREE.r } };
   },
   getAgents(){

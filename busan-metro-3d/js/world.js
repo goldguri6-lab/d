@@ -1388,6 +1388,7 @@ function disposeWorld(){
 }
 
 function rebuildWorld(route, secIdx){
+  if (typeof camHoldRelease === 'function') camHoldRelease();   // v3.5 노선·구간 전환 시 고정 자동 해제
   disposeWorld();
   const sec = route.sections[secIdx];
   const L = sec.len, stopAt = Math.max(20, L - 30);
@@ -1801,6 +1802,29 @@ function updatePassing3D(dt){
    3D 카메라 (운전실 · 외부 · 출입문 · 자유시점[앞/옆/뒤 + 360° 드래그 + 줌])
    ============================================================ */
 const FREE = { preset: 'front', az: 0.6, el: 0.16, r: 22, targetY: 2.0, targetZOff: 22 };
+/* v3.5 고정(통과 / Pass-by) 카메라 — 누른 순간의 카메라 월드 좌표·시선을 그대로 세워 두고,
+   기차만 계속 달려 카메라 앞을 쌩 지나가는 삼각대 촬영 샷. 다시 누르거나 다른 시점을 고르면 해제. */
+const CAMHOLD = { on: false, pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 60, baseCam: '', t0: 0, pos0: 0 };
+function camHoldToggle(force){
+  const want = (force === undefined) ? !CAMHOLD.on : !!force;
+  if (want === CAMHOLD.on) return CAMHOLD.on;
+  if (want){
+    if (!camera || S.screen !== 'game' || !G.route) return false;
+    if (G.cam === 'cab' || G.cam === 'window') setCam('external');   // 차내(운전실·창문)에서는 외부 추격 시점을 그 자리에 세움
+    WORLD.camSnap = true; updateCamera3D(0);                          // 지금 보이는 시점 그대로 스냅
+    CAMHOLD.on = true; CAMHOLD.baseCam = G.cam;
+    CAMHOLD.pos.copy(WORLD.camPos); CAMHOLD.target.copy(WORLD.camTarget); CAMHOLD.fov = camera.fov;
+    CAMHOLD.t0 = G.time; CAMHOLD.pos0 = G.pos;
+  } else {
+    CAMHOLD.on = false; WORLD.camSnap = true;
+  }
+  if (typeof updateViewSeg === 'function') updateViewSeg();
+  if (typeof updateFreeBar === 'function') updateFreeBar();
+  if (typeof updateHoldUI === 'function') updateHoldUI();
+  if (typeof Sound !== 'undefined' && Sound.blip) Sound.blip(CAMHOLD.on ? 880 : 520, 0.08, 'triangle', 0.1);
+  return CAMHOLD.on;
+}
+function camHoldRelease(){ if (CAMHOLD.on) camHoldToggle(false); }
 
 function freePresetParams(preset){
   const enclosed = WORLD.enclosed, nearSt = WORLD.nearStation;
@@ -1860,6 +1884,14 @@ function updateCamera3D(dt){
   const kind = WORLD.kind, enclosed = WORLD.enclosed, nearSt = WORLD.nearStation;
   let fov = 68;
   const p = G.pos;
+  // ---- v3.5 고정(통과) 카메라: 세워 둔 월드 좌표·시선 그대로 — 기차만 지나간다 ----
+  if (CAMHOLD.on){
+    camera.fov = CAMHOLD.fov; camera.near = 0.05; camera.far = 950;
+    camera.position.copy(CAMHOLD.pos); camera.lookAt(CAMHOLD.target); camera.updateProjectionMatrix();
+    WORLD.camPos.copy(CAMHOLD.pos); WORLD.camTarget.copy(CAMHOLD.target);
+    if (WORLD.winRig && WORLD.winRig.visible) WORLD.winRig.visible = false;
+    return;
+  }
 
   if (G.cam === 'cab'){
     fov = 72;

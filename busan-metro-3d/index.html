@@ -124,6 +124,10 @@ button{font-family:var(--f-body);cursor:pointer}
 .btn:active{transform:scale(.96);background:rgba(76,201,98,.25)}
 .btn[disabled]{opacity:.34}
 .btn.horn{flex:0 0 62px;background:rgba(255,215,90,.1);border-color:rgba(255,215,90,.42);color:#ffe58a;font-size:19px}
+.btn.hold{flex:0 0 56px;font-size:12px;padding:0 2px;letter-spacing:-0.3px;background:rgba(232,77,138,.13);border-color:rgba(232,77,138,.55);color:#ffc6dd}
+.btn.hold.on{background:linear-gradient(180deg,#ff7bb0,#d63a78);color:#2a0612;border-color:#ffd6e6;font-weight:900;animation:pulseH 1.15s infinite}
+@keyframes pulseH{0%,100%{box-shadow:0 0 0 0 rgba(255,123,176,.6)}50%{box-shadow:0 0 0 6px rgba(255,123,176,0)}}
+#holdTag{position:absolute;right:8px;top:8px;z-index:6;pointer-events:none;background:rgba(42,8,20,.82);border:1px solid rgba(255,123,176,.78);border-radius:11px;padding:5px 9px;font-size:12px;font-weight:800;color:#ffd7e6;display:flex;gap:5px;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.4);white-space:nowrap}
 .btn.rev{flex:0 0 68px;font-size:12.5px}
 .btn.rev.on{background:linear-gradient(180deg,#ffb347,#e07a10);color:#1a0d00;border-color:#ffcf80}
 .btn.door-open.ready{background:linear-gradient(180deg,#4fd268,#269941);color:#03140a;border-color:#8CF59E;animation:pulseG 1s infinite}
@@ -323,6 +327,7 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
       <canvas id="cv"></canvas>
       <div id="stBanner" class="off"></div>
       <div id="paxChip" class="hide"></div>
+      <div id="holdTag" class="hide">📷 고정 중 · 카메라 정지</div>
       <div id="toast"></div>
       <div id="tutPanel" class="hide"></div>
       <div id="freeBar" class="hide">
@@ -344,6 +349,7 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
             <button data-cam="window">창문</button>
             <button data-cam="free">자유</button>
           </div>
+          <button id="btnHold" class="btn hold" aria-pressed="false" aria-label="카메라 고정 통과 샷">고정</button>
           <button id="btnHorn" class="btn horn" aria-label="경적">📯</button>
         </div>
         <div class="deck-row">
@@ -363,7 +369,7 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
   <!-- TITLE -->
   <div id="scrTitle" class="screen">
     <div class="tt-wrap">
-      <div class="tt-pill">부산 도시철도 2호선 · 풀 3D 운전 v3.4</div>
+      <div class="tt-pill">부산 도시철도 2호선 · 풀 3D 운전 v3.5</div>
       <h1 class="tt-title">부산 메트로</h1>
       <div class="tt-sub">BUSAN METRO · LINE 2 · 3D</div>
       <div class="tt-stats">

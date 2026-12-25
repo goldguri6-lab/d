@@ -918,6 +918,7 @@ CS.jump = function(idx, t, freeze){
 CS.start = function(){
   if (CS.active) return;
   if (!renderer || !scene) return;
+  if (typeof camHoldRelease === 'function') camHoldRelease();   // v3.5 컷신 시작 시 고정 카메라 자동 해제
   try { Sound.init(); Sound.resume(); } catch(e){}
   CS.build();
   CS.active = true; CS.frozen = false; CS.ended = false; CS.tGlobal = 0;
