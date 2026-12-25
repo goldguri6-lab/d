@@ -542,12 +542,14 @@ function addCurtainTower(group, m, x, z, w, h, d, texKey, opts){
 /* 다층 가로수 */
 function addTree(m, x, z, GY, scale, rnd, simple){
   scale = scale || 1;
-  const th = (2.4 + rnd() * 1.0) * scale;
-  m.cyl('matte', 0x5a4632, 0.16 * scale, 0.2 * scale, th, 6, x, GY + th / 2, z);
-  const g1 = 0x2f6b3a, g2 = 0x3a7d45, g3 = 0x468a4e;
-  m.put(G_SPH_LOW, 'matte', g1, x, GY + th + 1.3 * scale, z, (1.7 + rnd() * 0.4) * scale, (1.4 + rnd() * 0.3) * scale, (1.7 + rnd() * 0.4) * scale);
-  m.put(G_SPH_LOW, 'matte', g2, x + (rnd() - 0.5) * 0.9 * scale, GY + th + 2.4 * scale, z + (rnd() - 0.5) * 0.9 * scale, (1.25 + rnd() * 0.3) * scale, 1.15 * scale, (1.25 + rnd() * 0.3) * scale);
-  if (!simple) m.put(G_SPH_LOW, 'matte', g3, x - (rnd() - 0.5) * 0.9 * scale, GY + th + 3.3 * scale, z - (rnd() - 0.5) * 0.8 * scale, 0.9 * scale, 0.85 * scale, 0.9 * scale);
+  const th = (2.2 + rnd() * 1.2) * scale;
+  m.cyl('matte', 0x4d3b2a, 0.15 * scale, 0.21 * scale, th, 6, x, GY + th / 2, z);
+  // v3.3: 올리브·딥그린 다층 수관 (렌덤 색·스케일·기울기로 자연스럽게)
+  const pal = [[0x35552f, 0x42663a, 0x507448], [0x3d5a35, 0x4a6a3c, 0x5a7a48], [0x33502f, 0x3f5e38, 0x4b6c42]][(rnd() * 3) | 0];
+  m.put(G_SPH_LOW, 'matte', pal[0], x, GY + th + 1.25 * scale, z, (1.55 + rnd() * 0.55) * scale, (1.3 + rnd() * 0.35) * scale, (1.55 + rnd() * 0.55) * scale);
+  m.put(G_SPH_LOW, 'matte', pal[1], x + (rnd() - 0.5) * 1.0 * scale, GY + th + 2.3 * scale, z + (rnd() - 0.5) * 1.0 * scale, (1.2 + rnd() * 0.35) * scale, 1.1 * scale, (1.2 + rnd() * 0.35) * scale);
+  m.put(G_SPH_LOW, 'matte', pal[2], x - (rnd() - 0.5) * 0.9 * scale, GY + th + 3.15 * scale, z - (rnd() - 0.5) * 0.9 * scale, (0.85 + rnd() * 0.3) * scale, 0.8 * scale, (0.85 + rnd() * 0.3) * scale);
+  if (!simple) m.put(G_SPH_LOW, 'matte', pal[1], x + (rnd() - 0.5) * 1.2 * scale, GY + th + 1.8 * scale, z + (rnd() - 0.5) * 1.2 * scale, 0.85 * scale, 0.8 * scale, 0.85 * scale);
 }
 function buildCityZone(group, z0, z1, opts){
   opts = opts || {};
@@ -741,11 +743,14 @@ function buildCityZone(group, z0, z1, opts){
     for (let zz = z0; zz < z1; zz += 6) m2.box('metal', 0x8f979c, 0.08, 0.5, 0.08, 48.5, GY + 1.05, zz);
     m2.build(group);
   }
-  // 먼 산 (왼쪽 배경)
-  for (let i = 0; i < 5; i++){
-    const sh = 45 + rnd() * 55;
-    const cone = new THREE.Mesh(G_CONE, stdMat(0x5c8070, 0.95, 0));
-    cone.scale.set(150, sh, 150); cone.position.set(-260 - rnd() * 60, GY + sh / 2, zc + (i - 2) * (L / 3.4));
+  // 먼 산 (왼쪽 배경) — v3.3: 숲 수관·바위 능선 텍스처 + 원경 대기 톤의 다층 능선
+  for (let i = 0; i < 7; i++){
+    const sh = 42 + rnd() * 70;
+    const far = i >= 4;
+    const cone = new THREE.Mesh(G_CONE, repMat('hill', 3 + (i % 3), 1.6, { color: far ? 0xb4c0b8 : 0x93a290 }));
+    cone.scale.set(115 + rnd() * 75, sh, 115 + rnd() * 75);
+    cone.rotation.y = rnd() * 3.14;
+    cone.position.set((far ? -350 : -255) - rnd() * 70, GY + sh / 2 - 2.5, zc + (i - 3) * (L / 3.0) + (rnd() - 0.5) * 60);
     group.add(cone);
   }
 }
@@ -1404,6 +1409,19 @@ function rebuildWorld(route, secIdx){
   model.group.position.set(0, 0, G.pos);
   grp.add(model.group);
   WORLD.train = model;
+  // v3.3: 창문 시점(객실 창가) — 열차 종류별 승객창 중앙 위치 + 실내 인테리어 리그(카메라 부착)
+  {
+    const stl = model.style || 'metro';
+    WORLD.winZ = stl === 'ktx' ? (-27 - 1.076) : (stl === 'mug' ? (-27 + 1.25) : -27);
+    WORLD.winYaw = 0.22; WORLD.winPitch = -0.06;
+    if (WORLD.winRig && WORLD.winStyle !== stl){
+      try { if (WORLD.winRig.parent) WORLD.winRig.parent.remove(WORLD.winRig); disposeObject(WORLD.winRig); } catch(e){}
+      WORLD.winRig = null;
+    }
+    if (!WORLD.winRig && typeof buildWindowRig === 'function'){
+      try { WORLD.winRig = buildWindowRig(stl); WORLD.winRig.visible = false; scene.add(WORLD.winRig); WORLD.winStyle = stl; } catch(e){ window.__winRigErr = String(e); }
+    }
+  }
   if (model.frontDetails) model.frontDetails.visible = !(S.screen === 'game' && G.cam === 'cab');
   if (model.textures) for (const t of model.textures) WORLD.tempTextures.push(t);
   WORLD.sparks = null;
@@ -1787,20 +1805,25 @@ const FREE = { preset: 'front', az: 0.6, el: 0.16, r: 22, targetY: 2.0, targetZO
 function freePresetParams(preset){
   const enclosed = WORLD.enclosed, nearSt = WORLD.nearStation;
   const kind = WORLD.kind;
+  if (enclosed){
+    // v3.3: 터널·지하역 안에서는 벽에 끼지 않고 터널 축 방향 대각 구도로 시원하게
+    if (preset === 'front') return { az: 0.50, el: 0.10, r: 16, tz: -9, ty: 2.3 };
+    if (preset === 'side'){
+      if (nearSt) return { az: 1.02, el: 0.26, r: 15, tz: 18, ty: 2.1 };
+      return { az: 1.05, el: 0.30, r: 17, tz: 24, ty: 2.1 };
+    }
+    return { az: Math.PI - 0.35, el: 0.16, r: 16, tz: 50, ty: 2.2 };
+  }
   if (preset === 'front'){
-    if (enclosed) return { az: 0.58, el: 0.12, r: 14, tz: 2, ty: 2.3 };
     return { az: 0.62, el: 0.13, r: 17, tz: 2, ty: 2.2 };
   }
   if (preset === 'side'){
-    if (enclosed) return nearSt ? { az: Math.PI / 2, el: 0.16, r: 14, tz: 22, ty: 2.0 } : { az: Math.PI / 2, el: 0.22, r: 13, tz: 22, ty: 2.1 };
     if (nearSt) return { az: Math.PI / 2, el: 0.11, r: 20, tz: 22, ty: 2.1 };
     if (kind === 'street') return { az: Math.PI / 2, el: 0.46, r: 52, tz: 22, ty: 1.0 };
     if (kind === 'city') return { az: Math.PI / 2, el: 0.12, r: 24, tz: 22, ty: 2.0 };
     return { az: Math.PI / 2, el: 0.28, r: 34, tz: 22, ty: 2.0 };
   }
   // rear
-  if (enclosed) return { az: Math.PI - 0.45, el: 0.18, r: 17, tz: 62, ty: 2.2 };
-  // v3.2: 지상·고가 승강장에서는 캐노피 지붕을 넘지 않고 선로 골목으로 내려다보는 뒤 시점
   if (nearSt && WORLD.stationPlat !== 'plat_under') return { az: Math.PI + 0.10, el: 0.24, r: 30, tz: 56, ty: 2.2 };
   return { az: Math.PI - 0.38, el: 0.17, r: 24, tz: 56, ty: 2.2 };
 }
@@ -1867,9 +1890,10 @@ function updateCamera3D(dt){
     } else {
       _camDesired.set(8.4, 3.1, p - 20); _tgtDesired.set(0, 2.1, p - 20);
     }
-  } else {
+  } else if (G.cam !== 'window'){
     // ---- 자유 시점 ----
-    fov = 60;
+    // v3.3: 지하(터널·지하 승강장)에서는 FOV를 넓혀 답답하지 않게 (지상은 60°)
+    fov = enclosed ? 73 : 60;
     const tz = p - FREE.targetZOff;
     _tgtDesired.set(0, FREE.targetY, tz);
     const ce = Math.cos(FREE.el), se = Math.sin(FREE.el);
@@ -1877,19 +1901,29 @@ function updateCamera3D(dt){
     let cy = FREE.targetY + se * FREE.r;
     let cz = tz + Math.cos(FREE.az) * ce * FREE.r;
     if (enclosed){
-      // 실내(터널·지하 승강장)에서는 카메라를 벽 안쪽으로 제한
-      const maxX = nearSt ? 9.6 : 4.4, minX = -5.2;
-      const maxY = nearSt ? 6.2 : 4.5;
+      // 실내(터널·지하 승강장)에서는 카메라가 터널 벽·천장 밖으로 파고들지 않게 클램프
+      const maxX = nearSt ? 9.0 : 4.3, minX = nearSt ? -7.6 : -4.6;
+      const maxY = nearSt ? 6.0 : 4.6;
       if (cx > maxX) cx = maxX; if (cx < minX) cx = minX;
-      if (cy > maxY) cy = maxY; if (cy < 1.0) cy = 1.0;
+      if (cy > maxY) cy = maxY; if (cy < 1.1) cy = 1.1;
     } else {
       if (cy < 0.9) cy = 0.9;
     }
     _camDesired.set(cx, cy, cz);
+  } else {
+    // ---- v3.3: 창문 시점 (객실 창가 좌석에서 창밖 풍경을 바라봄) ----
+    fov = 82;
+    const wz = (WORLD.winZ !== undefined ? WORLD.winZ : -28);
+    const yaw = (WORLD.winYaw || 0), pit = (WORLD.winPitch || 0);
+    const eyeX = 0.90, eyeY = 2.46;
+    _camDesired.set(eyeX, eyeY, p + wz);
+    const dx = Math.cos(yaw) * Math.cos(pit), dz = Math.sin(yaw) * Math.cos(pit), dy = Math.sin(pit);
+    _tgtDesired.set(eyeX + dx * 6, eyeY + dy * 6 - 0.10, p + wz + dz * 6);
+    WORLD.camSnap = true;
   }
 
   camera.fov = fov; camera.near = 0.05; camera.far = 950;
-  if (G.cam === 'cab' || WORLD.camSnap || WORLD.camMode !== G.cam){
+  if (G.cam === 'cab' || G.cam === 'window' || WORLD.camSnap || WORLD.camMode !== G.cam){
     WORLD.camPos.copy(_camDesired); WORLD.camTarget.copy(_tgtDesired); WORLD.camSnap = false; WORLD.camMode = G.cam;
   } else {
     const k = 1 - Math.exp(-dt * 7);
@@ -1898,6 +1932,12 @@ function updateCamera3D(dt){
   camera.position.copy(WORLD.camPos);
   camera.lookAt(WORLD.camTarget);
   camera.updateProjectionMatrix();
+  // 창문 시점: 카메라 부착 실내 인테리어 리그(창틀·커튼·좌석·선반) 위치 동기화
+  if (WORLD.winRig){
+    const on = (G.cam === 'window');
+    if (WORLD.winRig.visible !== on) WORLD.winRig.visible = on;
+    if (on){ WORLD.winRig.position.copy(camera.position); WORLD.winRig.quaternion.copy(camera.quaternion); }
+  }
 }
 
 /* ============================================================
@@ -1953,9 +1993,9 @@ function updateEnvironmentLighting(dt){
   const su = TEX.skyUniforms;
   if (su){
     su.uTime.value = t; su.uNight.value = nf;
-    su.cTop.value.setHex(0x1f63b4).lerp(_tmpC1.setHex(0x030716), nf);
-    su.cMid.value.setHex(0x63aee6).lerp(_tmpC1.setHex(0x0a1636), nf);
-    su.cHor.value.setHex(0xdceff9).lerp(_tmpC1.setHex(0x1b2c55), nf);
+    su.cTop.value.setHex(0x2a67b2).lerp(_tmpC1.setHex(0x030716), nf);
+    su.cMid.value.setHex(0x76b6e0).lerp(_tmpC1.setHex(0x0a1636), nf);
+    su.cHor.value.setHex(0xd9e6ee).lerp(_tmpC1.setHex(0x1b2c55), nf);
     su.cLow.value.setHex(0x93a89c).lerp(_tmpC1.setHex(0x0a1220), nf);
     su.sunCol.value.setHex(0xfff2d0).lerp(_tmpC1.setHex(0xc6d8ff), nf);
     su.sunDir.value.set(lerp(0.48, -0.32, nf), lerp(0.78, 0.58, nf), lerp(0.24, 0.36, nf)).normalize();

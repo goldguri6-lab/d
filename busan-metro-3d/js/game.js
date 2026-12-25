@@ -182,7 +182,7 @@ function updateFreeBar(){
 const TUT_STEPS = [
   null,
   { t:'① 마스콘으로 가속하기', d:'아래 ▼/▲나 레버 칸을 눌러 P1~P4로 올려 출발!', hl:'#ladder' },
-  { t:'② 시점 바꿔보기', d:'「외부」·「출입문」·「자유」를 눌러 3D 시점을 바꿔보세요.', hl:'#viewSeg' },
+  { t:'② 시점 바꿔보기', d:'「외부」·「출입문」·「창문」·「자유」를 눌러 3D 시점을 바꿔보세요.', hl:'#viewSeg' },
   { t:'③ 브레이크로 정위치 정차', d:'역이 가까우면 B1~B4(또는 EB)로 정지선 ±5m 안에 세우세요.', hl:'#ladder' },
   { t:'④ 문 열고 손님 승하차 보기', d:'정차하면 반짝이는 「문 열기」를 누르고, 3D 손님이 내리고 타는 걸 보세요.', hl:'#btnDoorOpen' },
   { t:'⑤ 문 닫고 출발 → 코인 획득', d:'승하차가 끝나면 「문 닫기」! 정차 코인을 받고 차고에서 새 열차를 사요.', hl:'#btnDoorClose' }
@@ -248,8 +248,8 @@ function startRun(routeId, opts){
   applyNightMaterials(G.night);
   const ab0 = $('annBanner'); if (ab0) ab0.classList.remove('show');
   FREE.preset = 'front'; setFreePreset('front');
-  G.tut = { active: (!!opts.tutorial || !M.tutDone), step: 1 };
-  if (!G.tut.active) G.tut.step = 0;
+  // v3.3: 새 운행을 시작할 때마다(완료 기록과 상관없이) 튜토리얼 1단계부터 무조건 시작 — 건너뛰기 버튼은 유지
+  G.tut = { active: true, step: 1 };
   $('ovStop').classList.add('hide'); $('ovResult').classList.add('hide');
   setScreen('game');
   updateLadder(); updateViewSeg(); updateFreeBar(); renderTut(); updateDoorsVisual();
@@ -336,6 +336,7 @@ function setCam(mode){
   if (G.cam === mode) return;
   G.cam = mode; G.camTrans = 1; WORLD.camSnap = true;
   if (mode === 'free') setFreePreset(FREE.preset);
+  if (mode === 'window'){ WORLD.winYaw = 0.22; WORLD.winPitch = -0.06; }
   updateViewSeg(); updateFreeBar(); updateDoorsVisual();
   if (WORLD.train && WORLD.train.frontDetails) WORLD.train.frontDetails.visible = (mode !== 'cab');
   if (S.screen === 'game') { Sound.blip(700, 0.05, 'triangle', 0.06); tutorialEvent('cam'); }
@@ -745,20 +746,24 @@ function bindEvents(){
   const ptrs = new Map(); let lastX = 0, lastY = 0, pinchD = 0;
   const pdist = () => { const a = [...ptrs.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
   stage.addEventListener('pointerdown', (e) => {
-    if (S.screen !== 'game' || G.cam !== 'free') return;
+    if (S.screen !== 'game' || (G.cam !== 'free' && G.cam !== 'window')) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { e.target.setPointerCapture(e.pointerId); } catch(err){}
     if (ptrs.size === 1){ lastX = e.clientX; lastY = e.clientY; }
     else if (ptrs.size === 2){ pinchD = pdist(); }
   });
   stage.addEventListener('pointermove', (e) => {
-    if (S.screen !== 'game' || G.cam !== 'free' || !ptrs.has(e.pointerId)) return;
+    if (S.screen !== 'game' || (G.cam !== 'free' && G.cam !== 'window') || !ptrs.has(e.pointerId)) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size === 1){
       const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
-      freeOrbit(-dx * 0.0075, dy * 0.006);
+      if (G.cam === 'window'){
+        // 창문 시점: 고개를 살짝 좌우(앞~옆~뒤)·상하로 돌려 둘러보기
+        WORLD.winYaw = clamp((WORLD.winYaw || 0) - dx * 0.006, -2.2, 1.25);
+        WORLD.winPitch = clamp((WORLD.winPitch || 0) + dy * 0.004, -0.55, 0.5);
+      } else freeOrbit(-dx * 0.0075, dy * 0.006);
     } else if (ptrs.size === 2){
-      const d = pdist(); if (pinchD > 0 && d > 0) freeZoom(pinchD / d); pinchD = d;
+      const d = pdist(); if (G.cam === 'free' && pinchD > 0 && d > 0) freeZoom(pinchD / d); pinchD = d;
     }
   });
   const endPtr = (e) => { ptrs.delete(e.pointerId); pinchD = 0; };
@@ -822,6 +827,9 @@ window.__BM = {
       spark: WORLD.sparks ? WORLD.sparks.alive : 0, hasSparks: !!WORLD.sparks,
       passKind: WORLD.pass ? WORLD.pass.kind : null, passKey: WORLD.passKey,
       ktxStyle: WORLD.train ? WORLD.train.style : '',
+      ktxV33: WORLD.train && WORLD.train.v33 ? WORLD.train.v33 : null,
+      winZ: WORLD.winZ, winYaw: WORLD.winYaw, winPitch: WORLD.winPitch, winRig: !!WORLD.winRig,
+      winUI: !!document.querySelector('#viewSeg button[data-cam="window"]'),
       theme: WORLD.theme || '', dep: WORLD.depKo || '', trackMin: WORLD.trackMinZ || 0, trackMax: WORLD.trackMaxZ || 0, feat: WORLD.feat || {},
       frontVisible: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.visible : null,
       frontKids: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.children.length : 0,

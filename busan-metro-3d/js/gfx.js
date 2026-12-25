@@ -132,14 +132,47 @@ function buildTextures(){
     for (let y=0;y<=h;y+=64){ g.beginPath(); g.moveTo(0,y); g.lineTo(w,y); g.stroke(); }
   }, { wrap:true });
 
-  /* ---- 잔디 / 들판 ---- */
-  TEX.grass = cvsTex(256, 256, (g,w,h) => {
-    g.fillStyle = '#5f9145'; g.fillRect(0,0,w,h);
+  /* ---- 잔디 / 들판 (v3.3 실사 — 다층 올리브·세이지·황토 들판 그레인) ---- */
+  TEX.grass = cvsTex(512, 512, (g,w,h) => {
+    g.fillStyle = '#5b6a3f'; g.fillRect(0,0,w,h);
     const r = _rng(55);
-    for (let i=0;i<2400;i++){ g.globalAlpha=0.25+r()*0.4; g.fillStyle=['#4f7f38','#79aa59','#578a40','#6fa04e','#3f6c2c','#86b566'][(r()*6)|0]; g.beginPath(); g.arc(r()*w,r()*h,1.0+r()*3.0,0,6.283); g.fill(); }
-    g.globalAlpha = 0.28; g.strokeStyle = '#2c5220'; g.lineWidth = 1;
-    for (let i=0;i<320;i++){ const x=r()*w,y=r()*h; g.beginPath(); g.moveTo(x,y); g.lineTo(x+(r()-0.5)*6,y-4-r()*5); g.stroke(); }
-    g.globalAlpha = 1;
+    // 큰 얼룩 (마른 봐·흙·짙은 풀)
+    for (let i=0;i<80;i++){
+      const x=r()*w, y=r()*h, rad=16+r()*66;
+      const gg=g.createRadialGradient(x,y,2,x,y,rad);
+      const c=['#6d7c4b','#4d5c36','#7d7850','#55633b','#857a55','#435230','#6a7048'][(r()*7)|0];
+      gg.addColorStop(0, c+'cc'); gg.addColorStop(1, c+'00');
+      g.fillStyle=gg; g.beginPath(); g.arc(x,y,rad,0,6.283); g.fill();
+    }
+    // 잔디 결 그레인 (풀잎 결)
+    for (let i=0;i<9000;i++){
+      const x=r()*w, y=r()*h;
+      g.strokeStyle=['#6f7f4c','#49582f','#7c8456','#3d4a2a','#8a8a5c','#55643d'][(r()*6)|0];
+      g.globalAlpha=0.16+r()*0.34; g.lineWidth=1;
+      g.beginPath(); g.moveTo(x,y); g.lineTo(x+(r()-0.5)*4, y-2-r()*5); g.stroke();
+    }
+    g.globalAlpha=1;
+  }, { wrap:true });
+  /* ---- 먼 산 사면 (숲 수관·바위 능선·이끼 그늘) ---- */
+  TEX.hill = cvsTex(512, 512, (g,w,h) => {
+    g.fillStyle = '#4f614c'; g.fillRect(0,0,w,h);
+    const r = _rng(909);
+    for (let i=0;i<2600;i++){
+      const x=r()*w, y=r()*h, rad=2.2+r()*7;
+      g.fillStyle=['#3c4d3c','#586b52','#43563f','#66765a','#354534','#4f6447'][(r()*6)|0];
+      g.globalAlpha=0.35+r()*0.45;
+      g.beginPath(); g.arc(x,y,rad,0,6.283); g.fill();
+    }
+    // 바위·흙 능선 줄기
+    for (let i=0;i<40;i++){
+      g.globalAlpha=0.20+r()*0.25; g.strokeStyle = r()<0.5 ? '#7b7d6c' : '#2c3a2e'; g.lineWidth=2+r()*5;
+      const y=r()*h; g.beginPath(); g.moveTo(0,y);
+      for (let x=0;x<=w;x+=28) g.lineTo(x, y + Math.sin(x*0.021 + i)*10 + (r()-0.5)*8);
+      g.stroke();
+    }
+    // 위로 갈수록 밝은 햇빛/아래로 그늘
+    const vg=g.createLinearGradient(0,0,0,h); vg.addColorStop(0,'rgba(220,232,220,0.22)'); vg.addColorStop(0.5,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(10,20,12,0.35)');
+    g.globalAlpha=1; g.fillStyle=vg; g.fillRect(0,0,w,h);
   }, { wrap:true });
 
   /* ---- 도로 (차선 4개) ---- */
@@ -515,7 +548,55 @@ function makeCrossingSignTexture(){
 }
 /* 출입문 문짝 텍스처 (스테인리스 코러게이션 + 창/고무패킹 + 손잡이 + 띠) — v3 고해상도 */
 const _doorTexCache = {};
-function makeDoorLeafTexture(bodyColor, stripe1, stripe2, glassColor){
+/* KTX-산천 전용 도어 문짝 텍스처 — 차체 리버리와 정확히 같은 높이의 블루 밴드 + 은색 문틀 + 고무 패킹 + 창문 */
+function makeKtxDoorLeafTexture(glassColor){
+  const key = 'ktx_' + glassColor;
+  if (_doorTexCache[key]) return _doorTexCache[key];
+  const t = cvsTex(256, 512, (g,w,h) => {
+    // KTX-산천 출입문(로얄블루 도어 패널 + 창 + 은색 트림 + 고무 패킹) — y 0.995~3.115(2.12m), 폭 0.78m
+    const Yd = yw => clamp((3.115 - yw) / 2.12, 0, 1) * h;
+    const gr = g.createLinearGradient(0,0,w,0);
+    gr.addColorStop(0,'rgba(0,0,0,0.26)'); gr.addColorStop(0.16,'rgba(255,255,255,0.30)'); gr.addColorStop(0.5,'rgba(255,255,255,0.05)'); gr.addColorStop(0.84,'rgba(255,255,255,0.18)'); gr.addColorStop(1,'rgba(0,0,0,0.28)');
+    g.fillStyle = '#2f4cc0'; g.fillRect(0, 0, w, h);
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    // 상하 그라데이션 (위 밝게/아래 어둡게)
+    const vg = g.createLinearGradient(0,0,0,h); vg.addColorStop(0,'rgba(255,255,255,0.18)'); vg.addColorStop(0.5,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,20,0.30)');
+    g.fillStyle = vg; g.fillRect(0,0,w,h);
+    // 브러시드
+    const r = _rng(77);
+    for (let i=0;i<120;i++){ g.strokeStyle='rgba(255,255,255,'+(0.02+r()*0.05).toFixed(2)+')'; g.lineWidth=1; const y=r()*h; g.beginPath(); g.moveTo(0,y); g.lineTo(w,y+(r()-0.5)*2); g.stroke(); }
+    // 바깥 고무 패킹(검정) → 은색 도어 트림 → 파란 패널
+    g.fillStyle = '#14191e'; g.fillRect(0,0,w,h);
+    g.fillStyle = '#c0c7cd'; g.fillRect(5,5,w-10,h-10);
+    g.fillStyle = '#2f4cc0'; g.fillRect(12,12,w-24,h-24);
+    g.fillStyle = gr; g.fillRect(12,12,w-24,h-24);
+    g.fillStyle = vg; g.fillRect(12,12,w-24,h-24);
+    // 도어 창 (측면 창 띠 높이와 정렬: y 2.45~3.00)
+    const wy0 = Yd(3.00), wy1 = Yd(2.45);
+    g.fillStyle = '#0d1216'; g.fillRect(20, wy0 - 4, w-40, (wy1 - wy0) + 8);
+    const gg = g.createLinearGradient(26, wy0, w-26, wy1);
+    gg.addColorStop(0, '#9db3c6'); gg.addColorStop(0.4, '#6a8399'); gg.addColorStop(0.75, '#4f6a80'); gg.addColorStop(1, '#7e97ab');
+    g.fillStyle = gg; g.fillRect(27, wy0 + 3, w-54, (wy1 - wy0) - 6);
+    // 유리 너머 실내 (밝은 조명 + 시트 실루엣)
+    g.fillStyle = 'rgba(255,240,210,0.30)'; g.fillRect(34, wy0 + 9, w-68, 16);
+    g.fillStyle = 'rgba(30,45,70,0.42)'; g.fillRect(40, wy1 - 34, 34, 30); g.fillRect(96, wy1 - 30, 34, 26); g.fillRect(152, wy1 - 34, 34, 30);
+    g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.moveTo(40, wy1 - 4); g.lineTo(96, wy0 + 4); g.lineTo(118, wy0 + 4); g.lineTo(62, wy1 - 4); g.closePath(); g.fill();
+    // 손잡이
+    g.fillStyle = '#1a2026'; g.fillRect(196, 262, 30, 92);
+    g.fillStyle = '#d3dade'; g.fillRect(201, 268, 20, 80);
+    g.fillStyle = '#7c858c'; g.fillRect(201, 302, 20, 10);
+    // 하단 은색 밴드 + 킥 플레이트
+    g.fillStyle = '#9aa1a8'; g.fillRect(12, Yd(1.26), w-24, Yd(1.10) - Yd(1.26));
+    g.fillStyle = '#20262b'; g.fillRect(12, Yd(1.06), w-24, Yd(0.995) - Yd(1.06));
+    // 각인 라인
+    g.strokeStyle = 'rgba(12,20,40,0.5)'; g.lineWidth = 2; g.strokeRect(12.5,12.5,w-25,h-25);
+    g.fillStyle = 'rgba(255,255,255,0.20)'; g.fillRect(12, 12, w-24, 3);
+  });
+  _doorTexCache[key] = t;
+  return t;
+}
+function makeDoorLeafTexture(bodyColor, stripe1, stripe2, glassColor, kind){
+  if (kind === 'ktx') return makeKtxDoorLeafTexture(glassColor);
   const key = [bodyColor, stripe1, stripe2, glassColor].join('_');
   if (_doorTexCache[key]) return _doorTexCache[key];
   const t = cvsTex(256, 512, (g,w,h) => {
@@ -702,6 +783,7 @@ function buildSharedMaterials(){
     tile:       pho(TEX.tile, 38, 0x8a988f, {}, TEX.tileBump, 0.7),
     plat:       pho(TEX.plat, 16, 0x556066, {}),
     grass:      lam(TEX.grass),
+    hill:       lam(TEX.hill, { color: 0xb9c4b6 }),
     road:       pho(TEX.road, 18, 0x424a50),
     water:      pho(TEX.water, 120, 0xbfe6ff, { color:0xd9eefa }),
     tactile:    lam(TEX.tactile),
@@ -1065,7 +1147,7 @@ function initGfx(){
   // 2) 렌더러 옵션은 각각 try/catch — 구형 WebGL1/WebView에서 속성 하나가 예외를 내도 게임은 켜진다
   try { renderer.setPixelRatio(effectivePR()); } catch(e){ window.__prErr = String(e); }
   try { renderer.outputColorSpace = THREE.SRGBColorSpace; } catch(e){ window.__colorSpaceErr = String(e); }
-  try { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; } catch(e){ window.__toneMappingErr = String(e); }
+  try { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.04; } catch(e){ window.__toneMappingErr = String(e); }
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe6f2);

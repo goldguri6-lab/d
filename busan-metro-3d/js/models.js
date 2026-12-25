@@ -315,8 +315,8 @@ function makeTrainMaterials(kindKey, st, dest){
     : new THREE.MeshStandardMaterial({ map: skin.map, bumpMap: skin.bump, bumpScale: 0.25, color: st.roof, metalness: isMug ? 0.38 : 0.72, roughness: isMug ? 0.5 : 0.34, envMapIntensity: 0.9 });
   const stripeHex1 = '#' + new THREE.Color(st.stripe1).getHexString();
   const stripeHex2 = '#' + new THREE.Color(st.stripe2).getHexString();
-  const doorMat = new THREE.MeshPhongMaterial({ map: makeDoorLeafTexture(st.doorBody, stripeHex1, stripeHex2, st.doorGlass), shininess: 80, specular: 0xa8b8c8, color: 0xffffff });
-  const glassMat = new THREE.MeshPhongMaterial({ color: st.glass, transparent: true, opacity: 0.32, shininess: 180, specular: 0xbcd6e8, depthWrite: false });
+  const doorMat = new THREE.MeshPhongMaterial({ map: makeDoorLeafTexture(st.doorBody, stripeHex1, stripeHex2, st.doorGlass, st.kind), shininess: 80, specular: 0xa8b8c8, color: 0xffffff });
+  const glassMat = new THREE.MeshPhongMaterial({ color: 0x9fc6e0, transparent: true, opacity: 0.20, shininess: 200, specular: 0xcfe4f2, depthWrite: false });
   const hvacMat = new THREE.MeshLambertMaterial({ map: hvacTexture() });
   const numMat = new THREE.MeshLambertMaterial({ map: trainNumberTexture(st.num || '2917') });
   const ledTex = makeLedTexture(dest, st.ledColor);
@@ -463,9 +463,15 @@ function buildMetroConsist(kindKey, st, opts){
     // ---------- 측면 벽 (스킨 텍스처 + 문 개구부) ----------
     for (const s of [-1, 1]){
       const wx = s * (W - 0.04);
-      m.skinBox('skin', st.body, 0.08, topY - floorY, 7.48, wx, (topY + floorY) / 2, 0, 0,0,0, 0.5);
-      m.skinBox('skin', st.body, 0.08, topY - floorY, 3.54, wx, (topY + floorY) / 2, -7.03, 0,0,0, 0.5);
-      m.skinBox('skin', st.body, 0.08, topY - floorY, 3.54, wx, (topY + floorY) / 2, 7.03, 0,0,0, 0.5);
+      // v3.3: 창 개구부를 진짜로 뚫어(아래·위 띠 + 기둥) 유리 너머로 객실 내부가 보이게
+      const WY0 = 2.15, WY1 = 3.01;
+      for (const seg of [[-3.74, 3.74], [-8.8, -5.26], [5.26, 8.8]]){
+        m.skinBox('skin', st.body, 0.08, WY0 - floorY, seg[1] - seg[0], wx, (WY0 + floorY) / 2, (seg[0] + seg[1]) / 2, 0,0,0, 0.5);
+        m.skinBox('skin', st.body, 0.08, topY - WY1, seg[1] - seg[0], wx, (WY1 + topY) / 2, (seg[0] + seg[1]) / 2, 0,0,0, 0.5);
+      }
+      for (const pl of [[-3.74, -3.26], [-1.54, -0.86], [0.86, 1.54], [3.26, 3.74], [-8.8, -7.81], [-6.09, -5.26], [5.26, 6.09], [7.81, 8.8]]){
+        m.skinBox('skin', st.body, 0.08, WY1 - WY0, pl[1] - pl[0], wx, 2.58, (pl[0] + pl[1]) / 2, 0,0,0, 0.5);
+      }
       m.skinBox('skin', st.body, 0.08, topY - doorTop, 1.52, wx, (topY + doorTop) / 2, -doorZ, 0,0,0, 0.5);
       m.skinBox('skin', st.body, 0.08, topY - doorTop, 1.52, wx, (topY + doorTop) / 2, doorZ, 0,0,0, 0.5);
       // 문틀 · 도어 포켓 · 표시등 · 발판 스텝
@@ -483,11 +489,11 @@ function buildMetroConsist(kindKey, st, opts){
         // 문 상단 LED 표시 (작은 점)
         m.box('emit', 0x2fe07a, 0.03, 0.05, 0.05, s * (W + 0.03), 3.42, dz);
       }
-      // 측면 창문 (알루미늄 프레임/고무 몰딩 + 반투명 유리)
-      const gx = s * (W + 0.015);
+      // 측면 창문 (알루미늄 프레임/고무 몰딩 + 투시 유리 — 내부가 보임)
+      const gx = s * (W + 0.012);
       const addWin = (wz, ww, hh, wy) => {
         hh = hh || 0.86; wy = wy || 2.58;
-        m.box('glass', 0xffffff, 0.035, hh, ww, gx, wy, wz);
+        m.box('glass', 0xffffff, 0.02, hh, ww, s * (W - 0.01), wy, wz);
         m.box('matte', 0x1b2125, 0.05, 0.085, ww + 0.18, gx, wy - hh/2 - 0.05, wz);
         m.box('matte', 0x1b2125, 0.05, 0.085, ww + 0.18, gx, wy + hh/2 + 0.05, wz);
         m.box('matte', 0x1b2125, 0.052, hh + 0.16, 0.085, gx, wy, wz - ww/2 - 0.045);
@@ -978,7 +984,13 @@ function buildMugConsist(kindKey, st, opts){
 
     for (const s of [-1, 1]){
       const wx = s * (W - 0.045);
-      m.skinBox('skin', st.body, 0.09, topY - floorY, (endZ - doorW/2) * 2, wx, (topY + floorY) / 2, 0, 0,0,0, 0.5);
+      // v3.3: 창 개구부를 진짜로 뚫어(아래·위 띠 + 기둥) 유리 너머로 객실 내부가 보이게
+      const WY0 = 2.5, WY1 = 3.3, zHalf = endZ - doorW / 2;
+      m.skinBox('skin', st.body, 0.09, WY0 - floorY, zHalf * 2, wx, (WY0 + floorY) / 2, 0, 0,0,0, 0.5);
+      m.skinBox('skin', st.body, 0.09, topY - WY1, zHalf * 2, wx, (WY1 + topY) / 2, 0, 0,0,0, 0.5);
+      for (const pl of [[-7.27, -6.85], [-5.25, -4.45], [-2.85, -2.05], [-0.45, 0.45], [2.05, 2.85], [4.45, 5.25], [6.85, 7.27]]){
+        m.skinBox('skin', st.body, 0.09, WY1 - WY0, pl[1] - pl[0], wx, 2.9, (pl[0] + pl[1]) / 2, 0,0,0, 0.5);
+      }
       for (const ez of [-endZ, endZ]){
         m.skinBox('skin', st.body, 0.09, topY - 3.0, doorW + 0.04, wx, (topY + 3.0) / 2, ez, 0,0,0, 0.5);
         m.skinBox('skin', st.body, 0.09, 0.34, doorW + 0.04, wx, floorY + 0.17, ez, 0,0,0, 0.5);
@@ -992,10 +1004,10 @@ function buildMugConsist(kindKey, st, opts){
       m.box('gloss', 0xf7f9fa, 0.056, 0.045, L * 2 - 0.1, sx, 2.165, 0);
       m.box('gloss', 0x004ea2, 0.05, 0.1, L * 2 - 0.1, sx, 1.02, 0);
       m.box('matte', DARK, 0.1, 0.3, L * 2 - 0.1, s * (W - 0.16), 0.62, 0);
-      // 여객용 창문 6개
+      // 여객용 창문 6개 (투시 유리 — 내부가 보임)
       const wZs = [-6.05, -3.65, -1.25, 1.25, 3.65, 6.05];
       for (const wz of wZs){
-        m.box('glass', 0xffffff, 0.035, 0.8, 1.6, s * (W + 0.028), 2.9, wz);
+        m.box('glass', 0xffffff, 0.02, 0.8, 1.6, s * (W - 0.008), 2.9, wz);
         m.box('matte', 0x182026, 0.055, 0.1, 1.8, sx, 2.46, wz);
         m.box('matte', 0x182026, 0.055, 0.1, 1.8, sx, 3.34, wz);
         m.box('matte', 0x182026, 0.056, 0.98, 0.1, sx, 2.9, wz - 0.85);
@@ -1118,72 +1130,286 @@ function buildMugConsist(kindKey, st, opts){
 /* 작은 헬퍼: 부호에 따라 위치 보정 (문 바깥 패널 중심) */
 function s0sign(ez, v){ return ez > 0 ? v : -v; }
 
+
 /* ============================================================
-   ③ KTX-산천 (110000/140000호대) — 실제 산천어 머리형 유선 노즈콘 파워카 + 고속 객차
-      납작·광폭·장축 노즈 / 랩어라운드 블랙 바이저 / 매립형 LED 헤드라이트 /
-      코레일 블루+네이비 사선 띠 / 히든 커플러 커버
+   ③ KTX-산천 (110000호대) — v3.3 실물 사진(1000007666) 그대로 재조형
+      · 짧고 둥글고 도톰한 뭉툭한 노즈 + 별도 정면 페이스 패치(투시 인테리어용 창 개구부 포함)
+      · 실버그레이 이마 + 정중앙 둥근 상부 전조등 1개
+      · 밝은 틴트 앞유리 + 로얄블루(#2F52C8) 헬멧 프레임(A필러·턱) + 대각선 와이퍼 1개
+      · 흰색 얼굴: 좌우 검은 역삼각 베젤 + 세로 2구 LED(쌍구) + 좌우 대칭 도트 그릴
+      · 둥글고 뭉툭한 연회색 커플러 노즈캡(파팅라인)
+      · 측면: 흰 몸체 · 파란 운전실 문 프레임 · KTX 산천 로고 · 지붕 검은 라디에이터 루버 · 뒤쪽 진한 파란 수직 블록
+      · 객차: 흰 몸체 + 어두운 창문 띠 + 문/연결부마다 넓은 파란 수직 띠
    ============================================================ */
-const KTX_NOSE_LEN = 6.4;
-const _ktxNoseTexCache = {};
+const KTX_NOSE_LEN = 5.0, KTX_FACE_BULGE = 0.42, KTX_NOSE_BASE = 8.8;
+const KTX_FACE = { rx: 0.95, ryT: 0.91, ryB: 0.91, yc: 1.71, pT: 2.8, pB: 3.0, top: 2.62, bot: 0.80 };
+const KTX_BLUE = 0x2f4cc0, KTX_BLUE_D = 0x22379a, KTX_BLUE_HEX = '#2f4cc0';
+const _ktxNoseTexCache = {}; let _ktxDecalTex = null, _ktxSanchTex = null;
 function ktxNoseProfile(t){
-  const sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-  const st = sm(t);
-  const top = 4.18 - (4.18 - 1.66) * Math.pow(st, 1.18);       // 지붕선: 4.18 → 1.66 (길게 흘러내리는 유선형)
-  const bot = 0.64 + 0.24 * Math.pow(t, 1.7);                  // 밑면: 0.64 → 0.88 (살짝 들림)
-  const sy  = 3.84 - (3.84 - 1.24) * Math.pow(st, 0.88);       // 최대 폭(숄더) 높이
-  const rx  = Math.max(0.012, 1.385 * (1 - 0.62 * Math.pow(t, 2.1)) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 14))));
-  return { z: 8.8 + t * KTX_NOSE_LEN, yc: sy, rx, ryTop: Math.max(0.02, top - sy), ryBot: Math.max(0.02, sy - bot),
-           pTop: 3.8 - 1.8 * st, pBot: 4.4 - 2.25 * st, p: 2.5, v: t };
+  t = clamp(t, 0, 1);
+  const top = 4.18 - 1.56 * Math.pow(t, 1.7);           // 지붕선 4.18 → 2.62
+  const bot = 0.68 + 0.12 * Math.pow(t, 2.0);           // 밑면 0.68 → 0.80
+  const yc  = 3.86 - 2.15 * Math.pow(t, 1.8);           // 최대폭(숄더) 3.86 → 1.71
+  const rx  = 1.38 - 0.43 * Math.pow(t, 1.6);           // 반폭 1.38 → 0.95
+  const pTop = 2.8 + 1.2 * Math.pow(1 - t, 1.4);
+  const pBot = 3.0 + 8.0 * Math.pow(1 - t, 2.0);
+  return { z: KTX_NOSE_BASE + t * KTX_NOSE_LEN, yc, rx, ryTop: Math.max(0.02, top - yc), ryBot: Math.max(0.02, yc - bot),
+           pTop, pBot, p: 2.6, v: t };
 }
+function ktxNoseFrames(t0, t1, n){
+  const out = [];
+  for (let i = 0; i <= n; i++) out.push(ktxNoseProfile(t0 + (t1 - t0) * i / n));
+  return out;
+}
+function ktxNosePoint(f, th, off){
+  off = off || 0;
+  const s = Math.sin(th), c = Math.cos(th), up = c >= 0;
+  const p = up ? f.pTop : f.pBot;
+  const ry = (up ? f.ryTop : f.ryBot) + off;
+  const rx = f.rx + off;
+  return [ rx * Math.sign(s) * Math.pow(Math.abs(s), 2 / p), f.yc + ry * Math.sign(c) * Math.pow(Math.abs(c), 2 / p), f.z ];
+}
+/* 정면 페이스(뭉툭한 앞면) — 노즈 끝 단면(초타원)을 따라 볼록한 캡. UV는 (x,y) 평면 매핑 → 얼굴 텍스처가 평면으로 얹힘 */
+function buildKtxFaceGeometry(N){
+  const f = ktxNoseProfile(1), rx = f.rx, ryT = f.ryTop, ryB = f.ryBot, yc = f.yc, pT = f.pTop, pB = f.pBot, z0 = f.z;
+  N = N || 16;
+  const NR = 14, NA = 36;
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= NR; i++){
+    const rho = i / NR;
+    for (let j = 0; j <= NA; j++){
+      const ph = j / NA * Math.PI * 2;
+      const ux = Math.cos(ph), uy = Math.sin(ph);
+      const up = uy >= 0; const p = up ? pT : pB, ry = up ? ryT : ryB;
+      const n = Math.pow(Math.pow(Math.abs(ux), p) + Math.pow(Math.abs(uy), p), -1 / p);
+      const x = rho * rx * ux * n, y = yc + rho * ry * uy * n;
+      const z = z0 + KTX_FACE_BULGE * Math.sqrt(Math.max(0, 1 - rho * rho));
+      pos.push(x, y, z);
+      uv.push(0.5 + 0.5 * x / KTX_FACE.rx, 0.5 + 0.5 * (y - yc) / KTX_FACE.ryT);
+    }
+  }
+  const w = NA + 1;
+  for (let i = 0; i < NR; i++) for (let j = 0; j < NA; j++){
+    const a = i * w + j, b = a + 1, c = a + w, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // 중심(ρ=0)은 퇴화 삼각형 → 법선 보정
+  const na = g.attributes.normal;
+  for (let i = 0; i < na.count; i++){
+    const nx = na.getX(i), ny = na.getY(i), nz = na.getZ(i);
+    if (nx * nx + ny * ny + nz * nz < 0.25){ na.setXYZ(i, 0, 0, 1); }
+  }
+  na.needsUpdate = true;
+  return g;
+}
+/* 노즈 껍질 텍스처 (u: 0=바닥 중앙, 0.25/0.75=측면, 0.5=천장 · v: 0=차체 연결부 → 1=페이스 앞끝) */
 function makeKtxNoseTexture(variant){
   const vkey = variant || 'front';
   if (_ktxNoseTexCache[vkey]) return _ktxNoseTexCache[vkey];
-  const tex = cvsTex(1024, 512, (g,w,h) => {
-    // u: 0..1 = 단면 둘레 (uShift 0.5 → 바닥 중앙 u=0/1, 옆면 0.25/0.75, 천장 0.5)
-    // canvas y: 위(t=1, 노즈 끝) → 아래(t=0, 차체 쪽)
+  const tex = cvsTex(1024, 512, (g, w, h) => {
     const Y = t => (1 - t) * h;
-    g.fillStyle = '#f5f7fa'; g.fillRect(0, 0, w, h);
+    // 펄화이트 베이스
+    g.fillStyle = '#f3f5f8'; g.fillRect(0, 0, w, h);
     const sg = g.createLinearGradient(0, 0, 0, h);
-    sg.addColorStop(0, 'rgba(255,255,255,0.42)'); sg.addColorStop(0.5, 'rgba(232,238,245,0.15)'); sg.addColorStop(1, 'rgba(176,190,204,0.42)');
+    sg.addColorStop(0, 'rgba(255,255,255,0.45)'); sg.addColorStop(0.5, 'rgba(236,241,247,0.08)'); sg.addColorStop(1, 'rgba(180,192,206,0.34)');
     g.fillStyle = sg; g.fillRect(0, 0, w, h);
-    // 패널 이음매
-    g.strokeStyle = 'rgba(118,132,148,0.34)'; g.lineWidth = 2;
-    for (const tt of [0.08, 0.26, 0.45, 0.64, 0.82]){ g.beginPath(); g.moveTo(0, Y(tt)); g.lineTo(w, Y(tt)); g.stroke(); }
-    // 띠 헬퍼: a(0=바닥 중앙, 0.25=옆, 0.5=천장) 구간을 양쪽 대칭으로
-    const bandRow = (y0, y1, color, a0, a1) => {
-      const xw = Math.max(1, (a1 - a0) * w);
-      g.fillStyle = color;
-      g.fillRect(a0 * w, y0, xw, y1 - y0);
-      g.fillRect((1 - a1) * w, y0, xw, y1 - y0);
+    // 상부(천장·이마) 실버그레이 — 차체 지붕색과 이어짐 (a: 0.25 이상 = 숄더 위)
+    const topG = g.createLinearGradient(0, 0, 0, h);
+    topG.addColorStop(0, '#c9ced3'); topG.addColorStop(0.55, '#c2c8cd'); topG.addColorStop(1, '#b9c0c6');
+    g.fillStyle = topG; g.fillRect(0.285 * w, 0, (0.5 - 0.285) * 2 * w, h);
+    // 부드러운 밴드 헬퍼 (양쪽 대칭)
+    const sweep = (color, lo, hi, tFrom, tTo, aCenter) => {
+      const M = Math.max(40, Math.ceil(Math.abs(tTo - tFrom) * h)); g.fillStyle = color;
+      for (const side of [0, 1]){
+        g.beginPath();
+        for (let i = 0; i <= M; i++){ const t = tFrom + (tTo - tFrom) * i / M; const a = lo(t); const x = (side ? 1 - a : a) * w; if (i === 0) g.moveTo(x, Y(t)); else g.lineTo(x, Y(t)); }
+        for (let i = M; i >= 0; i--){ const t = tFrom + (tTo - tFrom) * i / M; const a = hi(t); const x = (side ? 1 - a : a) * w; g.lineTo(x, Y(t)); }
+        g.closePath(); g.fill();
+      }
     };
-    const N = 120;
-    for (let i = 0; i < N; i++){
-      const t0 = i / N, t1 = (i + 1) / N, tm = (t0 + t1) / 2;
-      const y0 = Math.min(Y(t0), Y(t1)), y1 = Math.max(Y(t0), Y(t1)) + 1;
-      // 차체 옆면 블루 밴드(y≈2.08~2.19, a≈0.185)에서 노즈 아래로 흘러내리는 사선 띠
-      const cy = 0.188 * Math.pow(1 - tm, 1.45) + 0.032;
-      const hw = 0.03 + 0.026 * (1 - tm);
-      bandRow(y0, y1, '#12305e', cy + hw, cy + hw + 0.017);       // 네이비 상단 라인
-      bandRow(y0, y1, '#1e5fae', cy - hw, cy + hw);               // 코레일 블루 본띠
-      bandRow(y0, y1, '#5aa6e8', cy + hw + 0.026, cy + hw + 0.037); // 하늘색 핀스트라이프
-      // 하단 스커트(짙은 회색)
-      bandRow(y0, y1, '#39424b', 0, 0.03 + 0.055 * tm);
+    // 1) 하부 스커트(짙은 그레이) — 차체 스커트와 연결
+    const aSk = t => 0.096 * Math.pow(1 - t, 1.3) + 0.030;
+    sweep('#39424b', t => 0, t => aSk(t), 0, 1);
+    sweep('#232a30', t => 0, t => Math.max(0.008, aSk(t) * 0.40), 0, 1);
+    // 2) 실버 하단 밴드 (차체 아래 실버 밴드)
+    sweep('#9aa1a8', t => Math.max(0.006, 0.112 * Math.pow(1 - t, 1.3) + 0.004), t => 0.128 * Math.pow(1 - t, 1.3) + 0.012, 0, 0.9);
+    // 3) 로얄블루 운전실 캡 영역 — 노즈 앞쪽 위(운전실 측면 창 주변)를 파란 헬멧 프레임과 이어지게
+    const aB0 = t => 0.215 - 0.02 * Math.pow(1 - t, 1.5);
+    const aB1 = t => 0.335;
+    sweep(KTX_BLUE_HEX, aB0, aB1, 0.56, 1.0);
+    // 4) 운전실 측면 창 (역삼각형/사다리꼴) — 파란 영역 안의 어두운 유리
+    {
+      const t0 = 0.80, t1 = 0.975, a0 = 0.245, a1 = 0.305;
+      for (const side of [0, 1]){
+        g.beginPath();
+        const P = (a, t) => [(side ? 1 - a : a) * w, Y(t)];
+        let p = P(a0, t0); g.moveTo(p[0], p[1]);
+        p = P(a1 - 0.012, t0 + 0.01); g.lineTo(p[0], p[1]);
+        p = P(a1, t0 + 0.075); g.lineTo(p[0], p[1]);
+        p = P(a1 - 0.02, t1 - 0.02); g.lineTo(p[0], p[1]);
+        p = P(a0 + 0.022, t1); g.lineTo(p[0], p[1]);
+        p = P(a0 + 0.008, t0 + 0.06); g.lineTo(p[0], p[1]);
+        g.closePath();
+        g.fillStyle = '#101820'; g.fill();
+        g.strokeStyle = 'rgba(190,200,210,0.85)'; g.lineWidth = 2; g.stroke();
+        // 유리 반사
+        g.beginPath(); g.moveTo(...P(a0 + 0.02, t1 - 0.03)); g.lineTo(...P(a1 - 0.04, t0 + 0.09)); g.lineTo(...P(a1 - 0.025, t0 + 0.10)); g.lineTo(...P(a0 + 0.036, t1 - 0.025)); g.closePath();
+        g.fillStyle = 'rgba(160,200,235,0.22)'; g.fill();
+      }
     }
-    // KTX · KORAIL 워드마크 (양옆)
-    g.fillStyle = '#0b3f80'; g.font = "900 60px 'Barlow Condensed', Pretendard, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const uc of [0.33, 0.67]) g.fillText('KTX', uc * w, Y(0.21));
-    g.fillStyle = '#1e5fae'; g.font = "700 22px 'Barlow Condensed', sans-serif";
-    for (const uc of [0.33, 0.67]) g.fillText('KORAIL', uc * w, Y(0.265));
-    // 노즈 끝단 표식 (전면=블루 / 후면=레드)
-    g.fillStyle = vkey === 'front' ? '#1e5fae' : '#d62631';
-    g.fillRect(0.34 * w, Y(0.965), 0.32 * w, 0.03 * h);
-    // 미세 먼지·브러시 디테일
+    // 5) 옅은 패널 이음매
+    g.strokeStyle = 'rgba(120,134,150,0.22)'; g.lineWidth = 2;
+    for (const tt of [0.16, 0.40, 0.62]){ g.beginPath(); g.moveTo(0, Y(tt)); g.lineTo(w, Y(tt)); g.stroke(); }
+    // 미세 브러시
     const rg = _rng(4123);
-    for (let i = 0; i < 110; i++){ g.fillStyle = 'rgba(110,124,138,' + (0.03 + rg() * 0.05).toFixed(2) + ')'; g.fillRect(rg() * w, rg() * h, 16 + rg() * 70, 1.4); }
+    for (let i = 0; i < 110; i++){ g.fillStyle = 'rgba(110,124,138,' + (0.03 + rg() * 0.04).toFixed(2) + ')'; g.fillRect(rg() * w, rg() * h, 16 + rg() * 70, 1.4); }
   });
   tex.wrapS = THREE.RepeatWrapping;
   _ktxNoseTexCache[vkey] = tex;
   return tex;
+}
+/* KTX-산천 정면 얼굴 텍스처 — 사진(1000007666) 그대로: 헬멧 프레임·앞유리·와이퍼·쌍구 헤드라이트·도트 그릴·커플러 캡 */
+function makeKtxFaceTexture(variant){
+  const vkey = 'face_' + (variant || 'front');
+  if (_ktxNoseTexCache[vkey]) return _ktxNoseTexCache[vkey];
+  const { rx, ryT, yc } = KTX_FACE;
+  const tex = cvsTex(1024, 1024, (g, W, H) => {
+    const PX = (x, y) => [ (0.5 + 0.5 * x / rx) * W, (0.5 - 0.5 * (y - yc) / ryT) * H ];
+    const RX = W / (2 * rx), RY = H / (2 * ryT);
+    const pathPts = (pts) => { g.beginPath(); pts.forEach((p, i) => { const q = PX(p[0], p[1]); if (i === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]); }); g.closePath(); };
+    const rrPath = (x0, y0, x1, y1, r) => {
+      const pts = []; const n = 5;
+      const corner = (cx, cy, a0, a1) => { for (let i = 0; i <= n; i++){ const a = a0 + (a1 - a0) * i / n; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } };
+      corner(x1 - r, y0 + r, -Math.PI / 2, 0); corner(x1 - r, y1 - r, 0, Math.PI / 2);
+      corner(x0 + r, y1 - r, Math.PI / 2, Math.PI); corner(x0 + r, y0 + r, Math.PI, Math.PI * 1.5);
+      pathPts(pts);
+    };
+    const circ = (x, y, r) => { const q = PX(x, y); g.beginPath(); g.ellipse(q[0], q[1], r * RX, r * RY, 0, 0, 6.283); };
+    // 1) 흰색 얼굴 베이스
+    let gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, '#e9edf2'); gr.addColorStop(0.42, '#f6f8fa'); gr.addColorStop(1, '#cfd5db');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // 2) 실버그레이 이마 (상단, y ≥ 2.46)
+    {
+      const yb = PX(0, 2.46)[1];
+      const gg = g.createLinearGradient(0, 0, 0, yb);
+      gg.addColorStop(0, '#d2d7db'); gg.addColorStop(0.6, '#c6ccd1'); gg.addColorStop(1, '#bcc3c9');
+      g.fillStyle = gg; g.fillRect(0, 0, W, yb + 2);
+      g.fillStyle = 'rgba(70,82,94,0.35)'; g.fillRect(0, yb - 1, W, 2.5);
+    }
+    // 3) 로얄블루 헬멧 프레임 (앞유리 양옆 A필러 + 아래 턱)
+    g.fillStyle = KTX_BLUE_HEX;
+    rrPath(-0.95, 1.69, 0.95, 2.47, 0.11); g.fill();
+    { const gg = g.createLinearGradient(0, PX(0, 2.47)[1], 0, PX(0, 1.69)[1]); gg.addColorStop(0, 'rgba(255,255,255,0.16)'); gg.addColorStop(0.5, 'rgba(0,0,0,0)'); gg.addColorStop(1, 'rgba(0,0,0,0.22)'); g.fillStyle = gg; rrPath(-0.95, 1.69, 0.95, 2.47, 0.11); g.fill(); }
+    // 4) 앞유리 (밝은 틴트) + 고무 몰딩
+    g.fillStyle = '#0e1318'; rrPath(-0.685, 1.855, 0.685, 2.375, 0.10); g.fill();
+    {
+      rrPath(-0.655, 1.885, 0.655, 2.345, 0.085);
+      const gg = g.createLinearGradient(PX(-0.65, 2.34)[0], PX(-0.65, 2.34)[1], PX(0.65, 1.89)[0], PX(0.65, 1.89)[1]);
+      gg.addColorStop(0, '#aebfce'); gg.addColorStop(0.35, '#8296aa'); gg.addColorStop(0.7, '#647b90'); gg.addColorStop(1, '#93a7b9');
+      g.fillStyle = gg; g.fill();
+      // 반사 하이라이트
+      g.save(); rrPath(-0.655, 1.885, 0.655, 2.345, 0.085); g.clip();
+      g.fillStyle = 'rgba(255,255,255,0.22)'; pathPts([[-0.62, 1.89], [-0.30, 2.35], [-0.12, 2.35], [-0.44, 1.89]]); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.10)'; pathPts([[-0.26, 1.89], [0.06, 2.35], [0.20, 2.35], [-0.12, 1.89]]); g.fill();
+      // 상단 짙은 선바이저 띠
+      g.fillStyle = 'rgba(20,28,38,0.42)'; g.fillRect(0, PX(0, 2.345)[1], W, 0.05 * RY);
+      // 실내 대시보드 실루엣
+      g.fillStyle = 'rgba(30,38,48,0.30)'; g.fillRect(0, PX(0, 1.99)[1], W, 0.10 * RY);
+      g.restore();
+    }
+    // 5) 와이퍼 1개 (대각선) — 암 + 블레이드 + 피벗
+    {
+      const a = PX(-0.16, 1.895), b = PX(-0.50, 2.30);
+      g.strokeStyle = '#0d1116'; g.lineCap = 'round';
+      g.lineWidth = 0.026 * RX; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+      g.lineWidth = 0.038 * RX; g.beginPath(); g.moveTo(a[0] - 6, a[1] - 8); g.lineTo(b[0] - 4, b[1] - 6); g.stroke();
+      const ax = PX(-0.20, 1.93), bx = PX(-0.30, 2.06);
+      g.lineWidth = 0.016 * RX; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(ax[0], ax[1]); g.lineTo(bx[0], bx[1]); g.stroke();
+      g.fillStyle = '#151a1f'; circ(-0.10, 1.905, 0.035); g.fill();
+    }
+    // 6) 좌우 헤드라이트 — 검은 역삼각형(방패형) 베젤 + 세로 2구 둥근 LED
+    for (const s of [-1, 1]){
+      const tri = [[0.49, 1.705], [0.845, 1.665], [0.70, 1.40], [0.645, 1.375], [0.565, 1.455]].map(p => [s * p[0], p[1]]);
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      pathPts(tri); g.fillStyle = '#101418'; g.fill(); g.strokeStyle = '#101418'; g.lineWidth = 0.028 * RX; g.stroke();
+      // 상단 램프 (분홍빛 렌즈)
+      { const cxp = s * 0.685, cyp = 1.595;
+        g.fillStyle = '#23292e'; circ(cxp, cyp, 0.083); g.fill();
+        const gg = g.createRadialGradient(PX(cxp - 0.02, cyp + 0.03)[0], PX(cxp, cyp)[1], 2, PX(cxp, cyp)[0], PX(cxp, cyp)[1], 0.072 * RX);
+        gg.addColorStop(0, '#e7b8c0'); gg.addColorStop(0.55, '#b8737f'); gg.addColorStop(1, '#6f3f4b');
+        g.fillStyle = gg; circ(cxp, cyp, 0.070); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.55)'; circ(cxp - 0.022, cyp + 0.024, 0.016); g.fill();
+      }
+      // 하단 램프 (화이트/블루 LED)
+      { const cxp = s * 0.652, cyp = 1.475;
+        g.fillStyle = '#23292e'; circ(cxp, cyp, 0.098); g.fill();
+        const gg = g.createRadialGradient(PX(cxp - 0.02, cyp + 0.03)[0], PX(cxp, cyp)[1], 2, PX(cxp, cyp)[0], PX(cxp, cyp)[1], 0.086 * RX);
+        gg.addColorStop(0, '#ffffff'); gg.addColorStop(0.45, '#cfe6f7'); gg.addColorStop(0.8, '#7fa4c0'); gg.addColorStop(1, '#48617a');
+        g.fillStyle = gg; circ(cxp, cyp, 0.086); g.fill();
+        g.strokeStyle = 'rgba(20,26,32,0.7)'; g.lineWidth = 3; circ(cxp, cyp, 0.086); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.8)'; circ(cxp - 0.028, cyp + 0.03, 0.020); g.fill();
+      }
+    }
+    // 7) 좌우 대칭 도트(경적/통풍) 그릴
+    g.fillStyle = '#262c31';
+    for (const s of [-1, 1]){
+      for (let r = 0; r < 8; r++){
+        const y = 1.635 - 0.047 * r;
+        const cols = 6 - Math.round(r * 0.72);
+        const x0 = 0.105 + 0.026 * r;
+        for (let k = 0; k < cols; k++){ circ(s * (x0 + k * 0.043), y, 0.0135); g.fill(); }
+      }
+    }
+    // 8) 커플러 노즈캡 (크고 둥근 연회색 뭉툭 뚜껑 + 파팅라인)
+    {
+      g.fillStyle = 'rgba(40,48,56,0.28)'; rrPath(-0.60, 0.795, 0.60, 1.345, 0.20); g.fill();     // 바깥 그림자 림
+      rrPath(-0.585, 0.805, 0.585, 1.335, 0.19);
+      const gg = g.createLinearGradient(0, PX(0, 1.335)[1], 0, PX(0, 0.805)[1]);
+      gg.addColorStop(0, '#cfd4d8'); gg.addColorStop(0.35, '#b9bfc5'); gg.addColorStop(0.72, '#9aa1a8'); gg.addColorStop(1, '#7f878e');
+      g.fillStyle = gg; g.fill();
+      g.strokeStyle = 'rgba(52,60,68,0.85)'; g.lineWidth = 3.5; g.stroke();
+      // 상단 가로 파팅라인 (살짝 아치)
+      g.strokeStyle = 'rgba(58,66,74,0.75)'; g.lineWidth = 3;
+      g.beginPath();
+      for (let i = 0; i <= 24; i++){ const x = -0.55 + 1.10 * i / 24; const y = 1.285 - 0.02 * Math.pow(x / 0.55, 2); const q = PX(x, y); if (i === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]); }
+      g.stroke();
+      // 중앙 세로 파팅라인
+      g.beginPath(); let q0 = PX(0, 1.285), q1 = PX(0, 0.82); g.moveTo(q0[0], q0[1]); g.lineTo(q1[0], q1[1]); g.stroke();
+      // 하단 래치
+      g.fillStyle = '#3a4249'; let ql = PX(0, 0.885); g.fillRect(ql[0] - 0.018 * RX, ql[1] - 0.022 * RY, 0.036 * RX, 0.044 * RY);
+      // 하이라이트
+      g.fillStyle = 'rgba(255,255,255,0.30)'; g.beginPath(); const qh = PX(-0.22, 1.16); g.ellipse(qh[0], qh[1], 0.20 * RX, 0.06 * RY, -0.2, 0, 6.283); g.fill();
+    }
+    // 9) 맨 아래 스커트 그늘
+    { const yb = PX(0, 0.83)[1]; const gg = g.createLinearGradient(0, yb, 0, H); gg.addColorStop(0, 'rgba(52,60,68,0)'); gg.addColorStop(0.75, '#39424b'); gg.addColorStop(1, '#2a3138'); g.fillStyle = gg; g.fillRect(0, yb, W, H - yb); }
+  });
+  _ktxNoseTexCache[vkey] = tex;
+  return tex;
+}
+/* KTX 산천 사이드 로고 텍스처 (동력차 측면) */
+function makeKtxSancheonLogoTex(){
+  if (_ktxSanchTex) return _ktxSanchTex;
+  _ktxSanchTex = cvsTex(640, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.textBaseline = 'middle'; g.textAlign = 'left';
+    // KTX (파랑) + X 빨간 사선 포인트
+    g.fillStyle = '#1c3ea5'; g.font = "900 150px 'Barlow Condensed', Pretendard, 'Noto Sans CJK KR', sans-serif";
+    g.fillText('KTX', 14, 104);
+    g.strokeStyle = '#d62631'; g.lineWidth = 16; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(248, 40); g.lineTo(344, 168); g.stroke();
+    // 산천
+    g.fillStyle = '#1c3ea5'; g.font = "900 84px Pretendard, 'Noto Sans CJK KR', sans-serif";
+    g.fillText('산천', 380, 112);
+    g.fillStyle = '#2f4cc0'; g.font = "700 34px 'Barlow Condensed', Pretendard, sans-serif";
+    g.fillText('KORAIL', 20, 212);
+  });
+  return _ktxSanchTex;
 }
 
 function buildKtxConsist(kindKey, st, opts){
@@ -1198,249 +1424,264 @@ function buildKtxConsist(kindKey, st, opts){
   const { doorMat, glassMat, hvacMat, numMat, ledMat, glowMat, mats } = T;
   const low = !!window.__LOWGFX;
   const noseMatF = low ? new THREE.MeshLambertMaterial({ map: makeKtxNoseTexture('front'), color: 0xffffff })
-    : new THREE.MeshStandardMaterial({ map: makeKtxNoseTexture('front'), metalness: 0.42, roughness: 0.24, envMapIntensity: 1.15, color: 0xffffff });
+    : new THREE.MeshStandardMaterial({ map: makeKtxNoseTexture('front'), metalness: 0.36, roughness: 0.28, envMapIntensity: 1.1, color: 0xffffff });
   const noseMatR = low ? new THREE.MeshLambertMaterial({ map: makeKtxNoseTexture('tail'), color: 0xffffff })
-    : new THREE.MeshStandardMaterial({ map: makeKtxNoseTexture('tail'), metalness: 0.42, roughness: 0.24, envMapIntensity: 1.15, color: 0xffffff });
-  const visorMat = low ? new THREE.MeshPhongMaterial({ color: 0x0a1016, shininess: 120, specular: 0x9fb8d8 })
-    : new THREE.MeshStandardMaterial({ color: 0x0a1118, roughness: 0.07, metalness: 0.4, envMapIntensity: 1.45 });
-  const trimDark = new THREE.MeshLambertMaterial({ color: 0x0b0e11 });
+    : new THREE.MeshStandardMaterial({ map: makeKtxNoseTexture('tail'), metalness: 0.36, roughness: 0.28, envMapIntensity: 1.1, color: 0xffffff });
+  const faceMatF = low ? new THREE.MeshLambertMaterial({ map: makeKtxFaceTexture('front'), color: 0xffffff })
+    : new THREE.MeshStandardMaterial({ map: makeKtxFaceTexture('front'), metalness: 0.30, roughness: 0.30, envMapIntensity: 1.1, color: 0xffffff });
+  const faceMatR = low ? new THREE.MeshLambertMaterial({ map: makeKtxFaceTexture('tail'), color: 0xffffff })
+    : new THREE.MeshStandardMaterial({ map: makeKtxFaceTexture('tail'), metalness: 0.30, roughness: 0.30, envMapIntensity: 1.1, color: 0xffffff });
+  const trimDark = new THREE.MeshLambertMaterial({ color: 0x0f1317 });
   const W = 1.38, floorY = 0.98, topY = 3.86, roofY0 = 3.84, roofRise = 0.34, roofTop = roofY0 + roofRise;
+  const L = 8.8, endZ = 7.62, doorW = 0.80, doorTop = 3.12, doorH = 2.12, doorY = 2.055;
+  const FRAME_BLUE = KTX_BLUE, PACK = 0x141a1f;
+  const GW = { halfWide: 1.15, halfCore: 1.08, ribs: 7 };
+  const WIN = { y0: 2.40, y1: 3.00 };
+
+  /* ---------- KTX 출입문 키트 (파란 문틀 + 고무 패킹 + 스텝 + 표시등) ---------- */
+  const addDoorKit = (m, s, ez) => {
+    m.box('gloss', FRAME_BLUE, 0.075, 2.16, 0.075, s * (W + 0.035), 2.045, ez - doorW / 2 - 0.0375);
+    m.box('gloss', FRAME_BLUE, 0.075, 2.16, 0.075, s * (W + 0.035), 2.045, ez + doorW / 2 + 0.0375);
+    m.box('gloss', FRAME_BLUE, 0.075, 0.085, doorW + 0.225, s * (W + 0.035), 3.16, ez);
+    m.box('matte', PACK, 0.05, doorH + 0.02, 0.026, s * (W + 0.05), doorY, ez - doorW / 2 + 0.013);
+    m.box('matte', PACK, 0.05, doorH + 0.02, 0.026, s * (W + 0.05), doorY, ez + doorW / 2 - 0.013);
+    m.box('matte', PACK, 0.05, 0.028, doorW - 0.03, s * (W + 0.05), 3.104, ez);
+    m.box('matte', PACK, 0.05, 0.028, doorW - 0.03, s * (W + 0.05), 1.006, ez);
+    m.box('metal', 0x8b9398, 0.24, 0.055, doorW + 0.10, s * (W + 0.07), 0.905, ez);
+    m.box('matte', 0xe6b93a, 0.022, 0.022, doorW + 0.02, s * (W + 0.19), 0.935, ez);
+    m.box('emit', 0x53e07a, 0.035, 0.05, 0.20, s * (W + 0.03), 3.32, ez);
+  };
+  /* ---------- 차량 끝벽 ---------- */
+  const addEndWall = (m, z, sgn) => {
+    m.box('metal', st.body, 2.71, topY - floorY, 0.12, 0, (topY + floorY) / 2, z);
+    m.box('matte', 0x2b3237, 0.92, 2.10, 0.06, 0, 2.06, z + sgn * 0.072);
+    m.box('cabin', 0xbfc8cf, 0.46, 0.50, 0.03, 0, 2.55, z + sgn * 0.105);
+    m.box('matte', 0x1a1f23, 2.46, 0.30, 0.10, 0, 0.80, z + sgn * 0.02);
+  };
+  /* ---------- 측면 창문 있는 벽: 창 개구부(진짜 구멍) + 유리 + 검은 고무 몰딩 ---------- */
+  const addWindowedWall = (m, s, zoneA, zoneB, winCenters, winW) => {
+    const wx = s * (W - 0.045);
+    const len = zoneB - zoneA, cz = (zoneA + zoneB) / 2;
+    // 창 아래 벽 · 창 위 벽
+    m.skinBox('skin', st.body, 0.09, WIN.y0 - floorY, len, wx, (WIN.y0 + floorY) / 2, cz, 0,0,0, 0.5);
+    m.skinBox('skin', st.body, 0.09, topY - WIN.y1, len, wx, (WIN.y1 + topY) / 2, cz, 0,0,0, 0.5);
+    // 기둥 (창과 창 사이)
+    let cursor = zoneA;
+    for (const wc of winCenters){
+      const a = wc - winW / 2, b = wc + winW / 2;
+      if (a - cursor > 0.04) m.skinBox('skin', st.body, 0.09, WIN.y1 - WIN.y0, a - cursor, wx, (WIN.y0 + WIN.y1) / 2, (cursor + a) / 2, 0,0,0, 0.5);
+      // 고무 몰딩 프레임 (사방)
+      const fx = s * (W - 0.004);
+      m.box('matte', 0x14191d, 0.035, WIN.y1 - WIN.y0, 0.045, fx, (WIN.y0 + WIN.y1) / 2, a - 0.022);
+      m.box('matte', 0x14191d, 0.035, WIN.y1 - WIN.y0, 0.045, fx, (WIN.y0 + WIN.y1) / 2, b + 0.022);
+      m.box('matte', 0x14191d, 0.035, 0.045, winW + 0.09, fx, WIN.y1 + 0.022, wc);
+      m.box('matte', 0x14191d, 0.035, 0.045, winW + 0.09, fx, WIN.y0 - 0.022, wc);
+      m.box('metal', 0xb3bac0, 0.03, 0.02, winW + 0.09, fx, WIN.y1 + 0.048, wc);     // 은색 상단 트림
+      // 유리 (투명 — 내부가 보임)
+      m.box('glass', 0xffffff, 0.014, WIN.y1 - WIN.y0, winW, s * (W - 0.012), (WIN.y0 + WIN.y1) / 2, wc);
+      cursor = b;
+    }
+    if (zoneB - cursor > 0.04) m.skinBox('skin', st.body, 0.09, WIN.y1 - WIN.y0, zoneB - cursor, wx, (WIN.y0 + WIN.y1) / 2, (cursor + zoneB) / 2, 0,0,0, 0.5);
+  };
+  const winCentersIn = (zA, zB, n, winW) => {
+    const gap = (zB - zA - n * winW) / (n + 1);
+    const out = []; for (let i = 0; i < n; i++) out.push(zA + gap + winW / 2 + i * (winW + gap));
+    return out;
+  };
 
   /* ---------- KTX-산천 노즈콘 빌더 (전면·후면 공통) ---------- */
   const buildNose = (parent, baseZ, isTail) => {
     const grp = new THREE.Group(); grp.position.z = baseZ; parent.add(grp);
-    const NF = 24, frames = [];
-    for (let i = 0; i <= NF; i++) frames.push(ktxNoseProfile(i / NF));
-    // 1) 노즈 껍질 (납작·광폭 초타원 로프트 + 사선 리버리 텍스처)
+    const frames = ktxNoseFrames(0, 1, 26);
+    const shell = loftGeometry(frames, 36, { uShift: 0.5 });
     const nm = new Merger();
-    const shell = loftGeometry(frames, 28, { uShift: 0.5 });
     nm.add(shell, 'nose', 0xffffff, new THREE.Matrix4()); shell.dispose();
     nm.build(grp, { nose: isTail ? noseMatR : noseMatF });
-    // 2) 랩어라운드 블랙 바이저 운전실 전면 유리 + 고무 몰딩 + 와이퍼
-    {
-      const vf = [];
-      for (let i = 0; i <= 14; i++){ const t = 0.255 + (0.715 - 0.255) * (i / 14); vf.push(ktxNoseProfile(t)); }
-      const rim = loftGeometry(vf, 22, { a0: -1.13, a1: 1.13, uShift: 0.5, offset: 0.010 });
-      const gls = loftGeometry(vf, 22, { a0: -1.03, a1: 1.03, uShift: 0.5, offset: 0.024 });
-      const vm = new Merger();
-      vm.add(rim, 'rim', 0x000000, new THREE.Matrix4());
-      vm.add(gls, 'gls', 0x000000, new THREE.Matrix4());
-      rim.dispose(); gls.dispose();
-      vm.build(grp, { rim: trimDark, gls: visorMat });
-      const wm = new Merger();
-      for (const sx of [-1, 1]){
-        const p0 = ktxNoseProfile(0.60), p1 = ktxNoseProfile(0.50);
-        wm.strut('matte', 0x0c0f12, sx * 0.12, p0.yc + p0.ryTop * 0.985, p0.z + 0.03, sx * 0.52, p1.yc + p1.ryTop * 0.93, p1.z + 0.03, 0.035, 0.03);
-      }
-      wm.build(grp);
+    const fg = buildKtxFaceGeometry(14);
+    const fm = new Merger();
+    fm.add(fg, 'face', 0xffffff, new THREE.Matrix4()); fg.dispose();
+    fm.build(grp, { face: isTail ? faceMatR : faceMatF });
+    // 전조등 글로우 (하단 쌍구 + 상부등) — 야간에 밝아짐
+    const ledCol = isTail ? 0xff2a20 : 0xeaf6ff;
+    const glowMatL = new THREE.MeshBasicMaterial({ map: TEX.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: ledCol, opacity: 0.7 });
+    for (const s of [-1, 1]){
+      const gl = new THREE.Mesh(G_PLANE, glowMatL);
+      gl.scale.set(0.46, 0.46, 1); gl.position.set(s * 0.655, 1.475, 14.12);
+      gl.userData.disposable = true; grp.add(gl); lightGlows.push(gl);
     }
-    // 3) 매립형 LED 헤드라이트 포드 (노즈 좌우 · 날카로운 스트립) — 전조등(백색) / 후미등(적색)
-    {
-      const ledCol = isTail ? 0xff2a20 : 0xfff6dc;
-      const ledMatL = new THREE.MeshBasicMaterial({ color: ledCol, toneMapped: false });
-      const glowMatL = new THREE.MeshBasicMaterial({ map: TEX.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: ledCol, opacity: 0.7 });
-      const pp = ktxNoseProfile(0.845);
-      const pAng = pp.pTop;
-      const bx = pp.rx * Math.pow(Math.sin(1.0), 2 / pAng);
-      const by = pp.yc + pp.ryTop * Math.pow(Math.cos(1.0), 2 / pAng);
-      const bz = pp.z - 0.10;
-      for (const sx of [-1, 1]){
-        const bez = new THREE.Mesh(G_BOX, trimDark);
-        bez.scale.set(0.60, 0.18, 0.10); bez.position.set(sx * bx * 0.94, by - 0.02, bz);
-        bez.rotation.set(-0.42, sx * -0.48, sx * 0.20);
-        grp.add(bez);
-        const led = new THREE.Mesh(G_BOX, ledMatL);
-        led.scale.set(0.46, 0.085, 0.05); led.position.set(sx * (bx * 0.94 + 0.035), by + 0.005, bz + 0.045);
-        led.rotation.set(-0.42, sx * -0.48, sx * 0.20);
-        grp.add(led);
-        const drl = new THREE.Mesh(G_BOX, ledMatL);
-        drl.scale.set(0.34, 0.028, 0.03); drl.position.set(sx * (bx * 0.94 - 0.02), by + 0.12, bz + 0.005);
-        drl.rotation.set(-0.42, sx * -0.48, sx * 0.20 - sx * 0.32);
-        grp.add(drl);
-        const gl = new THREE.Mesh(G_PLANE, glowMatL);
-        gl.scale.set(0.95, 0.72, 1); gl.position.set(sx * (bx * 0.94 + 0.09), by + 0.02, bz + 0.18);
-        gl.rotation.set(-0.35, sx * -0.32, 0);
-        gl.userData.disposable = true;
-        grp.add(gl); lightGlows.push(gl);
-      }
-    }
-    // 4) 히든 커플러 커버 (노즈 끝 아래 매립 해치) + 스커트
-    {
-      const cm = new Merger();
-      cm.box('matte', 0x1c2228, 0.56, 0.30, 0.52, 0, 1.00, 8.8 + KTX_NOSE_LEN - 0.36, -0.20, 0, 0);
-      cm.box('gloss', 0xb9c2ca, 0.50, 0.22, 0.44, 0, 1.01, 8.8 + KTX_NOSE_LEN - 0.33, -0.20, 0, 0);
-      cm.box('gloss', 0x9aa5ae, 0.44, 0.05, 0.10, 0, 1.11, 8.8 + KTX_NOSE_LEN - 0.18, -0.20, 0, 0);
-      cm.box('matte', 0x2a3035, 0.92, 0.12, 1.5, 0, 0.70, 8.8 + 2.2);
-      cm.box('matte', 0x2a3035, 0.62, 0.12, 1.4, 0, 0.70, 8.8 + 4.0);
-      cm.build(grp);
-    }
+    const gl2 = new THREE.Mesh(G_PLANE, glowMatL);
+    gl2.scale.set(0.34, 0.34, 1); gl2.position.set(0, 2.52, 14.03);
+    gl2.userData.disposable = true; grp.add(gl2); lightGlows.push(gl2);
     return grp;
   };
 
-  /* ---------- 파워카 (0번 칸): 차체 + 유선형 노즈콘 ---------- */
+  /* ---------- 0번 칸: 파워카 (운전실·동력차) ---------- */
   {
     const car = new THREE.Group();
     car.position.z = -0.5 * TRAIN_CAR_LEN;
     group.add(car);
     const m = new Merger();
-    const L = 8.8, endZ = L - 1.0, doorW = 0.7;
-
     for (const s of [-1, 1]){
-      const wx = s * (W - 0.045);
-      // 측면: 양끝 출입문 제외한 매끈한 차체 (앞쪽은 노즈콘이 이어짐)
-      m.skinBox('skin', st.body, 0.09, topY - floorY, 13.6, wx, (topY + floorY) / 2, -1.0, 0,0,0, 0.5);
-      m.skinBox('skin', st.body, 0.09, topY - 2.9, doorW + 0.04, wx, (topY + 2.9) / 2, endZ, 0,0,0, 0.5);
-      m.skinBox('skin', st.body, 0.09, 0.34, doorW + 0.04, wx, floorY + 0.17, endZ, 0,0,0, 0.5);
-      m.skinBox('skin', st.body, 0.09, topY - floorY, 0.52, wx, (topY + floorY) / 2, L - 0.26, 0,0,0, 0.5);   // 노즈 연결 숄더 패널 (끊김 없음)
-      // 측면 숄더 윙 (노즈 시작부까지 매끈하게 덮는 곡면)
-      m.box('gloss', st.body, 0.05, 1.02, 1.5, s * (W - 0.02), 3.33, L - 0.62);
       const sx = s * (W + 0.024);
-      // 짙은 창밴드 (연속) + 작은 고속열차 창문 5개
-      m.box('gloss', 0x1a232c, 0.045, 0.48, 12.6, sx, 2.7, -1.2);
-      for (const wz of [-6.2, -3.4, -0.6, 2.2, 5.0]){
-        m.box('glass', 0xffffff, 0.032, 0.36, 0.92, s * (W + 0.03), 2.7, wz);
-        m.box('gloss', 0x0e151b, 0.05, 0.04, 1.0, sx, 2.93, wz);
-        m.box('gloss', 0x0e151b, 0.05, 0.04, 1.0, sx, 2.47, wz);
-      }
-      // 블루 밴드 · 실버 하단 · 스커트
-      m.box('gloss', 0x1e5fae, 0.05, 0.18, 13.4, sx, 2.08, -0.9);
-      m.box('gloss', 0x12305e, 0.052, 0.06, 13.4, sx, 2.19, -0.9);
-      m.box('gloss', 0x5aa6e8, 0.052, 0.025, 13.4, sx, 2.24, -0.9);
-      m.box('gloss', 0x8f979e, 0.05, 0.16, 13.4, sx, 1.18, -0.9);
-      m.box('matte', 0x2a3035, 0.1, 0.3, 13.6, s * (W - 0.15), 0.7, -0.9);
-      // 출입문 프레임
-      m.box('matte', 0x1b2228, 0.1, 2.3, 0.06, sx, 1.98, endZ - doorW/2 - 0.03);
-      m.box('matte', 0x1b2228, 0.1, 2.3, 0.06, sx, 1.98, endZ + doorW/2 + 0.03);
-      m.box('matte', 0x1b2228, 0.1, 0.07, doorW + 0.12, sx, 2.94, endZ);
-      m.box('metal', 0x8b9398, 0.3, 0.06, doorW + 0.1, s * (W + 0.08), 0.82, endZ);
-      m.cyl('metal', 0xd2d8dc, 0.024, 0.024, 1.0, 8, s * (W + 0.16), 2.0, endZ + doorW/2 + 0.13);
+      // 흰색 중앙 벽 (창문 개구부 포함): z -7.45 .. 6.82
+      const wins = winCentersIn(-7.45, 6.82, 6, 1.42);
+      addWindowedWall(m, s, -7.45, 6.82, wins, 1.42);
+      // 출입문 앞 패널(8.02~8.8) 흰 스킨 + 문 위(3.12~3.86)
+      m.skinBox('skin', st.body, 0.09, topY - doorTop, doorW + 0.04, s * (W - 0.045), (topY + doorTop) / 2, endZ, 0,0,0, 0.5);
+      m.skinBox('skin', st.body, 0.09, topY - floorY, L - (endZ + doorW / 2), s * (W - 0.045), (topY + floorY) / 2, (endZ + doorW / 2 + L) / 2, 0,0,0, 0.5);
+      // 파란 운전실 출입문 프레임 밴드 (문 앞뒤로) + 문 위·아래 파란 띠
+      m.box('gloss', KTX_BLUE, 0.05, topY - floorY, 0.42, sx, (topY + floorY) / 2, 6.99 - 0.21 + 0.0);
+      m.box('gloss', KTX_BLUE, 0.05, topY - floorY, 0.70, sx, (topY + floorY) / 2, 8.42);
+      m.box('gloss', KTX_BLUE, 0.05, topY - 3.12, doorW + 0.04, sx, (topY + 3.12) / 2, endZ);
+      m.box('gloss', KTX_BLUE, 0.05, 0.16, doorW + 0.04, sx, 1.06, endZ);
+      // 동력차 뒤쪽 진한 파란 수직 블록 (자바라 앞)
+      m.box('gloss', KTX_BLUE_D, 0.056, topY - floorY, 1.32, sx, (topY + floorY) / 2, -8.12);
+      // 지붕 어깨 검은 라디에이터 루버 (길게)
+      m.box('matte', 0x1a1f24, 0.07, 0.30, 10.4, s * (W - 0.052), 3.56, -1.4);
+      for (let k = 0; k < 22; k++) m.box('metal', 0x4d565d, 0.075, 0.035, 0.24, s * (W - 0.050), 3.45 + (k % 2) * 0.10, -6.45 + k * 0.48);
+      // 하부 스커트 · 실버 밴드
+      m.box('matte', 0x39424b, 0.10, 0.32, L * 2 - 0.12, s * (W - 0.05), 0.80, 0);
+      m.box('gloss', 0x9aa1a8, 0.05, 0.16, L * 2 - 0.30, sx, 1.18, 0.12);
+      // 패널 이음매
+      for (const szz of [-7.45, -6.2, 0.2, 6.82]) m.box('matte', 0x8b9399, 0.02, topY - floorY - 0.2, 0.03, s * (W + 0.018), 2.42, szz);
+      addDoorKit(m, s, endZ);
     }
-    // 바닥 · 지붕 (노즈 시작부까지 연장해 이음매 없음)
-    m.box('matte', 0x8f979c, 2.5, 0.07, 16.0, 0, floorY - 0.02, -0.85);
-    m.box('matte', 0x2b3034, 2.5, 0.12, 16.1, 0, 0.65, -0.85);
-    {
-      const roof = roofArchGeometry(W + 0.015, roofY0, roofRise, -8.75, 8.8, 12, 0.5, 0.5);
-      m.add(roof, 'roofskin', st.roof, new THREE.Matrix4()); roof.dispose();
-    }
-    // 지붕 장비: HVAC 1기 + 덕트 + 팬터그래프(파워카 후미) + 안테나
+    // 바닥 · 지붕 (노즈 시작부 z=8.8까지)
+    m.box('matte', 0x8f979c, 2.50, 0.07, 16.0, 0, floorY - 0.02, -0.75);
+    m.box('matte', 0x2b3034, 2.46, 0.12, 16.1, 0, 0.66, -0.75);
+    { const roof = roofArchGeometry(W + 0.015, roofY0, roofRise, -8.75, 8.8, 14, 0.5, 0.5); m.add(roof, 'roofskin', st.roof, new THREE.Matrix4()); roof.dispose(); }
     addHvac(m, roofTop - 0.08, -4.4, 3.2, 1.3);
     m.box('metal', 0x9aa2a8, 0.2, 0.07, 15.4, 0, roofTop - 0.03, -0.9);
     for (const ix of [-0.45, 0.45]) for (let k = 0; k < 4; k++) m.cyl('matte', 0x7a5642, 0.09, 0.09, 0.05, 8, ix, roofTop + 0.15 + k * 0.07, -6.8);
     addPantograph(m, 0, roofTop + 0.0, -7.2);
     m.cyl('metal', 0x9aa1a6, 0.022, 0.022, 0.9, 6, 0.8, roofTop + 0.4, -1.0); m.sph('matte', 0x30363b, 0.05, 0.8, roofTop + 0.86, -1.0);
-
-    // 내부 (운전실 뒤 승객실 — 앞쪽 운전실 공간은 비움)
-    m.box('cabin', 0xe2e9ee, 2.5, 0.05, 5.6, 0, 3.62, -5.7);
-    for (const lx of [-0.5, 0.5]) m.box('emit', 0xfffbe8, 0.2, 0.04, 4.6, lx, 3.58, -5.7);
-    m.box('cabin', 0xdfe5e9, 2.5, 2.6, 0.08, 0, 2.3, -2.72);
-    m.box('cabin', 0x8d979d, 0.75, 1.9, 0.05, 0, 1.95, -2.67);
+    // 내부 (운전실 뒤 승객실 — 밝은 객실: 벽·천장·LED등·시트·손님 실루엣)
+    m.box('cabin', 0x8a9299, 2.5, 0.05, 15.4, 0, 1.02, -0.9);                           // 객실 바닥
+    m.box('cabin', 0xe8edf1, 2.5, 0.05, 15.4, 0, 3.62, -0.9);                           // 천장
+    for (const lx of [-0.55, 0.55]) m.box('emit', 0xfff4dc, 0.22, 0.04, 13.8, lx, 3.57, -1.1);
     for (const s of [-1, 1]){
-      for (const wz of [-6.2, -3.4]){
-        m.box('cabin', 0x3d4f6b, 0.62, 0.14, 0.5, s * 0.74, 1.34, wz - 0.3);
-        m.box('cabin', 0x3d4f6b, 0.62, 0.52, 0.1, s * 0.74, 1.6, wz - 0.56);
-        m.box('cabin', 0x3d4f6b, 0.62, 0.14, 0.5, s * 0.74, 1.34, wz + 0.3);
-        m.box('cabin', 0x3d4f6b, 0.62, 0.52, 0.1, s * 0.74, 1.6, wz + 0.56);
+      // 창 아래·위 내벽
+      m.box('cabin', 0xdde3e8, 0.04, WIN.y0 - 1.02, 15.0, s * (W - 0.14), (WIN.y0 + 1.02) / 2, -0.9);
+      m.box('cabin', 0xdde3e8, 0.04, 3.58 - WIN.y1, 15.0, s * (W - 0.14), (WIN.y1 + 3.58) / 2, -0.9);
+      // 시트 (블루/우드 톤) — 창밖에서도 보이도록
+      for (let k = 0; k < 9; k++){
+        const wz = -7.0 + k * 1.60;
+        if (wz > 6.4) break;
+        m.box('cabin', 0x2d4a86, 0.56, 0.13, 0.56, s * 0.80, 1.36, wz);          // 좌판
+        m.box('cabin', 0x22386b, 0.56, 0.60, 0.12, s * 0.80, 1.72, wz - 0.30);    // 등받이
+        m.box('cabin', 0x8a6a48, 0.40, 0.10, 0.10, s * 0.80, 2.06, wz - 0.30);    // 우드 헤드레스트
+      }
+      // 손님 실루엣 몇 명 (머리 + 어깨)
+      const paxCols = [0x4a5a70, 0x7a5a4a, 0x3d6a5a, 0x6a5a7a], paxZ = [-5.0, -2.1, 1.0, 3.9];
+      for (let pi = 0; pi < 4; pi++){
+        m.box('cabin', paxCols[pi], 0.42, 0.52, 0.30, s * 0.80, 1.72, paxZ[pi]);
+        m.sph('cabin', 0x2b2f36, 0.115, s * 0.80, 2.06, paxZ[pi]);
       }
     }
-    // 대차 2기 (파워카는 동력 대차)
+    m.box('cabin', 0xdfe5e9, 2.5, 2.6, 0.08, 0, 2.3, -2.72);
+    m.box('cabin', 0x8d979d, 0.75, 1.9, 0.05, 0, 1.95, -2.67);
+    m.box('cabin', 0xdfe5e9, 2.5, 2.9, 0.08, 0, 2.3, 8.2);
     for (const bz of [6.0, -4.4]) addBogie(m, { bz, axles: [bz - 1.05, bz + 1.05], r: 0.43, frameCol: 0x24292d });
-    // 언더프레임
     m.box('matte', 0x2c3237, 1.9, 0.42, 2.4, 0, 0.62, 0.8);
     for (const ux of [-0.98, 0.98]) for (let k = 0; k < 6; k++) m.box('metal', 0x4b535a, 0.03, 0.36, 0.1, ux, 0.62, -0.2 + k * 0.4);
     addCylTo(m, 'metal', 0x6a7278, 0.12, 1.5, 10, 0.5, 0.5, 2.4, Math.PI / 2, 0, 0);
+    addEndWall(m, -L + 0.06, -1);
 
     m.build(car, mats);
-    // 파워카 차호판
-    for (const s of [-1, 1]){
-      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.18), numMat);
-      plate.position.set(s * (W + 0.058), 3.42, s > 0 ? -6.8 : 4.2);
-      plate.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; plate.userData.disposable = true; car.add(plate);
+    // 동력차 측면 KTX 산천 로고 (양 옆)
+    {
+      const logoMat = new THREE.MeshBasicMaterial({ map: makeKtxSancheonLogoTex(), transparent: true, alphaTest: 0.05, toneMapped: false });
+      for (const s of [-1, 1]){
+        const logo = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.57), logoMat);
+        logo.position.set(s * (W + 0.022), 2.16, 4.45); logo.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; logo.userData.disposable = true; car.add(logo);
+        const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.18), numMat);
+        plate.position.set(s * (W + 0.02), 3.30, s > 0 ? 1.0 : -1.0);
+        plate.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; plate.userData.disposable = true; car.add(plate);
+      }
     }
     // 파워카 출입문 (인스턴스)
     {
       const leaves = [];
-      for (const s of [-1, 1]) leaves.push({ x: s * (W + 0.02), y: 1.97, z: endZ, baseZ: endZ, w: 0.06, h: 2.24, d: doorW, dir: 1, side: s });
+      for (const s of [-1, 1]) leaves.push({ x: s * (W + 0.045), y: doorY, z: endZ, baseZ: endZ, w: 0.05, h: doorH, d: doorW - 0.02, dir: 1, side: s });
       const instArr = makeDoorInstances(car, doorMat, leaves);
       for (const d of instArr) doors.push(d);
       doorOffsets.push(0.5 * TRAIN_CAR_LEN - endZ);
     }
-    // ---------- 유선형 노즈콘 (frontDetails에 추가: 운전실 시점에서 숨김) ----------
     buildNose(frontDetails, -0.5 * TRAIN_CAR_LEN, false);
   }
 
-  /* ---------- 1..n-1번 칸: 고속 객차 (양끝 출입문 · 작은 창) ---------- */
+  /* ---------- 1..n-1번 칸: 고속 객차 (흰 몸체 + 창문 띠 + 양끝 파란 수직 띠) ---------- */
   for (let ci = 1; ci < nCars; ci++){
     const car = new THREE.Group();
     car.position.z = -(ci + 0.5) * TRAIN_CAR_LEN;
     group.add(car);
     const m = new Merger();
-    const L = 8.8, endZ = L - 1.0, doorW = 0.7;
+    const isLast = ci === nCars - 1;
     for (const s of [-1, 1]){
-      const wx = s * (W - 0.045);
-      m.skinBox('skin', st.body, 0.09, topY - floorY, (endZ - doorW/2) * 2, wx, (topY + floorY) / 2, 0, 0,0,0, 0.5);
-      for (const ez of [-endZ, endZ]){
-        m.skinBox('skin', st.body, 0.09, topY - 2.9, doorW + 0.04, wx, (topY + 2.9) / 2, ez, 0,0,0, 0.5);
-        m.skinBox('skin', st.body, 0.09, 0.34, doorW + 0.04, wx, floorY + 0.17, ez, 0,0,0, 0.5);
-        const outer = L - (endZ + doorW/2);
-        if (outer > 0.05) m.skinBox('skin', st.body, 0.09, topY - floorY, outer, wx, (topY + floorY) / 2, s0sign(ez, endZ + doorW/2 + outer/2), 0,0,0, 0.5);
-      }
       const sx = s * (W + 0.024);
-      m.box('gloss', 0x1a232c, 0.045, 0.48, 12.4, sx, 2.7, 0);
-      for (const wz of [-5.4, -2.7, 0, 2.7, 5.4]){
-        m.box('glass', 0xffffff, 0.032, 0.36, 0.92, s * (W + 0.03), 2.7, wz);
-        m.box('gloss', 0x0e151b, 0.05, 0.04, 1.0, sx, 2.93, wz);
-        m.box('gloss', 0x0e151b, 0.05, 0.04, 1.0, sx, 2.47, wz);
-      }
-      m.box('gloss', 0x1e5fae, 0.05, 0.18, L * 2 - 0.1, sx, 2.08, 0);
-      m.box('gloss', 0x12305e, 0.052, 0.06, L * 2 - 0.1, sx, 2.19, 0);
-      m.box('gloss', 0x5aa6e8, 0.052, 0.025, L * 2 - 0.1, sx, 2.24, 0);
-      m.box('gloss', 0x8f979e, 0.05, 0.16, L * 2 - 0.1, sx, 1.18, 0);
-      m.box('matte', 0x2a3035, 0.1, 0.3, L * 2 - 0.16, s * (W - 0.15), 0.7, 0);
+      // 흰색 중앙 벽 (창문 개구부): z -6.82 .. 6.82
+      const wins = winCentersIn(-6.82, 6.82, 6, 1.42);
+      addWindowedWall(m, s, -6.82, 6.82, wins, 1.42);
+      // 양끝: 문 위/뒤 흰 스킨 + 넓은 파란 수직 띠 (문 + 차량 끝까지)
       for (const ez of [-endZ, endZ]){
-        m.box('matte', 0x1b2228, 0.1, 2.3, 0.06, sx, 1.98, ez - doorW/2 - 0.03);
-        m.box('matte', 0x1b2228, 0.1, 2.3, 0.06, sx, 1.98, ez + doorW/2 + 0.03);
-        m.box('matte', 0x1b2228, 0.1, 0.07, doorW + 0.12, sx, 2.94, ez);
-        m.box('metal', 0x8b9398, 0.3, 0.06, doorW + 0.1, s * (W + 0.08), 0.82, ez);
-        m.cyl('metal', 0xd2d8dc, 0.024, 0.024, 1.0, 8, s * (W + 0.16), 2.0, ez + doorW/2 + 0.13);
+        m.skinBox('skin', st.body, 0.09, topY - doorTop, doorW + 0.04, s * (W - 0.045), (topY + doorTop) / 2, ez, 0,0,0, 0.5);
+        const outer = L - (endZ + doorW / 2);
+        m.skinBox('skin', st.body, 0.09, topY - floorY, outer, s * (W - 0.045), (topY + floorY) / 2, s0sign(ez, (endZ + doorW / 2 + L) / 2), 0,0,0, 0.5);
+        const bz0 = ez > 0 ? ez - 0.80 : -L, bz1 = ez > 0 ? L : ez + 0.80;
+        m.box('gloss', KTX_BLUE, 0.05, topY - floorY, bz1 - bz0, sx, (topY + floorY) / 2, (bz0 + bz1) / 2);
+        addDoorKit(m, s, ez);
       }
+      // 하부 스커트 · 실버 밴드 · 패널 이음매
+      m.box('matte', 0x39424b, 0.10, 0.32, L * 2 - 0.12, s * (W - 0.05), 0.80, 0);
+      m.box('gloss', 0x9aa1a8, 0.05, 0.16, 13.2, sx, 1.18, 0);
+      for (const szz of [-6.82, -3.4, 0, 3.4, 6.82]) m.box('matte', 0x8b9399, 0.02, topY - floorY - 0.2, 0.03, s * (W + 0.018), 2.42, szz);
     }
-    m.box('matte', 0x8f979c, 2.5, 0.07, L * 2 - 0.14, 0, floorY - 0.02, 0);
-    m.box('matte', 0x2b3034, 2.5, 0.12, L * 2 - 0.14, 0, 0.65, 0);
-    {
-      const roof = roofArchGeometry(W + 0.015, roofY0, roofRise, -L + 0.05, L - 0.05, 12, 0.5, 0.5);
-      m.add(roof, 'roofskin', st.roof, new THREE.Matrix4()); roof.dispose();
-    }
+    m.box('matte', 0x8f979c, 2.50, 0.07, L * 2 - 0.14, 0, floorY - 0.02, 0);
+    m.box('matte', 0x2b3034, 2.46, 0.12, L * 2 - 0.14, 0, 0.66, 0);
+    { const roof = roofArchGeometry(W + 0.015, roofY0, roofRise, -8.8, 8.8, 14, 0.5, 0.5); m.add(roof, 'roofskin', st.roof, new THREE.Matrix4()); roof.dispose(); }
     for (const hz of [3.6, -3.6]) addHvac(m, roofTop - 0.08, hz, 2.8, 1.3);
     m.box('metal', 0x9aa2a8, 0.2, 0.07, L * 2 - 0.5, 0, roofTop - 0.03, 0);
-    // 내부
-    m.box('cabin', 0xe2e9ee, 2.5, 0.05, L * 2 - 0.3, 0, 3.62, 0);
-    for (const lx of [-0.5, 0.5]) m.box('emit', 0xfffbe8, 0.2, 0.04, L * 1.7, lx, 3.58, 0);
-    for (const s of [-1, 1]) for (const wz of [-5.4, -2.7, 0, 2.7, 5.4]){
-      m.box('cabin', 0x3d4f6b, 0.62, 0.14, 0.5, s * 0.74, 1.34, wz - 0.3);
-      m.box('cabin', 0x3d4f6b, 0.62, 0.52, 0.1, s * 0.74, 1.6, wz - 0.56);
-      m.box('cabin', 0x3d4f6b, 0.62, 0.14, 0.5, s * 0.74, 1.34, wz + 0.3);
-      m.box('cabin', 0x3d4f6b, 0.62, 0.52, 0.1, s * 0.74, 1.6, wz + 0.56);
+    // 내부 (밝은 객실)
+    m.box('cabin', 0x8a9299, 2.5, 0.05, L * 2 - 0.3, 0, 1.02, 0);
+    m.box('cabin', 0xe8edf1, 2.5, 0.05, L * 2 - 0.3, 0, 3.62, 0);
+    for (const lx of [-0.55, 0.55]) m.box('emit', 0xfff4dc, 0.22, 0.04, L * 1.75, lx, 3.57, 0);
+    const wins = winCentersIn(-6.82, 6.82, 6, 1.42);
+    for (const s of [-1, 1]){
+      m.box('cabin', 0xdde3e8, 0.04, WIN.y0 - 1.02, L * 2 - 0.4, s * (W - 0.14), (WIN.y0 + 1.02) / 2, 0);
+      m.box('cabin', 0xdde3e8, 0.04, 3.58 - WIN.y1, L * 2 - 0.4, s * (W - 0.14), (WIN.y1 + 3.58) / 2, 0);
+      for (let k = 0; k < 9; k++){
+        const wz = -6.6 + k * 1.64;
+        if (wz > 6.6) break;
+        m.box('cabin', 0x2d4a86, 0.56, 0.13, 0.56, s * 0.80, 1.36, wz);
+        m.box('cabin', 0x22386b, 0.56, 0.60, 0.12, s * 0.80, 1.72, wz - 0.30);
+        m.box('cabin', 0x8a6a48, 0.40, 0.10, 0.10, s * 0.80, 2.06, wz - 0.30);
+      }
+      for (const [pz, cs] of [[-4.2, 0x4a5a70], [-0.9, 0x7a5a4a], [2.6, 0x3d6a5a], [5.4, 0x6a5a7a]]){
+        m.box('cabin', cs, 0.42, 0.52, 0.30, s * 0.80, 1.72, pz);
+        m.sph('cabin', 0x2b2f36, 0.115, s * 0.80, 2.06, pz);
+      }
     }
     for (const bz of [6.0, -6.0]) addBogie(m, { bz, axles: [bz - 1.05, bz + 1.05], r: 0.43, frameCol: 0x24292d });
     m.box('matte', 0x2c3237, 1.9, 0.42, 2.4, 0, 0.62, 0);
     for (const ux of [-0.98, 0.98]) for (let k = 0; k < 5; k++) m.box('metal', 0x4b535a, 0.03, 0.36, 0.1, ux, 0.62, -1.0 + k * 0.5);
     addCylTo(m, 'metal', 0x6a7278, 0.12, 1.4, 10, 0.5, 0.5, -2.4, Math.PI / 2, 0, 0);
+    if (!isLast) addEndWall(m, -L + 0.06, -1);
+    addEndWall(m, L - 0.06, 1);
 
     m.build(car, mats);
     {
       const leaves = [];
-      for (const s of [-1, 1]) for (const ez of [-endZ, endZ]) leaves.push({ x: s * (W + 0.02), y: 1.97, z: ez, baseZ: ez, w: 0.06, h: 2.24, d: doorW, dir: ez > 0 ? 1 : -1, side: s });
+      for (const s of [-1, 1]) for (const ez of [-endZ, endZ]) leaves.push({ x: s * (W + 0.045), y: doorY, z: ez, baseZ: ez, w: 0.05, h: doorH, d: doorW - 0.02, dir: ez > 0 ? 1 : -1, side: s });
       const instArr = makeDoorInstances(car, doorMat, leaves);
       for (const d of instArr) doors.push(d);
       for (const ez of [-endZ, endZ]){ doorOffsets.push((ci + 0.5) * TRAIN_CAR_LEN - ez); doorOffsets.push((ci + 0.5) * TRAIN_CAR_LEN + ez); }
     }
     for (const s of [-1, 1]){
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.18), numMat);
-      plate.position.set(s * (W + 0.058), 3.42, s > 0 ? 6.6 : -6.6);
+      plate.position.set(s * (W + 0.02), 3.30, s > 0 ? 0.0 : 0.0);
       plate.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; plate.userData.disposable = true; car.add(plate);
     }
-    // 맨 뒤 칸: 유선형 테일 노즈 (뒤쪽 -z 방향)
-    if (ci === nCars - 1){
+    if (isLast){
       const tailGrp = new THREE.Group();
       tailGrp.position.z = car.position.z; tailGrp.rotation.y = Math.PI;
       frontDetails.add(tailGrp);
@@ -1448,20 +1689,32 @@ function buildKtxConsist(kindKey, st, opts){
     }
   }
 
-  // 차량 간 자바라
+  // 차량 간 자바라 — 매끈한 연회색/다크 실버 주름 아코디언
   {
     const gm = new Merger();
     for (let ci = 0; ci < nCars - 1; ci++){
       const bz = -(ci + 1) * TRAIN_CAR_LEN;
-      for (let k = 0; k < 8; k++) gm.box('matte', k % 2 ? 0x181c20 : 0x262c31, k % 2 ? 2.74 : 2.6, 3.08, 0.06, 0, 2.42, bz - 0.21 + k * 0.06);
-      gm.box('matte', 0x14181b, 2.76, 0.1, 0.5, 0, 4.08, bz);
-      gm.box('matte', 0x1c2024, 0.42, 0.28, 0.62, 0, 0.84, bz);
+      gm.box('matte', 0x5b636a, 2.16, 2.62, 0.46, 0, 2.30, bz);
+      for (let k = 0; k < GW.ribs; k++){
+        const zz = bz - 0.24 + k * 0.08, wide = (k % 2 === 0) ? 2.30 : 2.20;
+        gm.box('matte', k % 2 ? 0x707980 : 0x939ba2, wide, 2.72, 0.075, 0, 2.34, zz);
+      }
+      gm.box('metal', 0xa4abb1, 2.34, 0.10, 0.52, 0, 3.76, bz);
+      gm.box('matte', 0x3a4147, 2.30, 0.14, 0.50, 0, 0.95, bz);
+      gm.box('matte', 0x262c31, 0.42, 0.28, 0.62, 0, 0.72, bz);
+      gm.box('metal', 0x5a6268, 0.24, 0.16, 0.44, 0, 0.72, bz);
     }
     gm.build(group);
   }
   addTrainShadows(group, nCars, 4.5, 19.5);
   group.add(frontDetails);
-  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex], doorOffsets, style: 'ktx', lightGlows };
+  const v33 = {
+    nose: 'sancheon-photo-v33', photoRef: '1000007666', tipZ: KTX_NOSE_BASE + KTX_NOSE_LEN + KTX_FACE_BULGE,
+    eyebrow: false, topLight: true, blueHelmet: true, twinLamps: 2, dots: true, muzzle: true,
+    roofLouver: true, blueBands: true, ktxLogo: true, sideWindows: true, doorW: doorW, endZ: endZ,
+    doorLeaves: doors.length, endWalls: nCars * 2 - 2, gangwayRibs: GW.ribs * (nCars - 1), gangwayHalf: GW.halfWide, gangwayColor: 0x939ba2, faceBulge: KTX_FACE_BULGE
+  };
+  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex], doorOffsets, style: 'ktx', lightGlows, v33 };
 }
 
 /* ============================================================
@@ -1808,4 +2061,65 @@ function renderShowcase(dt, t){
   showCamera.position.set(Math.sin(az) * r, 9.0 + Math.sin(t * 0.21) * 0.7, 12 + Math.cos(az) * r);
   showCamera.lookAt(0, 3.6, 2);
   renderer.render(showScene, showCamera);
+}
+
+/* ============================================================
+   v3.3 창문 시점(객실 창가) — 카메라에 붙는 3D 실내 인테리어 리그
+   (창틀·블라인드 끝·커튼·천장 선반/손잡이·앞좌석 등받이·따뜻한 실내등 — 열차 종류별 색)
+   카메라 로컬 좌표: 정면 = -Z, 위 = +Y, 오른쪽 = +X
+   ============================================================ */
+function buildWindowRig(style){
+  const g = new THREE.Group(); g.name = 'winRig'; g.visible = false;
+  g.scale.setScalar(0.5);   // 카메라 바로 앞(0.30m)에 놓아 실제 내벽(0.34m)보다 앞에 보이도록
+  const m = new Merger();
+  const isMetro = (style !== 'mug' && style !== 'ktx');
+  const wall  = style === 'ktx' ? 0xe4e9ee : (style === 'mug' ? 0xdde1e5 : 0xd6dde3);
+  const frame = style === 'ktx' ? 0x3a4d7c : (style === 'mug' ? 0x34312d : 0x2c3338);
+  const seatA = style === 'ktx' ? 0x2d4a86 : (style === 'mug' ? 0x6e2c35 : 0x2f6a9a);
+  const seatB = style === 'ktx' ? 0x3a5fa5 : (style === 'mug' ? 0x8a3a44 : 0x3c7fb5);
+  const curtain = style === 'ktx' ? 0xe7e2d4 : (style === 'mug' ? 0xd6c7b2 : 0xe3e7ea);
+  // --- 창 개구부(±0.175 × y -0.10..0.30) 바깥 벽 패널 ---
+  m.box('cabin', wall, 0.62, 0.30, 0.03, 0, 0.49, -0.60);       // 위
+  m.box('cabin', wall, 0.62, 0.44, 0.03, 0, -0.37, -0.60);      // 아래
+  m.box('cabin', wall, 0.32, 0.62, 0.03, -0.385, 0.10, -0.60);  // 왼쪽
+  m.box('cabin', wall, 0.32, 0.62, 0.03, 0.385, 0.10, -0.60);   // 오른쪽
+  // --- 창틀 (고무 몰딩 + 은색 트림) ---
+  m.box('matte', frame, 0.055, 0.52, 0.055, -0.20, 0.10, -0.585);
+  m.box('matte', frame, 0.055, 0.52, 0.055, 0.20, 0.10, -0.585);
+  m.box('matte', frame, 0.46, 0.05, 0.055, 0, 0.325, -0.585);
+  m.box('matte', frame, 0.46, 0.065, 0.085, 0, -0.125, -0.572);
+  m.box('metal', 0xc2c9ce, 0.44, 0.018, 0.02, 0, 0.300, -0.575);
+  m.box('metal', 0xb2b9be, 0.42, 0.022, 0.03, 0, -0.098, -0.560);
+  // --- 블라인드 하우징 + 끝자락 + 커튼 주름 ---
+  m.box('gloss', 0xd9d3c4, 0.36, 0.045, 0.035, 0, 0.288, -0.605);
+  m.box('gloss', curtain, 0.05, 0.36, 0.018, -0.150, 0.085, -0.610);
+  m.box('gloss', curtain, 0.035, 0.40, 0.03, -0.188, 0.085, -0.600);
+  m.box('gloss', curtain, 0.028, 0.42, 0.03, 0.192, 0.085, -0.600);
+  // --- 천장 선반 · 실내등 ---
+  m.box('metal', 0xb4bbc0, 0.98, 0.028, 0.15, 0, 0.418, -0.54);
+  m.box('metal', 0xa3aab0, 0.98, 0.04, 0.022, 0, 0.398, -0.468);
+  m.box('emit', 0xfff0cf, 0.44, 0.022, 0.06, 0, 0.458, -0.56);
+  // --- 앞좌석 등받이 · 머리받침 ---
+  m.box('cabin', seatA, 0.98, 0.22, 0.13, 0, -0.255, -0.49);
+  m.box('cabin', seatB, 0.98, 0.055, 0.145, 0, -0.148, -0.487);
+  m.box('cabin', seatA, 0.27, 0.135, 0.10, -0.26, -0.055, -0.475);
+  m.box('metal', 0xc6ccd0, 0.17, 0.028, 0.035, 0.14, -0.195, -0.42);
+  // 등받이 스티치 이음매 · 수납포켓 · 손잡이
+  for (const sx of [-0.34, -0.10, 0.16, 0.40]) m.box('matte', seatA, 0.012, 0.20, 0.012, sx, -0.26, -0.423);
+  m.box('matte', 0x1a2234, 0.24, 0.11, 0.02, 0.24, -0.26, -0.420);
+  m.box('metal', 0xb8bfc4, 0.05, 0.05, 0.03, -0.45, -0.20, -0.42);
+  if (style === 'ktx') m.box('cabin', 0x8a6a48, 0.29, 0.045, 0.11, -0.26, 0.005, -0.475);
+  // --- 2호선: 손잡이 봉 + 행잉 스트랩 ---
+  if (isMetro){
+    m.strut('metal', 0xd2d8dc, -0.55, 0.355, -0.505, 0.55, 0.355, -0.505, 0.024, 0.024);
+    for (const sx of [-0.32, 0.02, 0.30]){
+      m.box('matte', 0x1e2429, 0.016, 0.10, 0.016, sx, 0.295, -0.505);
+      m.box('matte', 0xe8ecef, 0.075, 0.085, 0.014, sx, 0.225, -0.505);
+    }
+  } else {
+    for (const sx of [-0.36, 0.0, 0.34]) m.cyl('metal', 0xb9c0c5, 0.014, 0.014, 0.07, 6, sx, 0.375, -0.50);
+  }
+  m.build(g);
+  g.traverse(o => { if (o.isMesh && o.geometry !== G_BOX && o.geometry !== G_PLANE && o.geometry !== G_CYL && o.geometry !== G_SPH) o.userData.disposable = true; });
+  return g;
 }
