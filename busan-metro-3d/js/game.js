@@ -176,6 +176,7 @@ function updateFreeBar(){
   const bar = $('freeBar'); if (!bar) return;
   const show = (S.screen === 'game' && G.cam === 'free');
   bar.classList.toggle('hide', !show);
+  const stg = $('stage'); if (stg) stg.classList.toggle('freebar-on', show);
   bar.querySelectorAll('button[data-free]').forEach(b => b.classList.toggle('on', b.dataset.free === FREE.preset));
 }
 const TUT_STEPS = [
@@ -239,10 +240,13 @@ function startRun(routeId, opts){
   G.aTotal = 0; G.bTotal = 0; G.alightDone = 0; G.boardDone = 0; G.agents = []; G.paxClock = 0; G.boardAnnounced = false;
   G.stopEval = null; G.stopEvals = []; G.runCoins = 0; G.runXp = 0; G.runPax = 0;
   G.passing = null; G.paused = false; G.overspeedT = 0; G.hornFlash = 0; G.shake = 0; G.interlockWarn = 0; G.done = false;
+  G.ats = { active:false, type:'', t:0, beepT:0, cool:0, eb:false }; G.atsCount = 0; G.redPass = 0; G.announced = false; G.hornHold = false; G.hornHoldT = 0;
   G.time = 0;
   const tr = activeTrain(); G.onboard = tr.initOnboard;
   setupSection();
   rebuildWorld(r, 0);
+  applyNightMaterials(G.night);
+  const ab0 = $('annBanner'); if (ab0) ab0.classList.remove('show');
   FREE.preset = 'front'; setFreePreset('front');
   G.tut = { active: (!!opts.tutorial || !M.tutDone), step: 1 };
   if (!G.tut.active) G.tut.step = 0;
@@ -304,6 +308,19 @@ function updateHud(){
   if (kc._d !== (!canClose)) { kc._d = !canClose; kc.disabled = !canClose; }
   if (kc._r !== canClose) { kc._r = canClose; kc.classList.toggle('ready', canClose); }
   const rv = $('btnRev'); if (rv._o !== G.rev) { rv._o = G.rev; rv.classList.toggle('on', G.rev); rv.textContent = G.rev ? '↩ 후진 중' : '↩ 후진'; }
+  // ATS 경보 바 (v3.1)
+  const ab = $('atsBar');
+  if (ab){
+    const show = G.ats.active;
+    if (ab._s !== show){ ab._s = show; ab.classList.toggle('hide', !show); }
+    if (show){
+      const left = Math.max(0, 6.0 - G.ats.t);
+      const txt = '⚠ ATS 경보 · ' + (G.ats.eb ? '비상제동 체결!' : G.ats.type) + (G.ats.eb ? '' : '  (' + left.toFixed(1) + 's)');
+      if (ab._t !== txt){ ab._t = txt; const el = $('atsTxt'); if (el) el.textContent = txt; }
+      if (ab._eb !== G.ats.eb){ ab._eb = G.ats.eb; ab.classList.toggle('eb', G.ats.eb); }
+    }
+  }
+  const nb = $('btnNight'); if (nb && nb._n !== G.night){ nb._n = G.night; nb.textContent = G.night ? '🌙' : '☀️'; nb.classList.toggle('on', G.night); }
 }
 
 /* ============================================================
@@ -320,6 +337,7 @@ function setCam(mode){
   G.cam = mode; G.camTrans = 1; WORLD.camSnap = true;
   if (mode === 'free') setFreePreset(FREE.preset);
   updateViewSeg(); updateFreeBar(); updateDoorsVisual();
+  if (WORLD.train && WORLD.train.frontDetails) WORLD.train.frontDetails.visible = (mode !== 'cab');
   if (S.screen === 'game') { Sound.blip(700, 0.05, 'triangle', 0.06); tutorialEvent('cam'); }
 }
 function toggleRev(){
@@ -327,13 +345,86 @@ function toggleRev(){
   if (Math.abs(G.vel) > 0.3) { toast('정차 중에만 후진 모드로 바꿀 수 있어요'); return; }
   G.rev = !G.rev; toast(G.rev ? '↩ 후진 모드 — P1~P4로 뒤로 이동' : '➡ 전진 모드'); Sound.blip(G.rev ? 500 : 760, 0.1, 'triangle', 0.12);
 }
-function honk(){
+function honkPress(){
   if (S.screen !== 'game' || G.paused) return;
-  Sound.horn(); G.hornFlash = 0.6;
+  if (G.hornHold) return;
+  G.hornHold = true; G.hornHoldT = 0;
+  Sound.horn(0.34); G.hornFlash = 0.6;
   if (G.passing && !G.passing.greeted && G.passing.t > 0.1 && G.passing.t < G.passing.dur * 0.92){
     G.passing.greeted = true; addCoins(10); addXp(15); G.runCoins += 10; G.runXp += 15; Sound.honkBonus();
     toast('🤝 교행 인사! +10 코인 · +15 XP', 'gold');
   }
+}
+function honkRelease(){
+  const held = G.hornHoldT;
+  G.hornHold = false; G.hornHoldT = 0;
+  if (S.screen === 'game' && !G.paused && held > 0.42){ Sound.horn(1.9); toast('📯 장적 — 뿌우우우~'); }
+}
+function honk(){ honkPress(); honkRelease(); }   // API 호환 (짧은 단적)
+/* ---------- ATS/ATP 경보 · 확인 · 비상제동 (v3.1) ---------- */
+function atsReason(){
+  const sec = G.route.sections[G.secIdx];
+  const kmh = Math.abs(G.vel) * 3.6;
+  if (kmh > sec.limit + 4) return '제한속도 초과 · ' + Math.round(kmh) + ' / ' + sec.limit + ' km/h';
+  if (kmh > 12){
+    const ns = (typeof nextSignalInfo === 'function') ? nextSignalInfo() : null;
+    if (ns && ns.aspect === 'r' && ns.dist < 110) return '적신호 접근 · ' + Math.max(0, Math.round(ns.dist)) + ' m';
+    if (ns && ns.aspect === 'y' && ns.dist < 110) return '황색 신호 접근 · 감속';
+  }
+  return '';
+}
+function updateAts(dt){
+  const a = G.ats;
+  const reason = (G.paused || G.done || S.screen !== 'game') ? '' : atsReason();
+  if (!a.active){
+    a.cool = Math.max(0, a.cool - dt);
+    if (reason && a.cool <= 0){
+      a.active = true; a.type = reason; a.t = 0; a.beepT = 0; a.eb = false; G.atsCount++;
+      Sound.atsBeep();
+    }
+  } else {
+    a.t += dt; if (reason) a.type = reason;
+    a.beepT -= dt; if (a.beepT <= 0){ a.beepT = 1.15; Sound.atsBeep(); }
+    if (!reason && a.t > 0.7){ a.active = false; a.eb = false; a.cool = 1.2; }
+    else if (!a.eb && a.t > 6.0){
+      a.eb = true; G.lever = 0; updateLadder(); Sound.hiss(1);
+      toast('🛑 ATS 비상제동 체결! 「확인」을 누르고 마스콘을 다시 조작하세요');
+    }
+  }
+}
+function atsConfirm(){
+  const a = G.ats;
+  if (!a.active && !a.eb) return false;
+  a.active = false; a.cool = 2.0; a.eb = false;
+  Sound.blip(880, 0.08, 'triangle', 0.12);
+  toast('ATS 경보 확인 — 해제');
+  return true;
+}
+function onRedSignalPass(sig){
+  G.redPass = (G.redPass || 0) + 1;
+  G.lever = 0; updateLadder();
+  addCoins(-40); G.runCoins -= 40;
+  G.shake = Math.max(G.shake, 1.0);
+  Sound.atsBeep();
+  toast('🚨 적신호 통과! 비상제동 체결 · -40 🪙');
+}
+/* ---------- 주/야간 모드 ---------- */
+function toggleNight(){
+  G.night = !G.night;
+  applyNightMaterials(G.night);
+  const b = $('btnNight'); if (b){ b.textContent = G.night ? '🌙' : '☀️'; b.classList.toggle('on', G.night); }
+  toast(G.night ? '🌙 야간 모드 — 부산 야경' : '☀️ 주간 모드');
+  Sound.blip(G.night ? 392 : 784, 0.12, 'triangle', 0.1);
+}
+/* ---------- 한국어 역 안내방송 (딩동~ 차임 + 자막 배너) ---------- */
+function announceStation(st){
+  if (G.announced) return; G.announced = true;
+  Sound.announceChime();
+  const el = $('annBanner'); if (!el) return;
+  el.innerHTML = `<span class="ann-ic">🔔</span><div class="ann-body"><div class="ann-ko">이번 역은 <b>${st.ko}</b>, ${st.ko}역입니다.</div><div class="ann-en">This station is ${st.en}.</div></div>`;
+  el.classList.add('show');
+  clearTimeout(announceStation._t);
+  announceStation._t = setTimeout(() => { el.classList.remove('show'); }, 4800);
 }
 function tryOpenDoor(){
   if (S.screen !== 'game' || G.paused || G.done) return;
@@ -342,14 +433,14 @@ function tryOpenDoor(){
   if (!(Math.abs(G.vel) < 0.3 && Math.abs(G.offset) <= 9 * win)) {
     toast('정지선 ±' + Math.round(9 * win) + 'm 안에 서야 문이 열립니다'); return;
   }
-  G.door = 'opening'; Sound.chime(false); Sound.doorSlide(1);
+  G.door = 'opening'; Sound.doorChime(false); Sound.doorSlide(1);
   evaluateStop(); spawnAgents3D();
 }
 function tryCloseDoor(){
   if (S.screen !== 'game' || G.paused || G.done) return;
   if (G.door !== 'open') return;
   if (pendingLeft() > 0) { toast('승하차가 끝나야 문을 닫을 수 있어요'); return; }
-  G.door = 'closing'; Sound.chime(true); Sound.doorSlide(0);
+  G.door = 'closing'; Sound.doorChime(true); Sound.doorSlide(0);
   tutorialEvent('closed');
 }
 function onDoorsClosed(){
@@ -386,7 +477,8 @@ function startPassing(){
   G.passing = { t: 0, dur: 2.4, greeted: false };
   G.shake = Math.max(G.shake, 0.9); Sound.whoosh(); Sound.blip(185, 0.45, 'sawtooth', 0.06);
   startPassing3D();
-  toast('🚆 교행 열차 접근! 경적을 울려 인사해 보세요');
+  const fk = WORLD.pass && WORLD.pass.kind === 'freight';
+  toast(fk ? '🚛 컨테이너 화물열차 접근! 경적을 울려 인사해 보세요' : '🚆 교행 열차 접근! 경적을 울려 인사해 보세요');
 }
 
 /* ============================================================
@@ -417,8 +509,10 @@ function onNextStop(){
   clearAgents();
   G.secIdx++; G.pos = 0; G.vel = 0; G.lever = 5; G.rev = false; G.door = 'closed'; G.doorT = 0; G.stopEval = null;
   G.aTotal = 0; G.bTotal = 0; G.alightDone = 0; G.boardDone = 0; G.passing = null; G.atStation = false;
+  G.ats = { active:false, type:'', t:0, beepT:0, cool:0, eb:false }; G.announced = false;
   setupSection();
   rebuildWorld(G.route, G.secIdx);
+  applyNightMaterials(G.night);
   updateLadder(); updateDoorsVisual();
   toast('다음 역: ' + G.route.stations[G.secIdx + 1].ko + '역');
 }
@@ -460,6 +554,7 @@ function updateGame(dt){
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 2.6);
   if (G.bannerT > 0) { G.bannerT -= dt; if (G.bannerT <= 0) $('stBanner').classList.add('off'); }
   if (G.interlockWarn > 0) G.interlockWarn -= dt;
+  if (G.hornHold) G.hornHoldT += dt;
 
   // ---- physics ----
   const lv = G.lever; let powered = false;
@@ -497,7 +592,9 @@ function updateGame(dt){
   }
   const dist = G.stopAt - G.pos;
   if (!G.bannerShown && dist < 170 && dist > 0 && !G.stopEval && G.secIdx + 1 < route.stations.length){
-    G.bannerShown = true; showBanner(route.stations[G.secIdx + 1], G.secIdx === route.sections.length - 1);
+    G.bannerShown = true; const nst = route.stations[G.secIdx + 1];
+    showBanner(nst, G.secIdx === route.sections.length - 1);
+    announceStation(nst);
   }
 
   // ---- doors ----
@@ -515,10 +612,21 @@ function updateGame(dt){
   if (sec.passes){ for (let i = 0; i < sec.passes.length; i++){ if (!G.passFlags[i] && G.vel > 2.5 && frac >= sec.passes[i]){ G.passFlags[i] = true; startPassing(); } } }
   if (G.passing){ G.passing.t += dt; if (G.passing.t >= G.passing.dur) G.passing = null; }
 
-  // ---- overspeed / clacks ----
+  // ---- overspeed / rail joints (v3.1: 덜컹-덜컹 2연타 · 철교/분기부 강화) ----
   if (Math.abs(G.vel) * 3.6 > sec.limit + 4) G.overspeedT += dt; else G.overspeedT = Math.max(0, G.overspeedT - dt * 2);
   const ci = Math.floor(G.pos / 14);
-  if (ci !== G.clackIdx){ G.clackIdx = ci; if (Math.abs(G.vel) > 2.5) Sound.clack(clamp(Math.abs(G.vel) / 18, 0.25, 1)); }
+  if (ci !== G.clackIdx){
+    G.clackIdx = ci;
+    if (Math.abs(G.vel) > 2.5){
+      const sk2 = currentSceneKey(sec, G.pos / sec.len);
+      const boost = (sk2 === 'bridge' || sk2 === 'bridge_river') || G.pos < 24 || (G.stopAt - G.pos) < 24;
+      Sound.joint(Math.abs(G.vel) / 22, boost);
+    }
+  }
+
+  // ---- 자동 폐색 신호기 연동 · ATS/ATP 경보 ----
+  updateSignals(dt);
+  updateAts(dt);
 }
 function updateAudio(){
   if (!Sound.ready) return;
@@ -543,6 +651,9 @@ function updateWorldFrame(dt){
   updateWaiters(dt);
   updateStreetLife(dt);
   updatePassing3D(dt);
+  updateCrossings(dt);
+  updateStationLed(dt);
+  updateSparks(dt);
   updateCab3D(dt);
   updateCamera3D(dt);
   updateEnvironmentLighting(dt);
@@ -604,7 +715,13 @@ function bindEvents(){
   $('btnTut').addEventListener('click', () => { Sound.init(); Sound.resume(); startRun('line2', { tutorial: true }); });
   $('btnMute').addEventListener('click', () => { Sound.init(); Sound.setMuted(!Sound.muted); $('btnMute').textContent = Sound.muted ? '🔇' : '🔊'; });
   $('viewSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => setCam(b.dataset.cam)));
-  $('btnHorn').addEventListener('click', honk);
+  const hornBtn = $('btnHorn');
+  hornBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); honkPress(); });
+  hornBtn.addEventListener('pointerup', () => honkRelease());
+  hornBtn.addEventListener('pointercancel', () => honkRelease());
+  hornBtn.addEventListener('pointerleave', () => { if (G.hornHold) honkRelease(); });
+  $('btnNight').addEventListener('click', toggleNight);
+  $('btnAtsConfirm').addEventListener('click', (e) => { e.stopPropagation(); atsConfirm(); });
   $('btnDoorOpen').addEventListener('click', tryOpenDoor);
   $('btnDoorClose').addEventListener('click', tryCloseDoor);
   $('btnRev').addEventListener('click', toggleRev);
@@ -654,11 +771,14 @@ function bindEvents(){
     if (e.key === 'ArrowUp') { setLever(G.lever + 1); e.preventDefault(); }
     else if (e.key === 'ArrowDown') { setLever(G.lever - 1); e.preventDefault(); }
     else if (e.key === '1') setCam('cab'); else if (e.key === '2') setCam('external'); else if (e.key === '3') setCam('door'); else if (e.key === '4') setCam('free');
-    else if (e.key === ' ') { honk(); e.preventDefault(); }
+    else if (e.key === ' ') { if (!e.repeat) honkPress(); e.preventDefault(); }
     else if (e.key === 'o' || e.key === 'O') tryOpenDoor(); else if (e.key === 'c' || e.key === 'C') tryCloseDoor();
+    else if (e.key === 'n' || e.key === 'N') toggleNight();
+    else if (e.key === 'a' || e.key === 'A') { atsConfirm(); }
     else if (e.key === 'm' || e.key === 'M') { Sound.init(); Sound.setMuted(!Sound.muted); $('btnMute').textContent = Sound.muted ? '🔇' : '🔊'; }
     else if (e.key === 'r' || e.key === 'R') toggleRev();
   });
+  window.addEventListener('keyup', (e) => { if (e.key === ' ' && S.screen === 'game') honkRelease(); });
 }
 
 /* ============================================================
@@ -690,6 +810,20 @@ window.__BM = {
       triangles: renderer ? renderer.info.render.triangles : 0, calls: renderer ? renderer.info.render.calls : 0,
       ctxLost: window.__ctxLost || 0, ctxRestored: window.__ctxRestored || 0,
       softwareGL: IS_SOFTWARE, rendererName: window.__GL_RENDERER || '',
+      ver: window.__BM_VER || '',
+      night: G.night, nightF: G.nightF,
+      ats: G.ats.active, atsType: G.ats.type, atsT: G.ats.t, atsEb: G.ats.eb, atsCount: G.atsCount, atsCool: G.ats.cool, redPass: G.redPass,
+      signals: WORLD.signals.map(s => ({ z: Math.round(s.z), a: s.aspect })),
+      nextSignal: (typeof nextSignalInfo === 'function' ? nextSignalInfo() : null),
+      crossing: WORLD.crossings.length ? { z: Math.round(WORLD.crossings[0].z), active: WORLD.crossings[0].active, arm: Math.round(WORLD.crossings[0].arms[0].rotation.x * 100) / 100, cars: WORLD.crossings[0].cars.filter(c => c.visible).length } : null,
+      crossings: WORLD.crossings.length,
+      stopMarkers: WORLD.stopMarkers.map(m => m.label),
+      ledScroll: WORLD.ledScroll ? { off: Math.round(WORLD.ledScroll.tex.offset.x * 10000) / 10000, on: WORLD.ledScroll.mat.color.r } : null,
+      spark: WORLD.sparks ? WORLD.sparks.alive : 0, hasSparks: !!WORLD.sparks,
+      passKind: WORLD.pass ? WORLD.pass.kind : null, passKey: WORLD.passKey,
+      ktxStyle: WORLD.train ? WORLD.train.style : '',
+      frontVisible: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.visible : null,
+      frontKids: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.children.length : 0,
       err: (window.__updErr || window.__worldErr || window.__renderErr || window.__audErr || window.__showErr || window.__hudErr || null)
     };
   },
@@ -702,7 +836,9 @@ window.__BM = {
     const sec = G.route.sections[G.secIdx];
     G.pos = clamp(frac * sec.len, 0, sec.len); G.vel = (kmh || 0) / 3.6; G.door = 'closed'; G.doorT = 0; G.agents = [];
     G.stopEval = null; G.passing = null; G.atStation = false; G.bannerShown = true; G.paused = false; G.camTrans = 0; G.done = false;
+    G.ats = { active:false, type:'', t:0, beepT:0, cool:0, eb:false }; G.announced = false; G.hornHold = false; G.hornHoldT = 0;
     rebuildWorld(G.route, G.secIdx);
+    applyNightMaterials(G.night);
     updateDoorsVisual();
   },
   addCoins(n){ addCoins(n); },
@@ -728,6 +864,12 @@ window.__BM = {
       peds: WORLD.peds.map(q => ({ z: q.person.position.z, zRel: q.zRel, x: q.person.position.x, moving: q.person.userData.moving })) };
   },
   openShop(){ setScreen('shop'); }, openRoutes(){ setScreen('routes'); }, toTitle(){ setScreen('title'); },
+  toggleNight(v){ if (v === undefined) toggleNight(); else if (!!v !== G.night) toggleNight(); return G.night; },
+  atsConfirm(){ return atsConfirm(); },
+  setFreightChance(p){ G.freightChance = p === undefined ? 0.5 : +p; },
+  setFreightForce(v){ G.freightForce = v || null; },
+  honkPress(){ honkPress(); }, honkRelease(){ honkRelease(); },
+  honk(mode){ if (mode === 'long'){ G.hornHold = true; G.hornHoldT = 1; honkRelease(); } else honk(); },
   startRun(id, opts){ startRun(id, opts || {}); },
   selectRoute(id){ S.selRoute = id; updateTitle(); },
   resetAll(){

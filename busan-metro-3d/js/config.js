@@ -3,7 +3,7 @@
    (순수 Three.js 3D · 사진 에셋 0 · localStorage 키 100% 보존)
    ============================================================ */
 'use strict';
-window.__BM_VER = '3.0';
+window.__BM_VER = '3.1';
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
 const lerp = (a,b,t)=> a+(b-a)*t;
@@ -149,18 +149,50 @@ const Sound = {
   },
   clack(v){ const k = clamp(v, 0.2, 1); this.noiseBurst('bandpass', 1100, 700, 0.07, 0.20*k, 0, 1.4); this.blip(72, 0.09, 'sine', 0.22*k); },
   hiss(v){ this.noiseBurst('highpass', 2600, 1200, 0.55, 0.16*clamp(v, 0.3, 1), 0, 0.7); },
-  horn(){
+  /* 기적 2종: 단적(짧은 탭 0.32초) / 장적(길게 누르기 1.9초) */
+  horn(dur){
     if (!this.ready) return; const c = this.ctx, t = c.currentTime;
+    const hold = dur === undefined ? 0.34 : dur; const tail = hold > 0.9 ? 0.5 : 0.24; const total = hold + tail;
     [311, 370, 466].forEach((f, i) => {
-      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f*0.955, t); o.frequency.linearRampToValueAtTime(f, t + 0.09);
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700;
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f*0.93, t); o.frequency.linearRampToValueAtTime(f, t + 0.07);
+      o.frequency.setValueAtTime(f, t + hold); o.frequency.linearRampToValueAtTime(f*0.95, t + total);
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1750;
       const g = c.createGain(); o.connect(lp); lp.connect(g); g.connect(this.master);
-      const pk = i === 2 ? 0.055 : 0.13;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(pk, t + 0.04); g.gain.setValueAtTime(pk, t + 0.62); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.86);
-      o.start(t); o.stop(t + 0.92);
+      const pk = i === 2 ? 0.06 : 0.14;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(pk, t + 0.035); g.gain.setValueAtTime(pk, t + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + total);
+      o.start(t); o.stop(t + total + 0.06);
     });
   },
   chime(close){ const n = close ? [784, 622] : [622, 784]; n.forEach((f, i) => this.blip(f, 0.32, 'triangle', 0.22, i*0.22)); },
+  /* 도어 차임벨 — 한국 지하철 '딩-동-댕-동' 4음 + 닫힘 경고음 */
+  doorChime(close){
+    const notes = close ? [784, 698, 659, 587] : [587, 659, 698, 784];
+    notes.forEach((f, i) => { this.blip(f, 0.26, 'triangle', 0.18, i * 0.17); this.blip(f * 2, 0.16, 'sine', 0.05, i * 0.17); });
+    if (close){ for (let k = 0; k < 3; k++) this.blip(1040, 0.08, 'square', 0.045, 0.74 + k * 0.16); }
+  },
+  /* 역 안내방송 딩동~ 차임 */
+  announceChime(){
+    [659.25, 523.25].forEach((f, i) => { this.blip(f, 0.55, 'sine', 0.16, i * 0.34); this.blip(f * 2, 0.36, 'triangle', 0.05, i * 0.34); });
+    this.blip(392, 0.7, 'sine', 0.06, 0.68);
+  },
+  /* 레일 이음매 덜컹-덜컹 (2연타, 속도 비례) */
+  joint(v, boost){
+    const k = clamp(v, 0.25, 1) * (boost ? 1.45 : 1);
+    this.noiseBurst('bandpass', 900, 480, 0.075, Math.min(0.34, 0.2 * k), 0, 1.2);
+    this.blip(64, 0.085, 'sine', Math.min(0.4, 0.24 * k));
+    this.noiseBurst('bandpass', 780, 420, 0.065, Math.min(0.3, 0.17 * k), 0.095, 1.2);
+    this.blip(58, 0.075, 'sine', Math.min(0.36, 0.2 * k), 0.095);
+  },
+  /* ATS 경보음 삐비빅! */
+  atsBeep(){
+    for (let k = 0; k < 2; k++){ this.blip(1320, 0.11, 'square', 0.09, k * 0.2); this.blip(1760, 0.11, 'square', 0.09, k * 0.2); }
+  },
+  /* 철도 건널목 경종 땡-땡-땡 */
+  crossBell(){
+    for (let k = 0; k < 3; k++){ this.blip(1180, 0.075, 'square', 0.055, k * 0.115); this.blip(1560, 0.06, 'triangle', 0.05, k * 0.115); }
+  },
+  spark(){ this.noiseBurst('highpass', 3200, 5200, 0.06, 0.05, 0, 0.8); this.blip(2200, 0.04, 'sawtooth', 0.035); },
   doorSlide(open){ this.noiseBurst('bandpass', open ? 500 : 900, open ? 1100 : 350, 0.5, 0.14, 0.05, 0.9); },
   fanfare(){ [523, 659, 784, 1046].forEach((f, i) => this.blip(f, 0.28, 'triangle', 0.22, i*0.11)); },
   coin(){ this.blip(1320, 0.09, 'sine', 0.2); this.blip(1760, 0.16, 'sine', 0.18, 0.07); },
@@ -180,7 +212,9 @@ const G = {
   stopEval:null, stopEvals:[], runCoins:0, runXp:0, runPax:0,
   passFlags:[], passing:null, paused:false, time:0, clackIdx:0, overspeedT:0, hornFlash:0, shake:0, interlockWarn:0,
   bannerT:0, bannerShown:false, stopAt:290, tut:{ active:false, step:0 }, speedRatio:0,
-  hold:false, _dt:0.016, done:false
+  hold:false, _dt:0.016, done:false,
+  night:false, nightF:0, ats:{ active:false, type:'', t:0, beepT:0, cool:0, eb:false }, atsCount:0, redPass:0,
+  freightChance:0.5, freightForce:null, crossingAlarm:0, announced:false, hornHold:false, hornHoldT:0
 };
 function activeTrain(){ const r = G.route; return TRAINS[r && r.trainKey ? r.trainKey : M.active]; }
 function pendingLeft(){ return Math.max(0, (G.aTotal - G.alightDone) + (G.bTotal - G.boardDone)); }

@@ -244,6 +244,54 @@ function buildTextures(){
     }, { wrap:true });
   })();
 
+  /* ---- 야경용 창문 텍스처 (v3.1 주/야간 모드: 어두운 외벽 + 대부분의 창이 밝게 켜짐) ---- */
+  function windowsNight(cols, rows, opts2){
+    opts2 = opts2 || {};
+    return cvsTex(512, 512, (g,w,h) => {
+      const r = _rng((opts2.seed || 31) + 777);
+      g.fillStyle = opts2.bg || '#141c26'; g.fillRect(0,0,w,h);
+      const cw = w/cols, ch = h/rows, pad = opts2.pad === undefined ? 3 : opts2.pad;
+      for (let rr=0; rr<rows; rr++) for (let c=0; c<cols; c++){
+        const x = c*cw, y = rr*ch;
+        g.fillStyle = opts2.frame || '#1c2630'; g.fillRect(x+1, y+1, cw-2, ch-2);
+        const k = r();
+        if (k < 0.62){
+          const cols2 = ['#ffe2a0', '#ffd27a', '#fff0c4', '#ffcf6a', '#d8ecff'];
+          g.fillStyle = cols2[(r()*cols2.length)|0];
+          g.fillRect(x+pad, y+pad, cw-pad*2, ch-pad*2);
+          if (r() < 0.4){ g.fillStyle = 'rgba(40,30,10,0.35)'; g.fillRect(x+pad, y+pad, (cw-pad*2)*(0.2+r()*0.4), ch-pad*2); }
+        } else {
+          g.fillStyle = k < 0.85 ? '#1b2c44' : '#122036';
+          g.fillRect(x+pad, y+pad, cw-pad*2, ch-pad*2);
+        }
+      }
+      if (opts2.vfin){ g.fillStyle = opts2.vfin; for (let c=0;c<=cols;c++) g.fillRect(c*cw-1.5, 0, 3, h); }
+    }, { wrap:true });
+  }
+  TEX.winA_n = windowsNight(6, 12, { seed: 11 });
+  TEX.winB_n = windowsNight(8, 16, { seed: 12 });
+  TEX.winC_n = windowsNight(4, 9, { seed: 13 });
+  TEX.winD_n = windowsNight(7, 18, { seed: 14, pad: 2, vfin:'#2a3f4f' });
+  TEX.winE_n = windowsNight(5, 20, { seed: 15, pad: 2, vfin:'#26414e' });
+  TEX.winF_n = windowsNight(6, 14, { seed: 16, pad: 3 });
+  TEX.store_n = cvsTex(512, 256, (g,w,h) => {
+    const r = _rng(78);
+    g.fillStyle = '#161c22'; g.fillRect(0,0,w,h);
+    g.fillStyle = '#0e1216'; g.fillRect(0,0,w,26);
+    const signs = ['#ff6b5c','#ffd45c','#5cc0ff','#63e89a','#ffffff','#e08cf5'];
+    const n = 4, sw = w/n;
+    for (let i=0;i<n;i++){
+      const x = i*sw;
+      const gg = g.createLinearGradient(x+8, 44, x+sw-8, 236);
+      gg.addColorStop(0,'#fff3c4'); gg.addColorStop(0.4,'#ffd98a'); gg.addColorStop(1,'#7a5a2a');
+      g.fillStyle = gg; g.fillRect(x+8, 44, sw-16, 188);
+      g.fillStyle = 'rgba(30,20,5,0.35)'; for (let k=0;k<3;k++) g.fillRect(x+18+k*((sw-36)/3), 96, (sw-50)/3, 110);
+      g.fillStyle = '#0e1216'; g.fillRect(x-2, 40, 6, 204); g.fillRect(x+sw-4, 40, 6, 204);
+      g.fillStyle = signs[(r()*signs.length)|0]; g.fillRect(x+12, 4, sw-24, 22);
+      g.fillStyle = '#10151a'; for (let k=0;k<4;k++) g.fillRect(x+22+k*((sw-56)/4), 9, (sw-70)/4, 12);
+    }
+  }, { wrap:true });
+
   /* ---- 점자블록 ---- */
   TEX.tactile = cvsTex(64, 64, (g,w,h) => {
     g.fillStyle = '#efc11a'; g.fillRect(0,0,w,h);
@@ -417,6 +465,53 @@ function makeDistanceSign(text){
     g.fillText(String(text), w/2, h/2 + 4);
   });
   return _distSignCache[key];
+}
+/* 정차 위치 목표판 (4량 / 6량 / 8량 / 정지) */
+let _stopMarkCache = {};
+function makeStopMarkerTexture(label){
+  if (_stopMarkCache[label]) return _stopMarkCache[label];
+  _stopMarkCache[label] = cvsTex(256, 320, (g,w,h) => {
+    const isStop = label === '정지';
+    g.fillStyle = isStop ? '#d7352e' : '#12326e'; g.fillRect(0,0,w,h);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 10; g.strokeRect(6,6,w-12,h-12);
+    for (let i=0;i<8;i++){ g.fillStyle = i % 2 ? '#16181a' : '#f2c21b'; g.fillRect(10 + i*((w-20)/8), 12, (w-20)/8, 26); }
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = "900 " + (isStop ? '128px' : '96px') + " Pretendard, 'Noto Sans CJK KR', sans-serif";
+    g.fillText(label, w/2, isStop ? 150 : 132);
+    g.font = "700 44px 'Barlow Condensed', Pretendard, sans-serif"; g.fillStyle = 'rgba(255,255,255,0.92)';
+    g.fillText(isStop ? 'STOP' : label.replace('량',' CAR'), w/2, 252);
+    g.fillStyle = isStop ? '#ffd24a' : '#8df5a2';
+    g.beginPath(); g.moveTo(w/2, 270); g.lineTo(w/2 - 26, 300); g.lineTo(w/2 + 26, 300); g.closePath(); g.fill();
+  });
+  return _stopMarkCache[label];
+}
+/* PSD 상단 스크롤 LED 전광판 ('곧 열차가 들어옵니다') */
+function makeScrollLedTexture(){
+  const t = cvsTex(1024, 96, (g,w,h) => {
+    g.fillStyle = '#05080a'; g.fillRect(0,0,w,h);
+    const txt = '곧 열차가 들어옵니다   ●   안전선 밖으로 물러서 주세요   ●   ';
+    g.font = "900 60px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillStyle = '#ffb62a'; g.fillText(txt, 4, h/2 + 2);
+    g.fillStyle = '#7dff9a'; g.fillRect(0, 0, w, 4); g.fillRect(0, h - 4, w, 4);
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    for (let y=0;y<h;y+=6) g.fillRect(0,y,w,2);
+    for (let x=0;x<w;x+=6) g.fillRect(x,0,2,h);
+  });
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+/* 철길 건널목 표지판 */
+let _crossSignTex = null;
+function makeCrossingSignTexture(){
+  if (_crossSignTex) return _crossSignTex;
+  _crossSignTex = cvsTex(256, 256, (g,w,h) => {
+    g.fillStyle = '#f4c51d'; g.fillRect(0,0,w,h);
+    g.strokeStyle = '#16181a'; g.lineWidth = 14; g.strokeRect(8,8,w-16,h-16);
+    g.fillStyle = '#16181a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = "900 76px Pretendard, 'Noto Sans CJK KR', sans-serif";
+    g.fillText('철길', w/2, 84); g.fillText('건널목', w/2, 176);
+  });
+  return _crossSignTex;
 }
 /* 출입문 문짝 텍스처 (스테인리스 코러게이션 + 창/고무패킹 + 손잡이 + 띠) — v3 고해상도 */
 const _doorTexCache = {};
@@ -628,6 +723,7 @@ function buildSharedMaterials(){
   TEX.shadowMat = new THREE.MeshBasicMaterial({ map: TEX.shadow, transparent:true, depthWrite:false, color:0x000000, opacity:0.55 });
   TEX.logoMat = new THREE.MeshBasicMaterial({ map: TEX.logo, transparent:true });
   TEX.btcMat = new THREE.MeshBasicMaterial({ map: TEX.btc, transparent:true });
+  TEX.nightTex = { winA: TEX.winA_n, winB: TEX.winB_n, winC: TEX.winC_n, winD: TEX.winD_n, winE: TEX.winE_n, winF: TEX.winF_n, store: TEX.store_n };
   TEX.skyMat = makeSkyMaterial();
 }
 
@@ -641,7 +737,8 @@ function makeSkyMaterial(){
     cLow:     { value: new THREE.Color(0x93a89c) },
     sunDir:   { value: new THREE.Vector3(0.48, 0.78, 0.24).normalize() },
     sunCol:   { value: new THREE.Color(0xfff2d0) },
-    uTime:    { value: 0 }
+    uTime:    { value: 0 },
+    uNight:   { value: 0 }
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -658,7 +755,7 @@ function makeSkyMaterial(){
       'precision highp float;',
       'varying vec3 vDir;',
       'uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cHor; uniform vec3 cLow;',
-      'uniform vec3 sunDir; uniform vec3 sunCol; uniform float uTime;',
+      'uniform vec3 sunDir; uniform vec3 sunCol; uniform float uTime; uniform float uNight;',
       'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }',
       'float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);',
       '  return mix(mix(hash(i), hash(i+vec2(1.0,0.0)), f.x), mix(hash(i+vec2(0.0,1.0)), hash(i+vec2(1.0,1.0)), f.x), f.y); }',
@@ -674,6 +771,12 @@ function makeSkyMaterial(){
       '  col += sunCol * (pow(sdot, 64.0) * 0.42 + pow(sdot, 9.0) * 0.16);',
       '  float disc = smoothstep(0.9990, 0.9996, sdot);',
       '  col = mix(col, sunCol * 1.25, disc);',
+      '  if (uNight > 0.001 && d.y > 0.02){',
+      '    vec2 sp = floor(d.xz / (d.y * 0.85 + 0.14) * 52.0);',
+      '    float h1 = hash(sp);',
+      '    float star = step(0.9935, h1) * (0.6 + 0.4 * sin(uTime * 2.2 + h1 * 90.0));',
+      '    col += vec3(0.84, 0.90, 1.0) * star * uNight * smoothstep(0.03, 0.30, d.y);',
+      '  }',
       (low ? '  gl_FragColor = vec4(col, 1.0);\n}' :
       ['  if (d.y > 0.015){',
       '    vec2 cp = d.xz / (d.y + 0.17) * 1.25 + vec2(uTime * 0.0045, uTime * 0.0022);',
@@ -682,7 +785,8 @@ function makeSkyMaterial(){
       '    float cl = smoothstep(0.50, 0.86, n * 0.82 + n2 * 0.26);',
       '    float fade = smoothstep(0.015, 0.22, d.y);',
       '    vec3 cc = mix(vec3(0.83,0.88,0.95), vec3(1.0,0.99,0.95), smoothstep(0.55, 0.95, n + n2*0.25));',
-      '    cc += sunCol * pow(sdot, 5.0) * 0.35;',
+      '    cc *= mix(1.0, 0.20, uNight);',
+      '    cc += sunCol * pow(sdot, 5.0) * 0.35 * (1.0 - uNight * 0.75);',
       '    col = mix(col, cc, cl * fade * 0.92);',
       '  }',
       '  gl_FragColor = vec4(col, 1.0);',
