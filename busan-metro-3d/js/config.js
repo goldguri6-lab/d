@@ -3,7 +3,7 @@
    (순수 Three.js 3D · 사진 에셋 0 · localStorage 키 100% 보존)
    ============================================================ */
 'use strict';
-window.__BM_VER = '2.0';
+window.__BM_VER = '3.0';
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
 const lerp = (a,b,t)=> a+(b-a)*t;

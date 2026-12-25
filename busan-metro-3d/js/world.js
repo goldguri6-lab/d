@@ -18,12 +18,22 @@ function repMat(key, rx, ry, extra){
   const k = key + '|' + rx.toFixed(2) + '|' + ry.toFixed(2) + '|' + (extra ? JSON.stringify(extra) : '');
   if (_repMatCache[k]) return _repMatCache[k];
   const base = TEX.mat[key];
+  if (!base) return stdMat(0x8a9298, 0.8, 0);
+  if (base._nomap){
+    const m = base.clone();
+    if (extra && typeof extra.color === 'number') m.color.setHex(extra.color);
+    _repMatCache[k] = m; return m;
+  }
   const t = base.map.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
   const m = base.clone(); m.map = t;
+  if (base.bumpMap){
+    const bt = base.bumpMap.clone(); bt.needsUpdate = true; bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.repeat.set(rx, ry);
+    m.bumpMap = bt;
+  }
   if (extra){
-    for (const k in extra){
-      if (k === 'color' && typeof extra.color === 'number') m.color.setHex(extra.color);
-      else m[k] = extra[k];
+    for (const k2 in extra){
+      if (k2 === 'color' && typeof extra.color === 'number') m.color.setHex(extra.color);
+      else m[k2] = extra[k2];
     }
   }
   _repMatCache[k] = m;
@@ -51,24 +61,39 @@ function addTracksToMerger(m, z0, z1){
     m.box('gloss', 0xd2d9df, 0.098, 0.05, L, rx, -0.025, zc);    // 레일 두부(반짝이는 상단 러닝면, 상단 y=0)
   }
 }
-function addSleepers(group, z0, z1, yBase){
+const CLIP_MAT = new THREE.MeshStandardMaterial({ color:0x3a4046, roughness:0.55, metalness:0.6 });
+function addSleepers(group, z0, z1, yBase, clips){
   // 0.8m 간격 반복 침목 — 64m 청크로 나눠 인스턴싱(프러스텀 컬링으로 부담 감소)
   const step = 0.8, chunkLen = 64;
   for (let cz0 = z0; cz0 < z1; cz0 += chunkLen){
     const cz1 = Math.min(z1, cz0 + chunkLen);
     const n = Math.max(1, Math.floor((cz1 - cz0) / step));
     const inst = new THREE.InstancedMesh(G_BOX, SLEEPER_MAT, (n + 1) * 2);
-    const mat = new THREE.Matrix4(); let idx = 0;
+    const clipInst = clips ? new THREE.InstancedMesh(G_BOX, CLIP_MAT, (n + 1) * 8) : null;
+    const mat = new THREE.Matrix4(); let idx = 0, cidx = 0;
     for (const tx of [0, -3.8]){
       for (let i = 0; i < n + 1; i++){
         const z = cz0 + i * step + 0.3;
         mat.compose(new THREE.Vector3(tx, (yBase || 0) - 0.16, z), new THREE.Quaternion(), new THREE.Vector3(2.5, 0.14, 0.26));
         inst.setMatrixAt(idx++, mat);
+        if (clipInst){
+          for (const sx of [-0.72, 0.72]){
+            mat.compose(new THREE.Vector3(tx + sx, (yBase || 0) - 0.075, z), new THREE.Quaternion(), new THREE.Vector3(0.30, 0.055, 0.20));
+            clipInst.setMatrixAt(cidx++, mat);
+            mat.compose(new THREE.Vector3(tx + sx + (sx > 0 ? 0.17 : -0.17), (yBase || 0) - 0.055, z), new THREE.Quaternion(), new THREE.Vector3(0.06, 0.06, 0.10));
+            clipInst.setMatrixAt(cidx++, mat);
+          }
+        }
       }
     }
     inst.count = idx; inst.instanceMatrix.needsUpdate = true;
     if (inst.computeBoundingSphere) inst.computeBoundingSphere();
     group.add(inst);
+    if (clipInst){
+      clipInst.count = cidx; clipInst.instanceMatrix.needsUpdate = true;
+      if (clipInst.computeBoundingSphere) clipInst.computeBoundingSphere();
+      group.add(clipInst);
+    }
   }
 }
 function addBallast(group, z0, z1, yBase){
@@ -121,52 +146,129 @@ function addBuilding(group, x, z, w, h, d, texKey, roofColor){
 }
 
 /* ============================================================
-   터널 구간
+   터널 구간 (v3.0: 곡면 아치 세그먼트 + 대피 통로/난간 + 케이블 트레이 + 형광등 + 3색 신호기)
    ============================================================ */
+function tunnelArchPts(){
+  const pts = [[7.1, -0.55], [7.1, 0.9], [7.1, 2.0]];
+  const cx = 0.5, cy = 2.0, rx = 6.6, ry = 4.85;
+  for (let i = 1; i <= 16; i++){ const a = Math.PI * i / 16; pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); }
+  pts.push([-6.1, 2.0], [-6.1, 0.9], [-6.1, -0.55]);
+  return pts;
+}
+function addTunnelTube(group, z0, z1, pts){
+  const tubeRaw = ribbonGeometry(pts, z0, z1, 5.2, 4.2);
+  const tube = new THREE.Mesh(tubeRaw, repMat('wall', 1, 1));
+  tube.userData.disposable = true; group.add(tube);
+}
 function buildTunnelZone(group, z0, z1){
   const L = z1 - z0, zc = (z0 + z1) / 2;
   if (L < 4) return;
-  // 아치형 터널 튜브 (안쪽 면 렌더 → 밖에서 보면 컷어웨이)
-  const arch = [
-    [7.2,-0.55],[7.2,2.2],[6.9,3.9],[6.0,5.3],[3.7,6.3],[1.7,6.8],[-0.7,6.8],[-2.7,6.3],[-5.0,5.3],[-5.9,3.9],[-6.2,2.2],[-6.2,-0.55]
-  ];
-  const tubeRaw = ribbonGeometry(arch, z0, z1, 6, 6);
-  const tube = new THREE.Mesh(tubeRaw, TEX.mat.wall);
-  tube.userData.disposable = true; group.add(tube);
+  const pts = tunnelArchPts();
+  addTunnelTube(group, z0, z1, pts);
 
   const m = new Merger();
-  // 바닥
-  m.box('matte', 0x434c52, 13.4, 0.2, L, 0.5, -0.65, zc);
+  // 바닥 · 중앙 배수로(그레이팅)
+  m.box('matte', 0x3d464c, 13.2, 0.2, L, 0.5, -0.66, zc);
+  m.box('matte', 0x1c2226, 0.46, 0.1, L, 0.5, -0.55, zc);
+  for (let z = z0 + 1.5; z < z1; z += 3.0) m.box('metal', 0x4d555b, 0.42, 0.03, 0.1, 0.5, -0.49, z);
   addTracksToMerger(m, z0, z1);
-  // 양쪽 배수로/점검 통로
-  m.box('matte', 0x353d42, 0.9, 0.22, L, -5.7, -0.5, zc);
-  m.box('matte', 0x353d42, 0.9, 0.22, L, 6.7, -0.5, zc);
-  // 벽면 케이블 트레이 · 배관
-  m.box('matte', 0x1d2327, 0.14, 0.12, L, 7.08, 3.45, zc);
-  m.box('matte', 0x1d2327, 0.12, 0.1, L, 7.05, 4.05, zc);
-  m.box('metal', 0x5d6a72, 0.16, 0.16, L, -6.02, 1.9, zc);
-  m.box('metal', 0x4f5b62, 0.12, 0.12, L, -6.05, 2.33, zc);
-  // 천장 형광등 스트립 (12m 간격)
-  for (let z = z0 + 6; z < z1; z += 12){
-    m.box('matte', 0x2c3338, 0.9, 0.1, 4.0, -1.9, 6.63, z);
-    m.box('emit', 0xfff2c2, 0.5, 0.06, 3.5, -1.9, 6.56, z);
-    m.box('emit', 0xfff2c2, 0.42, 0.05, 2.6, 0.0, 6.78, z);
+  // 양측 비상 대피 통로 + 금속 난간
+  for (const sde of [-1, 1]){
+    const wx = sde > 0 ? 6.42 : -5.42;
+    m.box('matte', 0x555f66, 1.3, 0.24, L, wx, -0.5, zc);
+    m.box('metal', 0x8a9298, 0.05, 0.04, L, wx - sde * 0.62, -0.36, zc);         // 미끄럼 방지 엣지
+    const rx = wx - sde * 0.6;
+    m.box('metal', 0x9aa2a8, 0.055, 0.055, L, rx, 0.52, zc);                      // 상부 난간
+    m.box('metal', 0x7a8288, 0.045, 0.045, L, rx, 0.05, zc);                      // 중간 난간
+    for (let z = z0 + 1.5; z < z1; z += 3.4) m.box('metal', 0x7a8288, 0.06, 0.98, 0.06, rx, 0.03, z);
   }
-  // 신호기 (90m 간격, 좌측 벽)
+  // 아치 세그먼트 링 (콘크리트 리브 — 8m 간격)
+  for (let z = z0 + 4; z < z1; z += 8){
+    for (let i = 0; i < 8; i++){
+      const a0 = Math.PI * 2 * i / 16, a1 = Math.PI * 2 * (i + 1) / 16;
+      const p0 = [0.5 + 6.52 * Math.cos(a0), 2.0 + 4.8 * Math.sin(a0)];
+      const p1 = [0.5 + 6.52 * Math.cos(a1), 2.0 + 4.8 * Math.sin(a1)];
+      m.strut('matte', 0x66727a, p0[0], p0[1], z, p1[0], p1[1], z, 0.16, 0.14);
+    }
+  }
+  // 벽면 고압 케이블 트레이 3단 + 케이블 다발 (우측 벽) + 배관 (좌측 벽)
+  for (const ty of [2.5, 2.9, 3.3]){
+    m.box('metal', 0x8a939a, 0.34, 0.05, L, 6.86, ty, zc);
+    m.box('metal', 0x8a939a, 0.04, 0.14, L, 6.7, ty + 0.05, zc);
+    const cc = [0x39434b, 0x55606a, 0x6a5140];
+    for (let k = 0; k < 3; k++) m.box('matte', cc[k], 0.16, 0.075, L, 6.86, ty + 0.08 + k * 0.1, zc);
+  }
+  for (let z = z0 + 4; z < z1; z += 6){
+    m.box('metal', 0x4d555b, 0.62, 0.06, 0.07, 6.82, 2.44, z);
+    m.box('metal', 0x4d555b, 0.62, 0.06, 0.07, 6.82, 3.66, z);
+  }
+  for (const py of [2.0, 2.36, 2.72]){
+    addCylTo(m, 'metal', 0x5d6a72, 0.085, L, 10, -5.85, py, zc, Math.PI / 2, 0, 0);
+  }
+  for (let z = z0 + 6; z < z1; z += 9) m.box('metal', 0x4d555b, 0.5, 1.0, 0.08, -5.9, 2.38, z);
+
+  // 천장 형광등 기구 (아치 정점을 따라 9m 간격 — 케이싱 + 발광 튜브 + 반사 후광)
+  let li = 0;
+  for (let z = z0 + 5; z < z1; z += 9){
+    const fx = 0.5;
+    m.box('matte', 0x2a3136, 0.9, 0.12, 3.2, fx, 6.62, z);
+    m.box('metal', 0x59636b, 1.0, 0.06, 3.4, fx, 6.7, z);
+    m.box('emit', 0xfff6d8, 0.38, 0.07, 2.9, fx, 6.55, z);
+    m.box('emit', 0xffedb8, 0.12, 0.05, 2.8, fx - 0.26, 6.56, z);
+    m.box('emit', 0xffedb8, 0.12, 0.05, 2.8, fx + 0.26, 6.56, z);
+    const gp = new THREE.PlaneGeometry(2.8, 4.4);
+    m.put(gp, 'lamp', null, fx, 6.46, z, 1, 1, 1, Math.PI / 2, 0, 0);
+    gp.dispose();
+    li++;
+  }
+  // 자동 폐색 신호기 (3색 LED — 녹/황/적) · 90m 간격
   let sig = 0;
-  for (let z = z0 + 40; z < z1; z += 90){
-    m.box('matte', 0x15181a, 0.26, 0.62, 0.4, -5.86, 4.35, z);
-    m.cyl('metal', 0x2a2d30, 0.09, 0.09, 0.2, 8, -5.7, 4.45, z, 0, 0, Math.PI / 2);
-    m.sph('emit', (sig++ % 3 === 2) ? 0xff4a3a : 0x37ff6a, 0.075, -5.62, 4.5, z);
+  for (let z = z0 + 42; z < z1; z += 90){
+    const sx = -2.2 + (sig % 2 ? 2.6 : -0.5);
+    m.box('matte', 0x15181a, 0.34, 0.86, 0.42, sx, 4.9, z);
+    m.box('matte', 0x101316, 0.42, 0.06, 0.5, sx, 5.36, z);            // 후드
+    m.strut('metal', 0x4d555b, sx, 5.28, z, sx, 6.3, z, 0.06, 0.06);
+    const state = sig % 4; // 0:green 1:red 2:red 3:yellow
+    const cols = [0x37ff6a, 0xff4a3a, 0xff4a3a, 0xffc23a];
+    const lit = state === 0 ? 0 : (state === 3 ? 1 : 2);
+    const lensY = [5.12, 4.9, 4.68];
+    for (let k = 0; k < 3; k++){
+      m.cyl('matte', 0x202428, 0.1, 0.1, 0.06, 12, sx, lensY[k], z + 0.22, Math.PI / 2, 0, 0);
+      m.cyl(k === lit ? 'emit' : 'matte', k === lit ? cols[state] : 0x1c2428, 0.078, 0.078, 0.04, 12, sx, lensY[k], z + 0.26, Math.PI / 2, 0, 0);
+    }
+    sig++;
   }
-  // 거리 표지판 (흰 사각 + 숫자 대신 띠)
-  for (let z = z0 + 70; z < z1; z += 110){
-    m.box('matte', 0xdfe5e2, 0.06, 0.34, 0.7, 7.0, 2.0, z);
-    m.box('matte', 0x189a4c, 0.065, 0.1, 0.62, 7.0, 2.1, z);
+  // 소화전 · 비상전화 박스 (양쪽 벽 교대)
+  let hi = 0;
+  for (let z = z0 + 80; z < z1; z += 120){
+    const side = hi % 2 ? 1 : -1;
+    const hx = side > 0 ? 6.95 : -5.95;
+    m.box('matte', 0xb8322b, 0.26, 0.72, 0.6, hx, 1.5, z);
+    m.box('metal', 0xd8dee2, 0.05, 0.5, 0.5, hx - side * 0.14, 1.5, z);
+    m.box('emit', 0xff4030, 0.06, 0.06, 0.12, hx - side * 0.16, 1.92, z);
+    // 비상전화 박스
+    m.box('matte', 0xe6b93a, 0.24, 0.66, 0.5, hx, 1.5, z + 6);
+    m.box('emit', 0x53e07a, 0.05, 0.08, 0.16, hx - side * 0.13, 1.86, z + 6);
+    m.box('matte', 0x1c2226, 0.06, 0.38, 0.3, hx - side * 0.135, 1.46, z + 6);
+    hi++;
   }
-  m.build(group);
+  m.build(group, { lamp: TEX.lampGlowMat });
   addBallast(group, z0, z1, 0);
-  addSleepers(group, z0, z1, 0);
+  addSleepers(group, z0, z1, 0, true);
+
+  // 거리 표지판 (별도 캔버스 텍스처 — '1.2', '0.8', '0.4' …)
+  const dtexts = ['1.2', '0.8', '0.4', '0.0'];
+  let di = 0;
+  for (let z = z0 + 70; z < z1 - 20; z += 120){
+    const signTex = makeDistanceSign(dtexts[di % dtexts.length]);
+    WORLD.tempTextures.push(signTex);
+    const sm = new THREE.MeshBasicMaterial({ map: signTex, toneMapped: false });
+    const sp = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.36), sm);
+    sp.position.set(6.98, 2.05, z); sp.rotation.y = -Math.PI / 2; sp.userData.disposable = true; group.add(sp);
+    const sp2 = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.36), sm);
+    sp2.position.set(-5.98, 2.05, z + 8); sp2.rotation.y = Math.PI / 2; sp2.userData.disposable = true; group.add(sp2);
+    di++;
+  }
 }
 
 /* ============================================================
@@ -180,11 +282,27 @@ function buildBridgeZone(group, z0, z1, opts){
   const span = opts.span || 36, archH = opts.archH || 10.5;
   const baseH = opts.baseH || 3.0;
 
-  // 물
+  // 물 (흐르는 물결 텍스처)
   const water = new THREE.Mesh(new THREE.BoxGeometry(900, 0.12, L + 600), repMat('water', 22, (L + 600) / 46));
-  water.position.set(20, riverY, zc); group.add(water);
+  water.position.set(20, riverY, zc); water.userData.disposable = true; group.add(water);
 
   const m = new Merger();
+  // 강변 제방 (양쪽 호안) + 둔치 도로 · 가로수
+  for (const bx of [-62, 78]){
+    m.box('matte', 0x98a2a6, 2.4, 2.8, L + 600, bx, riverY + 1.2, zc);          // 제방 벽
+    m.box('matte', 0x8a9488, 46, 0.3, L + 600, bx + (bx > 0 ? 24 : -24), riverY + 2.6, zc);   // 제방 상단 둔치
+    m.box('matte', 0x7e878a, 0.24, 0.3, L + 600, bx + (bx > 0 ? -1.2 : 1.2), riverY + 2.62, zc); // 난간 커프
+    for (let z = z0 - 60; z < z1 + 60; z += 22){
+      const tx = bx + (bx > 0 ? 12 : -12) + ((z * 7) % 5) - 2;
+      m.cyl('matte', 0x5a4632, 0.2, 0.26, 3.2, 6, tx, riverY + 4.4, z);
+      m.put(G_SPH_LOW, 'matte', 0x2f6b3a, tx, riverY + 6.9, z, 2.2, 2.0, 2.2);
+      m.put(G_SPH_LOW, 'matte', 0x3a7d45, tx + 0.8, riverY + 8.0, z + 0.6, 1.5, 1.3, 1.5);
+    }
+  }
+  // 수면 반사 하이라이트 띠
+  for (let i = 0; i < 12; i++){
+    m.box('emitSoft', 0xbfe6ff, 6 + (i % 4) * 4, 0.03, 24 + (i % 3) * 12, -40 + i * 16, riverY + 0.09, zc + (i % 5 - 2) * 60);
+  }
   // 교량 상판 (도상이 드러나도록 낮춤) · 측면 거더 · 점검 통로
   m.box('matte', 0x8f979b, 10.2, 0.95, L, -0.4, -0.90, zc);
   m.box('matte', 0x7d858a, 0.2, 0.55, L, 4.62, -0.68, zc);
@@ -200,13 +318,17 @@ function buildBridgeZone(group, z0, z1, opts){
   // 하부 거더
   m.box('matte', 0x7d858a, 8.6, 0.5, L, -0.4, -1.35, zc);
 
-  // 교각
+  // 교각 (원형 코 + 수위선 오염띠 + 캡빔)
   for (let z = z0 + 12; z < z1; z += 38){
     for (const px of [-3.2, 2.4]){
-      m.box('matte', 0x8a9296, 1.7, (-1.45) - riverY, 2.3, px, (riverY - 1.45) / 2, z);
+      m.box('matte', 0x8e979b, 1.7, (-1.45) - riverY, 2.3, px, (riverY - 1.45) / 2, z);
+      m.cyl('matte', 0x8e979b, 0.86, 0.86, 2.3, 12, px, (riverY - 1.45) / 2, z, 0, 0, 0);
+      m.cyl('matte', 0x8e979b, 0.86, 0.86, (-1.45) - riverY, 12, px, (riverY - 1.45) / 2, z);
+      m.box('matte', 0x55605f, 1.9, 0.55, 2.5, px, riverY + 0.55, z);        // 수위선 오염띠
+      m.box('matte', 0x9aa3a7, 2.05, 0.42, 2.65, px, -1.72, z);              // 캡빔
     }
-    m.box('matte', 0x7e868a, 9.0, 0.9, 2.6, -0.4, -1.55, z);
-    m.box('matte', 0x6f777b, 3.0, 0.6, 3.4, -0.4, riverY + 0.35, z);
+    m.box('matte', 0x7e868a, 9.4, 0.95, 2.8, -0.4, -1.55, z);
+    m.box('matte', 0x6f777b, 4.2, 0.7, 3.8, -0.4, riverY + 0.35, z);
   }
 
   // 강철 트러스 아치 (양측) — 새 상판 높이에 맞춰 하현·수직재 기준 높이 조정
@@ -222,10 +344,13 @@ function buildBridgeZone(group, z0, z1, opts){
         const u1 = i / nSeg, u2 = (i + 1) / nSeg;
         m.member('metal', steel, tx, hAt(u1), z + u1 * sp, hAt(u2), z + u2 * sp, 0.26, 0.3);
       }
-      // 수직재 + 사재
+      // 수직재 + 사재 + 절점 거셋 플레이트
       for (let i = 0; i <= nSeg; i++){
         const u = i / nSeg, zz = z + u * sp, hh = hAt(u);
         m.box('metal', steel, 0.16, hh - tBase, 0.16, tx, (hh + tBase) / 2, zz);
+        m.box('metal', 0x3c6b58, 0.30, 0.52, 0.44, tx, tBase + 0.3, zz);
+        m.box('metal', 0x3c6b58, 0.30, 0.44, 0.40, tx, hh - 0.18, zz);
+        for (const ry of [tBase + 0.16, tBase + 0.44, hh - 0.3]) for (const rz2 of [-0.14, 0.14]) m.cyl('metal', 0x9aa2a8, 0.03, 0.03, 0.34, 6, tx, ry, zz + rz2, 0, 0, Math.PI / 2);
         if (i < nSeg){
           const u2 = (i + 1) / nSeg, z2 = z + u2 * sp, h2 = hAt(u2);
           if ((i + (Math.round(z / span) % 2)) % 2 === 0) m.strut('metal', steel, tx, tBase + 0.15, zz, h2, z2, 0.13, 0.16);
@@ -272,15 +397,73 @@ function buildBridgeZone(group, z0, z1, opts){
 }
 
 /* ============================================================
-   도심 / 지상 거리 (해운대·광안 / 동대구 시내) — 고가 선로 + 도로 + 자동차 + 보행자
+   도심 / 지상 거리 (해운대·광안 / 동대구 시내) — v3.0 커튼월 타워 · 거리 시설 · 고가 선로
    ============================================================ */
 const STREET_Y = -7;
+let _towerGlassMats = {};
+function addTowerMesh(group, x, z, w, h, d, texKey, cell){
+  const GY = STREET_Y;
+  const rx = Math.max(1, Math.round(w / (cell || 4.4))), ry = Math.max(1, Math.round(h / (cell || 4.4)));
+  const side = repMat(texKey, rx, ry);
+  const mesh = new THREE.Mesh(G_BOX, [side, side, ROOF_MAT, ROOF_MAT, side, side]);
+  mesh.scale.set(w, h, d); mesh.position.set(x, GY + h / 2, z);
+  group.add(mesh);
+  return mesh;
+}
+/* 세련된 커튼월 타워: 포디움 + 수직 핀 + 옥상 설비 + 발광 간판 */
+function addCurtainTower(group, m, x, z, w, h, d, texKey, opts){
+  opts = opts || {};
+  const GY = STREET_Y;
+  const rnd = opts.rnd || (() => 0.5);
+  // 포디움 (저층부 상가)
+  const pd = 3.6;
+  if (opts.podium !== false){
+    addTowerMesh(group, x, z, w + 3.2, pd, d + 3.2, 'store', 4.6);
+    // 발광 간판 띠
+    const signCols = [0xe0524a, 0xf0b93c, 0x3fa5e0, 0x46bf7a, 0xffffff];
+    const nSign = 3;
+    for (let i = 0; i < nSign; i++){
+      const sz = z - d / 2 - 1.0 + (i + 0.5) * ((d + 2.0) / nSign);
+      const col = signCols[(rnd() * signCols.length) | 0];
+      m.box('emit', col, 0.12, 0.44, 1.8, x - w / 2 - 1.56, GY + pd + 0.5, sz);
+    }
+  }
+  // 타워 본체
+  addTowerMesh(group, x, z, w, h, d, texKey, opts.cell || 4.2);
+  // 수직 핀 (코너 + 전면) — 하늘을 찌르는 느낌
+  for (const sxs of [-1, 1]) for (const szs of [-1, 1]){
+    m.box('metal', opts.finCol || 0x5f7c8e, 0.32, h, 0.32, x + sxs * (w / 2 - 0.1), GY + h / 2, z + szs * (d / 2 - 0.1));
+  }
+  // 전면(도로 쪽) 세로 핀
+  const nFin = Math.max(2, Math.round(d / 5));
+  for (let i = 0; i < nFin; i++){
+    const fz = z - d / 2 + (i + 0.5) * (d / nFin);
+    m.box('metal', opts.finCol || 0x5f7c8e, 0.14, h - 0.4, 0.14, x - w / 2 - 0.08, GY + h / 2, fz);
+  }
+  // 옥상 파라펫 + 설비 + 안테나 + 항공장애등
+  m.box('matte', 0x8e979e, w + 0.3, 0.6, d + 0.3, x, GY + h + 0.3, z);
+  m.box('matte', 0x7b858c, w * 0.5, 2.4, d * 0.45, x, GY + h + 1.8, z - d * 0.05);
+  m.box('metal', 0x6a737a, w * 0.28, 1.2, d * 0.25, x, GY + h + 3.2, z + d * 0.12);
+  m.cyl('metal', 0x9aa2a8, 0.08, 0.08, 7.0, 6, x, GY + h + 5.6, z);
+  m.sph('emit', 0xff3a2a, 0.22, x, GY + h + 9.2, z);
+  return GY + h;
+}
+/* 다층 가로수 */
+function addTree(m, x, z, GY, scale, rnd, simple){
+  scale = scale || 1;
+  const th = (2.4 + rnd() * 1.0) * scale;
+  m.cyl('matte', 0x5a4632, 0.16 * scale, 0.2 * scale, th, 6, x, GY + th / 2, z);
+  const g1 = 0x2f6b3a, g2 = 0x3a7d45, g3 = 0x468a4e;
+  m.put(G_SPH_LOW, 'matte', g1, x, GY + th + 1.3 * scale, z, (1.7 + rnd() * 0.4) * scale, (1.4 + rnd() * 0.3) * scale, (1.7 + rnd() * 0.4) * scale);
+  m.put(G_SPH_LOW, 'matte', g2, x + (rnd() - 0.5) * 0.9 * scale, GY + th + 2.4 * scale, z + (rnd() - 0.5) * 0.9 * scale, (1.25 + rnd() * 0.3) * scale, 1.15 * scale, (1.25 + rnd() * 0.3) * scale);
+  if (!simple) m.put(G_SPH_LOW, 'matte', g3, x - (rnd() - 0.5) * 0.9 * scale, GY + th + 3.3 * scale, z - (rnd() - 0.5) * 0.8 * scale, 0.9 * scale, 0.85 * scale, 0.9 * scale);
+}
 function buildCityZone(group, z0, z1, opts){
   opts = opts || {};
   const haeundae = !!opts.haeundae;
   const L = z1 - z0, zc = (z0 + z1) / 2;
   const GY = STREET_Y;
-  const rnd = (() => { let s = haeundae ? 9137 : 5521; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })();
+  const rnd = _rng(haeundae ? 9137 : 5521);
 
   // 지면
   const ground = new THREE.Mesh(new THREE.BoxGeometry(560, 0.4, L + 420), repMat('grass', 1.5, 1.2, { color:0x8a948c }));
@@ -290,125 +473,165 @@ function buildCityZone(group, z0, z1, opts){
   // 도로 (편도 2차선 × 양방향 = 4차선, x 6.2 .. 20.2)
   const road = new THREE.Mesh(new THREE.BoxGeometry(14, 0.08, L), repMat('road', 1, L / 14));
   road.position.set(13.2, GY + 0.045, zc); road.userData.disposable = true; group.add(road);
-  // 인도 (오른쪽 x 20.2..26.2, 왼쪽 x -15..-8)
+  // 인도 + 경계석 + 건물 앞 보도
   const m = new Merger();
   m.box('matte', 0x8f979a, 6.0, 0.16, L, 23.2, GY + 0.08, zc);
-  m.box('matte', 0x7e878a, 0.22, 0.2, L, 20.2, GY + 0.1, zc);
+  m.box('matte', 0x7e878a, 0.24, 0.22, L, 20.2, GY + 0.11, zc);
   m.box('matte', 0x8f979a, 7.0, 0.16, L, -11.5, GY + 0.08, zc);
-  m.box('matte', 0x7e878a, 0.22, 0.2, L, -8.0, GY + 0.1, zc);
-  // 좌우 건물 앞 보도 (오른쪽 건물 앞 x 26.2..27.4)
-  m.box('matte', 0xa4abae, 1.4, 0.2, L, 26.9, GY + 0.1, zc);
+  m.box('matte', 0x7e878a, 0.24, 0.22, L, -8.0, GY + 0.11, zc);
+  m.box('matte', 0xa4abae, 1.6, 0.2, L, 27.0, GY + 0.1, zc);
+  m.box('matte', 0x9aa2a6, 1.8, 0.2, L, -20.0, GY + 0.1, zc);
 
-  // 횡단보도
+  // 횡단보도 + 정지선 + 신호등 + 표지판
   for (let z = z0 + 40; z < z1; z += 76){
-    for (let i = 0; i < 10; i++) m.box('matte', 0xe6eaea, 0.55, 0.02, 3.4, 7.2 + i * 1.42, GY + 0.09, z);
+    for (let i = 0; i < 10; i++) m.box('matte', 0xe6eaea, 0.55, 0.02, 3.4, 7.2 + i * 1.42, GY + 0.092, z);
+    m.box('matte', 0xe6eaea, 6.2, 0.02, 0.4, 10.4, GY + 0.092, z - 3.4);
+    // 신호등 (오른쪽 인도 → 도로 쪽 캔틸레버 암)
+    m.cyl('matte', 0x4d555b, 0.11, 0.13, 5.4, 8, 20.8, GY + 2.7, z + 3.8);
+    m.box('metal', 0x4d555b, 6.4, 0.15, 0.15, 17.8, GY + 5.35, z + 3.8);
+    m.box('matte', 0x14181b, 0.4, 1.05, 0.34, 14.8, GY + 5.05, z + 3.8);
+    for (let k = 0; k < 3; k++) m.cyl(k === 0 ? 'emit' : 'matte', k === 0 ? 0xff3a2a : 0x1c2428, 0.125, 0.125, 0.05, 12, 14.8, GY + 5.4 - k * 0.32, z + 3.98, Math.PI / 2, 0, 0);
+    // 보행자 신호등
+    m.box('matte', 0x14181b, 0.3, 0.62, 0.26, 20.8, GY + 2.4, z + 3.7);
+    m.cyl('emit', 0x37e56a, 0.09, 0.09, 0.04, 10, 20.8, GY + 2.52, z + 3.85, Math.PI / 2, 0, 0);
+    // 도로명 표지판
+    m.cyl('metal', 0x7a8288, 0.05, 0.05, 3.2, 6, 20.4, GY + 1.6, z - 5);
+    m.box('emit', 0x1e63c7, 0.06, 0.42, 1.5, 20.4, GY + 3.35, z - 5);
+    m.box('emit', 0xffffff, 0.065, 0.1, 1.1, 20.4, GY + 3.35, z - 5);
   }
-  // 도로 위 차선 화살표/정차선 대신 중앙분리 짧은 표시
-  // 가로수 (인도)
-  for (let z = z0 + 8; z < z1; z += 16){
-    const tx = 25.2 + (rnd() - 0.5) * 0.5;
-    m.box('matte', 0x5a4632, 0.26, 3.2, 0.26, tx, GY + 1.7, z + rnd() * 2);
-    m.add(G_SPH, 'matte', 0x2f6b3a, new THREE.Matrix4().compose(new THREE.Vector3(tx, GY + 4.3, z), new THREE.Quaternion(), new THREE.Vector3(1.7, 2.1, 1.7)));
+  // 가로수 (인도) — 다층
+  for (let z = z0 + 8; z < z1; z += 22){
+    addTree(m, 25.0 + (rnd() - 0.5) * 0.6, z + rnd() * 2, GY + 0.14, 1.0 + rnd() * 0.15, rnd, true);
   }
-  for (let z = z0 + 15; z < z1; z += 19){
-    const tx = -13.5;
-    m.box('matte', 0x5a4632, 0.26, 3.0, 0.26, tx, GY + 1.6, z);
-    m.add(G_SPH, 'matte', 0x35703f, new THREE.Matrix4().compose(new THREE.Vector3(tx, GY + 4.0, z), new THREE.Quaternion(), new THREE.Vector3(1.6, 1.9, 1.6)));
+  for (let z = z0 + 15; z < z1; z += 28){
+    addTree(m, -13.6, z, GY + 0.14, 0.95 + rnd() * 0.15, rnd, true);
   }
-  // 가로등 (도로변)
+  // 가로등 (도로변 — 양방향)
   for (let z = z0 + 20; z < z1; z += 30){
-    m.box('metal', 0x5f676d, 0.14, 7.0, 0.14, 21.0, GY + 3.6, z);
-    m.box('metal', 0x5f676d, 2.6, 0.1, 0.1, 19.8, GY + 7.05, z);
-    m.box('emit', 0xfff2c8, 0.7, 0.12, 0.3, 18.8, GY + 6.98, z);
+    m.cyl('metal', 0x5f676d, 0.08, 0.11, 7.4, 8, 21.0, GY + 3.8, z);
+    m.box('metal', 0x5f676d, 2.8, 0.1, 0.1, 19.75, GY + 7.45, z);
+    m.box('metal', 0x4d555b, 0.72, 0.1, 0.3, 18.6, GY + 7.4, z);
+    m.box('emit', 0xfff2c8, 0.62, 0.07, 0.24, 18.6, GY + 7.34, z);
+    m.cyl('metal', 0x5f676d, 0.08, 0.1, 6.8, 8, -8.4, GY + 3.5, z + 14);
+    m.box('metal', 0x5f676d, 2.2, 0.09, 0.09, -7.4, GY + 6.85, z + 14);
+    m.box('emit', 0xfff2c8, 0.55, 0.07, 0.22, -6.4, GY + 6.8, z + 14);
+  }
+  // 버스 정류장 쉘터 (인도, 해운대/도심 공통 2개소)
+  for (let k = 0; k < 2; k++){
+    const sz = z0 + 90 + k * 210;
+    if (sz > z1 - 30) break;
+    m.box('metal', 0x59636b, 0.1, 2.5, 5.4, 24.4, GY + 1.4, sz);
+    m.box('metal', 0x59636b, 2.0, 0.12, 5.8, 23.6, GY + 2.72, sz);
+    m.box('psdglass', 0xffffff, 0.05, 1.9, 5.0, 24.35, GY + 1.55, sz);
+    m.box('matte', 0x8a6a42, 0.5, 0.08, 4.2, 24.0, GY + 0.65, sz);
+    m.box('metal', 0x7d858a, 0.1, 0.5, 0.12, 24.0, GY + 0.4, sz - 1.7);
+    m.box('metal', 0x7d858a, 0.1, 0.5, 0.12, 24.0, GY + 0.4, sz + 1.7);
+    m.box('emit', 0x2f7fd6, 0.06, 0.5, 0.5, 25.2, GY + 2.1, sz - 2.6);
+    m.box('emit', 0xf2f8ff, 1.4, 0.05, 0.3, 23.6, GY + 2.66, sz);
   }
 
   // ---- 고가 구조물 (선로 + 승강장 구간은 넓게) ----
-  const wideZ0 = opts.wideFrom === undefined ? z1 + 1 : opts.wideFrom;   // 승강장 구간부터 상판 확장
-  // 상판 (기본 폭 x -5.4 .. 5.4) — 도상(자갈·침목·레일)이 위로 보이도록 낮춤 / 승강장 구간 확장 x 5.2 .. 11.2
+  const wideZ0 = opts.wideFrom === undefined ? z1 + 1 : opts.wideFrom;
   m.box('matte', 0x8f979b, 10.8, 0.56, L, 0, -0.70, zc);
-  m.box('matte', 0x7c8489, 0.18, 0.62, L, 5.45, -0.72, zc);             // 우측 거더 페이셔
-  m.box('matte', 0x7c8489, 0.18, 0.62, L, -5.45, -0.72, zc);            // 좌측 거더 페이셔
+  m.box('matte', 0x7c8489, 0.18, 0.62, L, 5.45, -0.72, zc);
+  m.box('matte', 0x7c8489, 0.18, 0.62, L, -5.45, -0.72, zc);
   if (wideZ0 < z1){
     const wl = z1 - wideZ0;
-    m.box('matte', 0x8a9296, 6.0, 1.5, wl, 8.2, -0.25, wideZ0 + wl / 2);   // 승강장 하부 충전
+    m.box('matte', 0x8a9296, 6.0, 1.5, wl, 8.2, -0.25, wideZ0 + wl / 2);
   }
-  // 난간 (왼쪽은 전체, 오른쪽은 승강장 없는 구간만)
+  // 난간
   m.box('metal', 0x8f979c, 0.14, 0.1, L, -5.3, 0.75, zc);
+  m.box('metal', 0x8f979c, 0.08, 0.08, L, -5.3, 0.28, zc);
   for (let z = z0; z <= z1; z += 3) m.box('metal', 0x7a8288, 0.1, 0.8, 0.12, -5.3, 0.35, z);
   if (wideZ0 > z0 + 2){
     const l0 = wideZ0 - z0;
     m.box('metal', 0x8f979c, 0.14, 0.1, l0, 5.3, 0.75, z0 + l0 / 2);
+    m.box('metal', 0x8f979c, 0.08, 0.08, l0, 5.3, 0.28, z0 + l0 / 2);
     for (let z = z0; z < wideZ0; z += 3) m.box('metal', 0x7a8288, 0.1, 0.8, 0.12, 5.3, 0.35, z);
   }
-  // 교각 (26m 간격)
+  // 교각 (원형 캡 + 26m 간격)
   for (let z = z0 + 10; z < z1; z += 26){
     for (const px of [-2.4, 2.6]){
-      m.box('matte', 0x8e969a, 1.3, 6.7, 1.8, px, GY + 3.35, z);
+      m.box('matte', 0x8e969a, 1.4, 6.6, 1.9, px, GY + 3.3, z);
+      m.box('matte', 0x7c858a, 1.7, 0.5, 2.2, px, GY + 0.3, z);
+      m.cyl('matte', 0x8a9296, 0.85, 0.85, 1.9, 10, px, -1.35, z, Math.PI / 2, 0, 0);
     }
-    m.box('matte', 0x7e868a, 9.4, 0.7, 1.7, 0, -0.9, z);
+    m.box('matte', 0x7e868a, 9.6, 0.72, 1.8, 0, -0.9, z);
   }
 
   addTracksToMerger(m, z0, z1);
-  // 전차선 포털 기둥 + 가공전차선 (승강장 구간 전에는 기둥, 전선은 구간 전체)
   const catMZ1 = (wideZ0 < z1) ? Math.min(z1, wideZ0 - 8) : z1;
   addCatenary(m, z0, z1, { pxL: -5.05, pxR: 4.95, mz0: z0, mz1: catMZ1, step: 44 });
-  m.build(group);
+  m.build(group, { psdglass: PSD_GLASS_MAT });
   addBallast(group, z0, z1, 0);
-  addSleepers(group, z0, z1, 0);
+  addSleepers(group, z0, z1, 0, false);
 
-  // ---- 건물 ----
-  const bTypes = haeundae ? ['winD', 'winB', 'winA', 'winD'] : ['winA', 'winC', 'winB', 'winA', 'winC'];
-  // 오른쪽: 해운대는 해변 산책로 뒤(x 62+)에만 호텔 타워, 도심(city)은 도로변(x 28+)에 밀집
+  // ---- 건물: 오른쪽 (해운대=커튼월 호텔 타워 / 도심=오피스 타워 + 상가) ----
+  const mb = new Merger();
+  const bTypes = haeundae ? ['winD', 'winE', 'winF', 'winD'] : ['winA', 'winF', 'winC', 'winA', 'winB'];
   let z = z0 + 8;
   while (z < z1 + 30){
-    const wz = 14 + rnd() * 12;               // z 폭
-    const dep = 15 + rnd() * 10;              // x 깊이
-    const h = haeundae ? (26 + rnd() * 38) : (11 + rnd() * 34);
-    const bx = haeundae ? (62 + dep / 2 + rnd() * 8) : (28.5 + dep / 2 + rnd() * 3);
-    if (haeundae && rnd() < 0.35){ z += wz + 14; continue; } // 호텔 사이 간격
-    addBuilding(group, bx, z + wz / 2, dep, h, wz, bTypes[(rnd() * bTypes.length) | 0]);
-    // 옥상 물탱크
-    const tank = new THREE.Mesh(G_BOX, ROOF_MAT); tank.scale.set(3, 1.6, 3); tank.position.set(bx, GY + h + 0.8, z + wz / 2 + rnd() * 4 - 2); group.add(tank);
+    const wz = 15 + rnd() * 12;
+    if (haeundae && rnd() < 0.28){ z += wz + 12; continue; }
+    const dep = 16 + rnd() * 12;
+    const h = haeundae ? (44 + rnd() * 66) : (16 + rnd() * 42);
+    const bx = haeundae ? (64 + dep / 2 + rnd() * 8) : (29.5 + dep / 2 + rnd() * 3);
+    const texKey = bTypes[(rnd() * bTypes.length) | 0];
+    addCurtainTower(group, mb, bx, z + wz / 2, dep, h, wz, texKey, { rnd, finCol: haeundae ? 0x5a7c90 : 0x6a7680, podium: true });
     z += wz + 4 + rnd() * 8;
-    if (!haeundae && z > z1 - 30 && rnd() < 0.3) z += 10;
   }
-  // 해운대 산책로(플라자) 포장 · 가로수
+  // 해운대: 파라다이스/LCT 느낌 초고층 랜드마크 2기
   if (haeundae){
-    const plaza = new THREE.Mesh(new THREE.BoxGeometry(36, 0.14, L), repMat('plat', 6.5, L / 6));
-    plaza.position.set(44, GY + 0.12, zc); plaza.userData.disposable = true; group.add(plaza);
-    for (let zz = z0 + 6; zz < z1; zz += 13){
-      for (const tx of [30.5, 35.5]){
-        const off = ((zz * 7 + tx) % 5) - 2;
-        m.box('matte', 0x5a4632, 0.26, 3.0, 0.26, tx + off * 0.3, GY + 1.6, zz + off);
-        m.add(G_SPH, 'matte', 0x2f6b3a, new THREE.Matrix4().compose(new THREE.Vector3(tx + off * 0.3, GY + 4.0, zz + off), new THREE.Quaternion(), new THREE.Vector3(1.6, 1.9, 1.6)));
-      }
-    }
-    // 파라솔/벤치 느낌의 작은 포인트
-    for (let zz = z0 + 20; zz < z1; zz += 34){
-      m.box('matte', 0xd8d2c4, 0.9, 0.1, 2.2, 36, GY + 0.55, zz);
-      m.box('matte', 0x4a5157, 0.3, 0.4, 0.3, 36, GY + 0.35, zz - 0.8);
-      m.box('matte', 0x4a5157, 0.3, 0.4, 0.3, 36, GY + 0.35, zz + 0.8);
-    }
+    addCurtainTower(group, mb, 88, zc - L * 0.18, 22, 118, 20, 'winE', { rnd, finCol: 0x3f6272, cell: 3.2 });
+    addCurtainTower(group, mb, 82, zc + L * 0.2, 18, 96, 18, 'winD', { rnd, finCol: 0x4a6c80, cell: 3.2 });
   }
-  // 왼쪽
+  // 왼쪽 건물
   z = z0 + 12;
   while (z < z1 + 20){
-    const wz = 15 + rnd() * 14, dep = 14 + rnd() * 10, h = 10 + rnd() * 32;
-    addBuilding(group, -(20 + dep / 2 + rnd() * 4), z + wz / 2, dep, h, wz, bTypes[(rnd() * bTypes.length) | 0]);
+    const wz = 15 + rnd() * 14, dep = 14 + rnd() * 10, h = 12 + rnd() * 36;
+    const texKey = ['winA', 'winB', 'winF', 'winC'][(rnd() * 4) | 0];
+    const bx = -(22 + dep / 2 + rnd() * 4);
+    if (rnd() < 0.45) addCurtainTower(group, mb, bx, z + wz / 2, dep, h, wz, texKey, { rnd, finCol: 0x6a7680, podium: true });
+    else addBuilding(group, bx, z + wz / 2, dep, h, wz, texKey);
     z += wz + 6 + rnd() * 10;
   }
-  // 해운대: 바다 · 모래사장 (호텔 타워는 위 루프에서 x 62+로 이동됨)
+  mb.build(group);
+  // 해운대: 바다 · 모래사장 · 산책로
   if (haeundae){
     const sea = new THREE.Mesh(new THREE.BoxGeometry(470, 0.14, L + 600), repMat('water', 10, (L + 600) / 60, { color:0xcfe9f5 }));
     sea.position.set(315, GY + 0.2, zc); sea.userData.disposable = true; group.add(sea);
     const beach = new THREE.Mesh(new THREE.BoxGeometry(12, 0.16, L + 100), stdMat(0xe6d7ab, 0.95, 0));
     beach.position.set(73, GY + 0.12, zc); beach.userData.disposable = true; group.add(beach);
+    const plaza = new THREE.Mesh(new THREE.BoxGeometry(34, 0.14, L), repMat('plat', 6.2, L / 6));
+    plaza.position.set(44, GY + 0.12, zc); plaza.userData.disposable = true; group.add(plaza);
+    // 해변 산책로 가로수 + 파라솔 + 벤치
+    const m2 = new Merger();
+    for (let zz = z0 + 6; zz < z1; zz += 20){
+      for (const tx of [30.5, 36.0]) addTree(m2, tx + (rnd() - 0.5) * 0.8, zz + (rnd() - 0.5) * 2, GY + 0.16, 1.0 + rnd() * 0.2, rnd, true);
+    }
+    for (let zz = z0 + 18; zz < z1; zz += 30){
+      // 파라솔 (기둥 + 원뿔 + 의자)
+      m2.cyl('matte', 0x8a8f94, 0.045, 0.045, 2.3, 6, 40, GY + 1.25, zz);
+      m2.put(G_CONE, 'matte', [0xe0524a, 0xf0b93c, 0x3fa5e0, 0xffffff][(zz | 0) % 4], 40, GY + 2.5, zz, 1.5, 0.6, 1.5);
+      m2.box('matte', 0xf0ede6, 1.6, 0.08, 0.5, 40, GY + 0.55, zz + 1.4);
+      m2.box('matte', 0x4a5157, 0.1, 0.42, 0.1, 40, GY + 0.35, zz + 1.2);
+      m2.box('matte', 0x4a5157, 0.1, 0.42, 0.1, 40, GY + 0.35, zz + 1.6);
+      // 벤치
+      m2.box('matte', 0xd8d2c4, 0.9, 0.1, 2.2, 34, GY + 0.55, zz + 8);
+      m2.box('matte', 0x4a5157, 0.3, 0.4, 0.3, 34, GY + 0.35, zz + 8 - 0.8);
+      m2.box('matte', 0x4a5157, 0.3, 0.4, 0.3, 34, GY + 0.35, zz + 8 + 0.8);
+    }
+    // 방호벽 (바다 쪽) + 난간
+    m2.box('matte', 0xc9cdc9, 0.5, 0.9, L + 40, 48.5, GY + 0.45, zc);
+    m2.box('metal', 0x8f979c, 0.08, 0.08, L + 40, 48.5, GY + 1.3, zc);
+    for (let zz = z0; zz < z1; zz += 6) m2.box('metal', 0x8f979c, 0.08, 0.5, 0.08, 48.5, GY + 1.05, zz);
+    m2.build(group);
   }
   // 먼 산 (왼쪽 배경)
-  for (let i = 0; i < 4; i++){
-    const sh = 45 + rnd() * 40;
+  for (let i = 0; i < 5; i++){
+    const sh = 45 + rnd() * 55;
     const cone = new THREE.Mesh(G_CONE, stdMat(0x5c8070, 0.95, 0));
-    cone.scale.set(150, sh, 150); cone.position.set(-260 - rnd() * 60, GY + sh / 2, zc + (i - 1.5) * (L / 3));
+    cone.scale.set(150, sh, 150); cone.position.set(-260 - rnd() * 60, GY + sh / 2, zc + (i - 2) * (L / 3.4));
     group.add(cone);
   }
 }
@@ -463,14 +686,29 @@ function buildCountryZone(group, z0, z1, opts){
     }
   }
 
-  // 나무들
-  const nTrees = Math.floor(L / 26);
+  // 나무들 (다층 활엽수 / 겹층 침엽수)
+  const nTrees = Math.floor(L / 30);
   for (let i = 0; i < nTrees; i++){
-    const side = rnd() < 0.5 ? -1 : 1, tx = side * (7 + rnd() * 36), tz = z0 + rnd() * L;
+    const side = rnd() < 0.5 ? -1 : 1, tx = side * (8 + rnd() * 40), tz = z0 + rnd() * L;
     const th = 2.2 + rnd() * 1.4, fr = 1.4 + rnd() * 1.1;
-    m.box('matte', 0x5a4632, 0.3, th, 0.3, tx, GY + th / 2, tz);
-    if (rnd() < 0.5) m.add(G_SPH, 'matte', 0x2f6b3a, new THREE.Matrix4().compose(new THREE.Vector3(tx, GY + th + fr * 0.8, tz), new THREE.Quaternion(), new THREE.Vector3(fr, fr * 1.15, fr)));
-    else m.add(G_CONE, 'matte', 0x2c6437, new THREE.Matrix4().compose(new THREE.Vector3(tx, GY + th + fr * 1.5, tz), new THREE.Quaternion(), new THREE.Vector3(fr * 1.15, fr * 3.0, fr * 1.15)));
+    m.cyl('matte', 0x5a4632, 0.16, 0.24, th, 8, tx, GY + th / 2, tz);
+    if (rnd() < 0.55){
+      m.put(G_SPH_LOW, 'matte', 0x2f6b3a, tx, GY + th + fr * 0.8, tz, fr * 1.15, fr * 1.05, fr * 1.15);
+      m.put(G_SPH_LOW, 'matte', 0x3a7d45, tx + (rnd() - 0.5) * fr, GY + th + fr * 1.7, tz + (rnd() - 0.5) * fr, fr * 0.82, fr * 0.72, fr * 0.82);
+    } else {
+      m.put(G_CONE, 'matte', 0x2c6437, tx, GY + th + fr * 1.0, tz, fr * 1.2, fr * 1.9, fr * 1.2);
+      m.put(G_CONE, 'matte', 0x357244, tx, GY + th + fr * 2.1, tz, fr * 0.9, fr * 1.7, fr * 0.9);
+      m.put(G_CONE, 'matte', 0x3f7f4c, tx, GY + th + fr * 3.0, tz, fr * 0.55, fr * 1.3, fr * 0.55);
+    }
+  }
+  // 철길 가드레일/울타리 (시골)
+  if (!ktx){
+    for (const side of [-1, 1]){
+      const fx = side * 5.6;
+      m.box('metal', 0x8d959b, 0.06, 0.07, L, fx, GY + 1.05, zc);
+      m.box('metal', 0x8d959b, 0.06, 0.07, L, fx, GY + 0.72, zc);
+      for (let z = z0 + 2; z < z1; z += 4) m.box('matte', 0x6a7278, 0.1, 1.2, 0.1, fx, GY + 0.6, z);
+    }
   }
   // 집들 (시골)
   if (!ktx){
@@ -497,6 +735,8 @@ function buildCountryZone(group, z0, z1, opts){
         m.box('matte', (Math.floor(z / 8) % 2) ? 0x9fb4c4 : 0x86a9c2, 0.12, 3.1, bl, bx, GY + 1.55, z + bl / 2);
         m.box('metal', 0x6f7a82, 0.2, 3.3, 0.2, bx, GY + 1.65, z);
       }
+      m.box('metal', 0x5c6770, 0.3, 0.14, L, bx, GY + 3.16, zc);       // 방음벽 상단 캡
+      m.box('metal', 0x5c6770, 0.08, 0.08, L, bx - side * 0.12, GY + 1.2, zc);
     }
   } else if (opts.barrier){
     // 시골 구간에도 가끔 짧은 방음벽
@@ -580,6 +820,17 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
         WORLD.psdDoors.push({ mesh: leaf, baseZ: dz + k * 0.37, dir: k });
       }
     }
+    // PSD 상단 초록 노선도 스트립 (반복 텍스처)
+    {
+      const stripTex = makePsdStripTexture(stInfo.ko).clone(); stripTex.needsUpdate = true;
+      stripTex.wrapS = THREE.RepeatWrapping; stripTex.repeat.set(Math.max(1, Math.round((L - 1.8) / 13)), 1);
+      WORLD.tempTextures.push(stripTex);
+      const stripMat = new THREE.MeshBasicMaterial({ map: stripTex, toneMapped: false });
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(L - 1.8, 0.34), stripMat);
+      strip.position.set(px + 0.076, 3.3, zc); strip.rotation.y = Math.PI / 2; strip.userData.disposable = true; group.add(strip);
+      const stripB = new THREE.Mesh(new THREE.PlaneGeometry(L - 1.8, 0.34), stripMat);
+      stripB.position.set(px - 0.076, 3.3, zc); stripB.rotation.y = -Math.PI / 2; stripB.userData.disposable = true; group.add(stripB);
+    }
   }
 
   // ---------- 역명판 ----------
@@ -589,41 +840,96 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
     return p;
   }
   if (under){
-    // 뒷벽
-    const wallMat = repMat('tile', L / 4, 7 / 3.2);
+    // ---- 뒷벽: 고해상도 타일 + 초록 리본 띠 (3CB44A) ----
+    const wallMat = repMat('tile', L / 3.2, 7.4 / 2.6);
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(L, 7.4), wallMat);
     wall.position.set(platformBackX, 4.2, zc); wall.rotation.y = -Math.PI / 2; wall.userData.disposable = true; group.add(wall);
-    m.box('matte', 0x178a45, 0.06, 0.46, L, platformBackX - 0.04, 2.72, zc);
-    m.box('matte', 0x37424a, 0.08, 0.9, L, platformBackX - 0.05, 1.45, zc);
+    m.box('matte', 0x3cb44a, 0.07, 0.46, L, platformBackX - 0.045, 2.72, zc);
+    m.box('gloss', 0xffffff, 0.075, 0.045, L, platformBackX - 0.05, 2.99, zc);
+    m.box('matte', 0x2a9a3c, 0.065, 0.1, L, platformBackX - 0.05, 3.08, zc);
+    m.box('matte', 0x37424a, 0.08, 0.95, L, platformBackX - 0.05, 1.42, zc);
+    m.box('metal', 0xb9c0c5, 0.1, 0.07, L, platformBackX - 0.06, 0.96, zc);      // 걸레받이
     // 역명판 2개 (뒷벽)
     for (const sz of [stopAt - 18, stopAt - 58]){
-      addSignPlane(7.6, 1.9, platformBackX - 0.12, 4.1, sz, -Math.PI / 2);
+      m.box('matte', 0x123a24, 0.1, 1.96, 7.7, platformBackX - 0.1, 4.1, sz);
+      addSignPlane(7.6, 1.9, platformBackX - 0.16, 4.1, sz, -Math.PI / 2);
+      m.box('emit', 0x9fe7b0, 0.06, 0.06, 7.4, platformBackX - 0.14, 5.12, sz);
     }
-    // 천장
-    m.box('matte', 0x394147, 18.0, 0.25, L + 2, 2.3, 7.05, zc);
-    for (let z = stZ0 + 5; z < stZ1; z += 9){
-      m.box('matte', 0x2f363b, 17.2, 0.3, 0.45, 2.3, 6.82, z);
-      m.box('emit', 0xeef6ff, 2.2, 0.07, 1.0, 6.4, 6.78, z);
-      m.box('emit', 0xdcecff, 1.8, 0.07, 0.9, -1.2, 6.78, z);
+    // 광고 라이트박스 (뒷벽 — 3개)
+    const adCols = [0x2e6fd8, 0xd86a2e, 0x2ea86a, 0xc23a6a];
+    let adi = 0;
+    for (let z = stZ0 + 24; z < stZ1 - 12; z += 34){
+      const ac = adCols[adi % adCols.length];
+      m.box('matte', 0x1c2226, 0.12, 1.5, 2.5, platformBackX - 0.12, 4.2, z);
+      m.box('emit', ac, 0.05, 1.32, 2.32, platformBackX - 0.19, 4.2, z);
+      m.box('emit', 0xf4f7fa, 0.055, 0.34, 2.0, platformBackX - 0.195, 4.62, z);
+      m.box('emit', 0xffe27a, 0.055, 0.16, 1.2, platformBackX - 0.195, 3.98, z);
+      adi++;
     }
-    // 기둥
+    // ---- 천장: 루버/배플 + 매립 LED 조명열 + 후광 ----
+    m.box('matte', 0x394147, 18.2, 0.25, L + 2, 2.3, 7.12, zc);
+    for (let z = stZ0 + 0.8; z < stZ1; z += 1.6){
+      m.box('matte', 0x4d5861, 16.8, 0.22, 0.1, 2.3, 6.92, z);
+    }
+    for (let z = stZ0 + 4.5; z < stZ1; z += 6){
+      for (const lx of [4.6, 7.6, 10.0]){
+        m.box('matte', 0x2c343a, 2.1, 0.1, 0.5, lx, 6.84, z);
+        m.box('emit', 0xf2f8ff, 1.9, 0.06, 0.34, lx, 6.785, z);
+        const gp = new THREE.PlaneGeometry(2.6, 1.5);
+        m.put(gp, 'lamp', null, lx, 6.77, z, 1, 1, 1, Math.PI / 2, 0, 0); gp.dispose();
+      }
+    }
+    // ---- 기둥: 원형 느낌 베벨 기둥 + 초록 띠 + 한글 역명판 ----
+    const colSignTex = makeColumnSignTexture(stInfo.ko, stInfo.en); WORLD.tempTextures.push(colSignTex);
+    const colSignMat = new THREE.MeshBasicMaterial({ map: colSignTex, toneMapped: false });
     for (let z = stZ0 + 9; z < stZ1; z += 18){
-      m.box('matte', 0xdfe5e0, 0.72, 5.9, 0.72, 7.6, 3.95, z);
-      m.box('matte', 0x189a4c, 0.76, 0.46, 0.76, 7.6, 2.7, z);
+      m.box('matte', 0xe2e8e3, 0.8, 5.9, 0.8, 7.6, 3.95, z);
+      m.box('gloss', 0xc9d2cb, 0.86, 0.16, 0.86, 7.6, 6.85, z);
+      m.box('matte', 0x3cb44a, 0.86, 0.5, 0.86, 7.6, 2.72, z);
+      m.box('matte', 0x2a9a3c, 0.84, 0.1, 0.84, 7.6, 3.04, z);
+      for (const sgn of [-1, 1]){
+        const cs = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.32), colSignMat);
+        cs.position.set(7.6 + sgn * 0.405, 4.35, z); cs.rotation.y = sgn > 0 ? Math.PI / 2 : -Math.PI / 2; cs.userData.disposable = true; group.add(cs);
+      }
+      // 쓰레기통 (기둥 옆)
+      m.box('metal', 0x59636b, 0.44, 0.72, 0.44, 8.3, 1.42, z + 2.2);
+      m.box('matte', 0x1c2226, 0.46, 0.06, 0.46, 8.3, 1.79, z + 2.2);
+      m.box('emit', 0x53e07a, 0.1, 0.05, 0.1, 8.3, 1.83, z + 2.2);
     }
-    // 벤치
+    // ---- 안내 사인 (천장 매다는 방향 표지) ----
+    for (let z = stZ0 + 20; z < stZ1 - 10; z += 40){
+      m.box('matte', 0x1a2025, 0.08, 0.36, 2.2, 5.2, 5.95, z);
+      m.box('emit', 0x3cb44a, 0.085, 0.3, 0.5, 5.2, 5.95, z - 0.8);
+      m.box('emit', 0xeef6ff, 0.085, 0.12, 1.0, 5.2, 5.95, z + 0.4);
+      for (const hz of [-0.9, 0.9]) m.cyl('metal', 0x8b939a, 0.025, 0.025, 0.9, 6, 5.2, 6.5, z + hz);
+    }
+    // ---- 벤치 (스테인리스 + 목재 느낌 상판) ----
     for (let z = stZ0 + 18; z < stZ1 - 6; z += 18){
-      m.box('metal', 0x8f979c, 0.56, 0.1, 2.6, 10.2, 1.5, z);
-      m.box('metal', 0x7d858a, 0.12, 0.5, 2.4, 10.48, 1.72, z);
-      m.box('matte', 0x4a5157, 0.5, 0.45, 0.16, 10.2, 1.26, z - 1.0);
-      m.box('matte', 0x4a5157, 0.5, 0.45, 0.16, 10.2, 1.26, z + 1.0);
+      m.box('matte', 0x8a6a42, 0.56, 0.09, 2.6, 10.2, 1.5, z);
+      for (let k = -1; k <= 1; k++) m.box('matte', 0x9c7a4e, 0.56, 0.05, 0.7, 10.2, 1.56, z + k * 0.86);
+      m.box('metal', 0x8f979c, 0.1, 0.5, 2.4, 10.48, 1.72, z);
+      m.box('metal', 0x7d858a, 0.5, 0.45, 0.14, 10.2, 1.26, z - 1.0);
+      m.box('metal', 0x7d858a, 0.5, 0.45, 0.14, 10.2, 1.26, z + 1.0);
     }
-    // 왼쪽 벽
-    const lw = new THREE.Mesh(new THREE.PlaneGeometry(L, 7.4), repMat('tile', L / 4, 7 / 3.2, { color:0xaab4ba }));
+    // ---- 다음 열차 LED 전광판 (PSD 상단 위 매다는 양면 LED) ----
+    const nDest = (G.route ? G.route.stations[G.route.stations.length - 1].ko : '해운대');
+    const ledTex = makeNextTrainLed(nDest); WORLD.tempTextures.push(ledTex);
+    const ledMat = new THREE.MeshBasicMaterial({ map: ledTex, toneMapped: false });
+    for (const lz of [stopAt - 26, stopAt - 64]){
+      m.box('matte', 0x101316, 0.14, 0.5, 1.7, 3.6, 4.55, lz);
+      for (const sgn of [-1, 1]){
+        const lp = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.4), ledMat);
+        lp.position.set(3.6 + sgn * 0.075, 4.55, lz); lp.rotation.y = sgn > 0 ? Math.PI / 2 : -Math.PI / 2; lp.userData.disposable = true; group.add(lp);
+      }
+      for (const hz of [-0.7, 0.7]) m.cyl('metal', 0x8b939a, 0.025, 0.025, 2.0, 6, 3.6, 5.8, lz + hz);
+    }
+    // ---- 왼쪽 벽 ----
+    const lw = new THREE.Mesh(new THREE.PlaneGeometry(L, 7.4), repMat('tile', L / 3.2, 7.4 / 2.6, { color:0xaab4ba }));
     lw.position.set(-6.25, 4.2, zc); lw.rotation.y = Math.PI / 2; lw.userData.disposable = true; group.add(lw);
     // 끝 벽 (섹션 끝)
-    const ew = new THREE.Mesh(new THREE.PlaneGeometry(17.6, 7.6), stdMat(0x2b3237, 0.9, 0));
+    const ew = new THREE.Mesh(new THREE.PlaneGeometry(17.6, 7.6), repMat('tile', 17.6 / 3.2, 7.6 / 2.6, { color:0x8b979c }));
     ew.position.set(2.3, 3.8, stZ1); ew.rotation.y = Math.PI; ew.userData.disposable = true; group.add(ew);
+    m.box('matte', 0x3cb44a, 17.0, 0.4, 0.08, 2.3, 2.72, stZ1 - 0.06);
   } else if (over){
     // 안전 펜스 (뒤쪽 유리 난간)
     m.box('psdglass', 0xffffff, 0.04, 1.15, L, platformBackX, 1.6, zc);
@@ -685,7 +991,7 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
     m.box('metal', 0x7f8a90, 0.07, 0.07, L, platformBackX, 1.75, zc);
   }
 
-  const mats = { psdglass: PSD_GLASS_MAT };
+  const mats = { psdglass: PSD_GLASS_MAT, lamp: TEX.lampGlowMat };
   if (under){
     // 지하 승강장 구간 궤도·바닥 (터널 튜브는 승강장 앞에서 끝나므로 여기서 보강)
     m.box('matte', 0x434c52, 8.2, 0.2, L, -2.15, -0.65, zc);
@@ -694,7 +1000,7 @@ function buildStation(group, stInfo, stZ0, stZ1, stopAt, platType, lineKind){
   m.build(group, mats);
   if (under){
     addBallast(group, stZ0, stZ1, 0);
-    addSleepers(group, stZ0, stZ1, 0);
+    addSleepers(group, stZ0, stZ1, 0, true);
   }
 
   // 승강장 대기 시민 (얼굴 없는 3D 사람)
@@ -860,8 +1166,14 @@ function spawnAgents3D(){
   const sxMax = WORLD.stationPlat === 'plat_country' ? 5.1 : 6.3;
   const exMax = WORLD.stationPlat === 'plat_country' ? 5.4 : 6.6;
   const aVis = Math.min(A, MAX_A), bVis = Math.min(B, MAX_B);
+  // 실제 편성의 문 위치 사용 (지하철=차량당 4도어 / 무궁화·KTX=차량 양끝 1도어)
+  const offs = [];
+  const rawOffs = (WORLD.train && WORLD.train.doorOffsets && WORLD.train.doorOffsets.length) ? WORLD.train.doorOffsets : DOOR_OFFSETS;
+  for (const o of rawOffs){ if (!offs.some(x => Math.abs(x - o) < 0.2)) offs.push(o); }
+  offs.sort((a, b) => a - b);
+  const ND = offs.length;
   for (let i = 0; i < A; i++){
-    const dz = DOOR_OFFSETS[(i + ((Math.random() * 8) | 0)) % 8];
+    const dz = offs[(i + ((Math.random() * ND) | 0)) % ND];
     const zDoor = stopAt - dz;
     if (i < aVis){
       const p = buildPerson(); p.position.set(0.55, 1.055, zDoor + (Math.random() - 0.5) * 0.5);
@@ -877,7 +1189,7 @@ function spawnAgents3D(){
   }
   const aEnd = aVis ? (aVis - 1) * 0.3 + 2.0 : 0;
   for (let i = 0; i < B; i++){
-    const dz = DOOR_OFFSETS[(i + ((Math.random() * 8) | 0)) % 8];
+    const dz = offs[(i + ((Math.random() * ND) | 0)) % ND];
     const zDoor = stopAt - dz;
     if (i < bVis){
       const sx = 3.0 + Math.random() * (sxMax - 3.0), sz = zDoor + (Math.random() - 0.5) * 6;
@@ -932,10 +1244,17 @@ function updateAgents3D(dt){
 /* ============================================================
    문 · PSD · 교통 · 물결 · 통과열차 시각 업데이트
    ============================================================ */
+const _dm4 = new THREE.Matrix4(), _dq0 = new THREE.Quaternion(), _dv3p = new THREE.Vector3(), _dv3s = new THREE.Vector3();
 function updateDoorsVisual(){
   const open = clamp(G.doorT, 0, 1);
   if (WORLD.train && WORLD.train.doors){
-    for (const d of WORLD.train.doors) d.mesh.position.z = d.baseZ + d.dir * 0.70 * open;
+    for (const d of WORLD.train.doors){
+      const z = d.baseZ + d.dir * 0.70 * open;
+      if (d.inst){
+        _dv3p.set(d.x, d.y, z); _dv3s.set(d.w, d.h, d.d); _dm4.compose(_dv3p, _dq0, _dv3s);
+        d.inst.setMatrixAt(d.idx, _dm4); d.inst.instanceMatrix.needsUpdate = true;
+      } else if (d.mesh) d.mesh.position.z = z;
+    }
   }
   for (const d of WORLD.psdDoors) d.mesh.position.z = d.baseZ + d.dir * 0.70 * open;
   // 운전실 시점: 열차 외부 앞면 디테일 숨김 / 다른 시점: 표시
@@ -1140,7 +1459,8 @@ function updateCamera3D(dt){
 /* ============================================================
    동적 조명 · 안개 · 하늘 · 차량/터널 라이트
    ============================================================ */
-const _colOut = new THREE.Color(0xcfe6f2), _colTun = new THREE.Color(0x0a1114), _colSta = new THREE.Color(0x1c2a30);
+const _colOut = new THREE.Color(0xd6ebf7), _colTun = new THREE.Color(0x1a2429), _colSta = new THREE.Color(0x1c2a30);
+const _hemiOut = new THREE.Color(0xe8f2ff), _hemiTun = new THREE.Color(0xc9d8e4), _hemiSta = new THREE.Color(0xfff6e8);
 function updateEnvironmentLighting(dt){
   if (!scene || !LIGHTS.hemi) return;
   const p = G.pos, t = G.time;
@@ -1153,41 +1473,47 @@ function updateEnvironmentLighting(dt){
   if (enclosed){
     const st = nearSt ? _colSta : _colTun;
     scene.fog.color.lerp(st, k);
-    scene.fog.density = lerp(scene.fog.density, nearSt ? 0.0065 : 0.007, k);
+    scene.fog.density = lerp(scene.fog.density, nearSt ? 0.0052 : 0.0058, k);
     scene.background.lerp(st, k);
-    LIGHTS.hemi.intensity = lerp(LIGHTS.hemi.intensity, nearSt ? 1.25 : 2.25, k);
-    LIGHTS.hemi.color.lerp(new THREE.Color(nearSt ? 0xfff6e8 : 0xc9d8e4), k);
-    LIGHTS.sun.intensity = lerp(LIGHTS.sun.intensity, nearSt ? 0.65 : 0.22, k);
+    LIGHTS.hemi.intensity = lerp(LIGHTS.hemi.intensity, nearSt ? 1.4 : 3.3, k);
+    LIGHTS.hemi.color.lerp(nearSt ? _hemiSta : _hemiTun, k);
+    LIGHTS.sun.intensity = lerp(LIGHTS.sun.intensity, nearSt ? 0.7 : 0.24, k);
   } else {
     scene.fog.color.lerp(_colOut, k);
-    scene.fog.density = lerp(scene.fog.density, 0.0015, k);
+    scene.fog.density = lerp(scene.fog.density, 0.0011, k);
     scene.background.lerp(_colOut, k);
     LIGHTS.hemi.intensity = lerp(LIGHTS.hemi.intensity, 1.35, k);
-    LIGHTS.hemi.color.lerp(new THREE.Color(0xffffff), k);
-    LIGHTS.sun.intensity = lerp(LIGHTS.sun.intensity, 2.7, k);
+    LIGHTS.hemi.color.lerp(_hemiOut, k);
+    LIGHTS.sun.intensity = lerp(LIGHTS.sun.intensity, 2.85, k);
   }
-  // 실내에서는 환경반사(PMREM)를 크게 낮춰 터널이 하늘색으로 뜨지 않게 함
+  // 실내에서는 환경반사(PMREM)를 크게 낮춰 터널이 하늘색으로 뜨지 않게 함 (야외는 반사 선명하게)
   if (WORLD._envMode !== enclosed){
     WORLD._envMode = enclosed;
-    const ei = enclosed ? 0.05 : 0.5;
+    const ei = enclosed ? 0.07 : 1.0;
     scene.traverse(o => {
       if (!o.material) return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of ms){ if (m.isMeshStandardMaterial) m.envMapIntensity = ei; }
+      for (const m of ms){ if (m.isMeshStandardMaterial && !m.userData._fixedEnv) m.envMapIntensity = ei; }
     });
   }
+  // 하늘 셰이더 구름 흐름 시간
+  if (TEX.skyUniforms) TEX.skyUniforms.uTime.value = t;
   // 하늘 돔을 카메라 위치로
   const sky = scene.getObjectByName('skydome');
   if (sky){ sky.position.set(camera.position.x, 0, camera.position.z); sky.visible = !enclosed; }
-  // 터널/승강장 포인트 라이트 (열차 앞쪽 천장등 위치에 배치)
+  // 터널/승강장 포인트 라이트 (열차 앞쪽 천장등 위치에 배치 — 터널은 좌우 천장등 열에 맞춰 번갈아)
   if (enclosed){
-    const spacing = nearSt ? 22 : 14;
+    const spacing = nearSt ? 22 : 12;
+    const kz = Math.round((p + 8) / spacing);
     for (let i = 0; i < LIGHTS.points.length; i++){
       const lt = LIGHTS.points[i];
-      const z = Math.round((p + 8) / spacing) * spacing + i * spacing;
-      lt.position.set(nearSt ? 5.0 : -1.6, nearSt ? 5.8 : 5.0, z);
-      lt.intensity = (nearSt ? 20 : 24) * (0.94 + 0.06 * Math.sin(t * 5 + i));
-      lt.distance = 40; lt.color.setHex(0xfff0c8);
+      const z = (kz + i) * spacing;
+      if (nearSt){ lt.position.set(5.0, 5.8, z); lt.intensity = 22 * (0.94 + 0.06 * Math.sin(t * 5 + i)); lt.distance = 40; }
+      else {
+        lt.position.set(0.5, 6.0, z);
+        lt.intensity = 88 * (0.94 + 0.06 * Math.sin(t * 5 + i)); lt.distance = 62;
+      }
+      lt.color.setHex(0xfff0c8);
     }
   } else {
     for (const lt of LIGHTS.points) lt.intensity = 0;
@@ -1203,8 +1529,11 @@ function updateCab3D(dt){
   // 마스콘 레버 회전 (-0.8 .. +0.8)
   const targetAngle = -0.82 + (G.lever / 9) * 1.64;
   cab.lever.rotation.x += (targetAngle - cab.lever.rotation.x) * Math.min(1, dt * 10);
-  // 와이퍼 (현재는 정적 각도 유지, 미세 흔들림)
-  cab.wiper.rotation.z = 1.15 + (G.door !== 'closed' ? Math.sin(G.time * 3) * 0.05 : 0);
+  // 와이퍼 (주행 중 빗질 스윕 — 앞유리를 좌우로 쓸어내림)
+  const moving = Math.abs(G.vel) > 0.8;
+  const sweep = moving ? (0.55 + Math.sin(G.time * 5.4) * 0.48) : 0.55;
+  cab.wiper.rotation.z = sweep;
+  if (cab.wiper2) cab.wiper2.rotation.z = -sweep;
   // 게이지 바늘
   const sr = clamp(Math.abs(G.vel) / (activeTrain().maxKmh / 3.6), 0, 1);
   if (cab.gauges.length >= 2){
@@ -1218,7 +1547,7 @@ function updateCab3D(dt){
   // 운전실 시점일 때만 캔버스 갱신하면 충분하지만 문열림 등으로 항상 갱신
 }
 function drawCabMonitor(cab){
-  const cv = cab.monCv, g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const cv = cab.monCv, g = cv.getContext('2d'), W = cv.width, H = cv.height; // 640 x 400
   const tr = activeTrain(); const route = G.route; if (!route) return;
   const sec = route.sections[G.secIdx];
   const kmh = Math.round(Math.abs(G.vel) * 3.6);
@@ -1227,47 +1556,79 @@ function drawCabMonitor(cab){
   const st = route.stations[stIdx];
   const dist = Math.max(0, Math.round(G.stopAt - G.pos));
   const LEVERS_TXT = ['EB','B4','B3','B2','B1','N','P1','P2','P3','P4'];
-  // BG
+  // ---- 배경 + 그리드 ----
   g.fillStyle = '#06110d'; g.fillRect(0, 0, W, H);
-  g.strokeStyle = '#2f7a4b'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6);
-  // top bar
-  g.fillStyle = '#0f2a1c'; g.fillRect(8, 10, W - 16, 44);
-  g.fillStyle = '#8df5a2'; g.font = "700 22px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.textAlign = 'left'; g.textBaseline = 'middle';
-  g.fillText('열차제어 모니터', 22, 33);
+  g.strokeStyle = 'rgba(90,190,125,0.10)'; g.lineWidth = 1;
+  for (let x = 0; x < W; x += 32){ g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = 0; y < H; y += 32){ g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  g.strokeStyle = '#2f7a4b'; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, H - 8);
+  // ---- 상단 바 ----
+  g.fillStyle = '#0f2a1c'; g.fillRect(14, 16, W - 28, 58);
+  g.fillStyle = '#8df5a2'; g.font = "700 28px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText('열차제어 모니터 · TCMS', 30, 46);
   g.textAlign = 'right'; g.fillStyle = '#d8ffe3';
-  g.fillText(route.name, W - 22, 33);
-  // speed
-  g.textAlign = 'left'; g.fillStyle = over ? '#ff6b5c' : '#7dff9a';
-  g.font = "700 118px Barlow Condensed, Pretendard, sans-serif"; g.textBaseline = 'alphabetic';
-  g.fillText(String(kmh), 26, 178);
-  g.fillStyle = '#a9d7b8'; g.font = "700 28px Barlow Condensed, sans-serif";
-  g.fillText('km/h', 178, 178);
-  g.fillStyle = '#8fb69b'; g.font = "700 20px Pretendard, 'Noto Sans CJK KR', sans-serif";
-  g.fillText('제한 ' + sec.limit + ' km/h', 26, 208);
-  // next station
-  g.fillStyle = '#0f2a1c'; g.fillRect(278, 70, 220, 128);
-  g.fillStyle = '#8fb69b'; g.font = "700 18px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.textAlign = 'left';
-  g.fillText('다음 역', 292, 98);
-  g.fillStyle = '#ffffff'; g.font = "900 52px Pretendard, 'Noto Sans CJK KR', sans-serif";
-  g.fillText(st.ko + (stIdx === route.stations.length - 1 ? '' : ''), 292, 152);
-  g.fillStyle = '#8df5a2'; g.font = "700 24px JetBrains Mono, monospace";
-  g.fillText(dist + ' m', 292, 186);
-  // bottom row: signal lamp + notch + door
+  g.fillText(route.name + ' · ' + tr.short, W - 30, 46);
+
+  // ---- 속도 (좌측 대형) ----
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillStyle = over ? '#ff6b5c' : '#7dff9a';
+  g.font = "700 172px 'Barlow Condensed', Pretendard, sans-serif";
+  g.fillText(String(kmh), 26, 244);
+  const sw = g.measureText(String(kmh)).width;
+  g.fillStyle = '#a9d7b8'; g.font = "700 38px 'Barlow Condensed', sans-serif";
+  g.fillText('km/h', 34 + sw, 244);
+  g.fillStyle = over ? '#ff8d80' : '#8fb69b'; g.font = "700 24px Pretendard, 'Noto Sans CJK KR', sans-serif";
+  g.fillText('제한 ' + sec.limit + ' km/h', 30, 284);
+  // 속도 게이지 바
+  const bx = 30, bw = 280, by = 304, bh = 18;
+  g.fillStyle = '#0c1c14'; g.fillRect(bx, by, bw, bh);
+  const frac = clamp(kmh / Math.max(1, sec.limit * 1.3), 0, 1);
+  g.fillStyle = over ? '#ff5a4d' : (kmh > sec.limit * 0.95 ? '#ffc24d' : '#37e56a');
+  g.fillRect(bx + 3, by + 3, (bw - 6) * frac, bh - 6);
+  g.strokeStyle = '#2c5a3c'; g.lineWidth = 2; g.strokeRect(bx, by, bw, bh);
+  // 제한선 마커
+  const limX = bx + 3 + (bw - 6) * clamp(sec.limit / Math.max(1, sec.limit * 1.3), 0, 1);
+  g.fillStyle = '#ffffff'; g.fillRect(limX - 1.5, by - 6, 3, bh + 12);
+
+  // ---- 다음 역 패널 (우측) ----
+  g.fillStyle = '#0f2a1c'; g.fillRect(340, 86, 274, 164);
+  g.strokeStyle = '#2c5a3c'; g.lineWidth = 2; g.strokeRect(340, 86, 274, 164);
+  g.fillStyle = '#8fb69b'; g.font = "700 22px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText(stIdx === route.stations.length - 1 ? '종착역' : '다음 역', 358, 112);
+  g.fillStyle = '#ffffff'; g.font = "900 70px Pretendard, 'Noto Sans CJK KR', sans-serif";
+  g.fillText(st.ko, 356, 166);
+  g.fillStyle = '#8df5a2'; g.font = "700 30px 'JetBrains Mono', monospace";
+  g.fillText(dist + ' m', 358, 222);
+
+  // ---- 하단 4패널: 신호 · 마스콘 · 출입문 · 차호 ----
+  const rowY = 268, rowH = 108;
+  const panel = (x, w) => { g.fillStyle = '#0c1c14'; g.fillRect(x, rowY, w, rowH); g.strokeStyle = '#224a33'; g.lineWidth = 2; g.strokeRect(x, rowY, w, rowH); };
+  // 신호
   const sigCol = over ? '#ff5a4d' : (Math.abs(G.vel) > 0.4 ? '#37e56a' : (G.atStation ? '#ffc24d' : '#ff4a3a'));
-  g.fillStyle = '#0c1c14'; g.fillRect(20, 228, 150, 76);
-  g.fillStyle = sigCol; g.beginPath(); g.arc(58, 266, 22, 0, 6.283); g.fill();
-  g.fillStyle = '#d8ffe3'; g.font = "700 20px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.textAlign = 'left';
-  g.fillText(over ? '과속' : (Math.abs(G.vel) > 0.4 ? '진행' : (G.atStation ? '정차' : '정지')), 90, 274);
-  // notch
-  g.fillStyle = '#0c1c14'; g.fillRect(184, 228, 150, 76);
-  g.fillStyle = '#8fb69b'; g.font = "700 18px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.fillText('마스콘', 196, 250);
+  panel(22, 180);
+  g.fillStyle = sigCol; g.beginPath(); g.arc(64, rowY + 48, 22, 0, 6.283); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.arc(58, rowY + 42, 7, 0, 6.283); g.fill();
+  g.fillStyle = '#8fb69b'; g.font = "700 18px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText('신호', 36, rowY + 86);
+  g.fillStyle = '#d8ffe3'; g.font = "700 26px Pretendard, 'Noto Sans CJK KR', sans-serif";
+  g.fillText(over ? '과속' : (Math.abs(G.vel) > 0.4 ? '진행' : (G.atStation ? '정차' : '정지')), 98, rowY + 52);
+  // 마스콘
+  panel(212, 170);
+  g.fillStyle = '#8fb69b'; g.font = "700 20px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.textAlign = 'left';
+  g.fillText('마스콘', 228, rowY + 24);
   g.fillStyle = G.lever >= 6 ? '#7dff9a' : (G.lever <= 4 ? '#ffb347' : '#e8f4ea');
-  g.font = "700 40px Barlow Condensed, sans-serif"; g.fillText(LEVERS_TXT[G.lever], 196, 292);
-  // door
-  g.fillStyle = '#0c1c14'; g.fillRect(348, 228, 148, 76);
-  g.fillStyle = G.door === 'closed' ? '#8fb69b' : '#ffd45c';
-  g.font = "700 18px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.fillText('출입문', 360, 250);
-  g.fillStyle = G.door === 'closed' ? '#7dff9a' : '#ffd45c'; g.font = "700 30px Pretendard, 'Noto Sans CJK KR', sans-serif";
-  g.fillText(G.door === 'closed' ? '잠김' : (G.door === 'open' ? '열림' : '동작'), 360, 290);
+  g.font = "700 58px 'Barlow Condensed', sans-serif"; g.fillText(LEVERS_TXT[G.lever], 228, rowY + 68);
+  // 출입문
+  panel(392, 150);
+  g.fillStyle = '#8fb69b'; g.font = "700 20px Pretendard, 'Noto Sans CJK KR', sans-serif";
+  g.fillText('출입문', 408, rowY + 24);
+  g.fillStyle = G.door === 'closed' ? '#7dff9a' : '#ffd45c'; g.font = "700 36px Pretendard, 'Noto Sans CJK KR', sans-serif";
+  g.fillText(G.door === 'closed' ? '잠김' : (G.door === 'open' ? '열림' : '동작'), 408, rowY + 68);
+  // 차호 · 날씨/시각
+  panel(552, 66);
+  g.fillStyle = '#8fb69b'; g.font = "700 16px Pretendard, 'Noto Sans CJK KR', sans-serif"; g.textAlign = 'center';
+  g.fillText('차호', 585, rowY + 24);
+  g.fillStyle = '#d8ffe3'; g.font = "700 26px 'Barlow Condensed', sans-serif";
+  g.fillText(String(tr.short || ''), 585, rowY + 64);
   cab.monTex.needsUpdate = true;
 }
