@@ -327,7 +327,8 @@ function csBuildStation(g2){
   WORLD.feat = saveFeat;
 
   // 본선 궤도 · 침목 · 도상 (게임의 country/ktxway 구간과 동일한 빌더)
-  const tz0 = -150, tz1 = 78;
+  // v3.7: 12량 ZZX-01 뒷꼬리(-250.8m)와 5량 무궁화호 전체가 선로 위에 있도록 충분히 연장
+  const tz0 = -345, tz1 = 78;
   const m = new Merger();
   addTracksToMerger(m, tz0, tz1);
   // 도로 옆 연석 · 가로등
@@ -342,8 +343,8 @@ function csBuildStation(g2){
   addSleepers(g2, tz0, tz1, 0);
 
   // 들판 지면
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(640, 0.4, 560), repMat('grass', 48, 42));
-  ground.position.set(0, -0.7, -46); ground.userData.disposable = true; g2.add(ground);
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(640, 0.4, 780), repMat('grass', 48, 58));
+  ground.position.set(0, -0.7, -112); ground.userData.disposable = true; g2.add(ground);
   // 먼 산 능선
   const hm = new Merger(); const rnd = _rng(9142);
   for (let i = 0; i < 8; i++){
@@ -419,12 +420,12 @@ function csBuildStation(g2){
   const lug = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.26, 1.15), new THREE.MeshStandardMaterial({ color:0xd97a3a, roughness:0.55 }));
   lug.position.set(0, 1.78, -0.25); CS.car.add(lug);
 
-  // 열차 3종 (게임과 동일한 빌더)
-  CS.mug = buildTrainModel('mug', { dest:'동대구', cars:3 });
+  // 열차 3종 (게임과 동일한 빌더 · v3.7 무궁화호 5량 / ZZX-01 12량 · 꾸미기는 기본값)
+  CS.mug = buildTrainModel('mug', { dest:'동대구', cars:5, noCos:true });
   CS.mug.group.visible = false; g2.add(CS.mug.group);
-  CS.freight = buildTrainModel('freight', { dest:'부산', cars:5 });
+  CS.freight = buildTrainModel('freight', { dest:'부산', cars:5, noCos:true });
   CS.freight.group.visible = false; g2.add(CS.freight.group);
-  CS.ktx = buildTrainModel('ktx', { dest:'동대구', cars:4 });
+  CS.ktx = buildTrainModel('ktx', { dest:'동대구', cars:12, noCos:true });
   CS.ktx.group.visible = false; g2.add(CS.ktx.group);
 
   // KTX 출입문 (동력차 +x 측 1호 문) 문짝 레퍼런스 + 전조등 스포트라이트

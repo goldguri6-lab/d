@@ -3,7 +3,7 @@
    (순수 Three.js 3D · 사진 에셋 0 · localStorage 키 100% 보존)
    ============================================================ */
 'use strict';
-window.__BM_VER = '3.6';
+window.__BM_VER = '3.7';
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
 const lerp = (a,b,t)=> a+(b-a)*t;
@@ -26,6 +26,69 @@ const TRAINS = {
               desc:'ZZINDO 오리지널 고속열차 · 최고 300 km/h' }
 };
 const SHOP_ORDER = ['t2000','vexpress','brakepro','hyper'];
+/* v3.7 편성 길이 — 무궁화호 5량(EL8200+객차 4) / ZZX-01(KTX) 12량(동력차+객차 10+뒤 동력차) */
+const TRAIN_CONSIST = { t2000:4, vexpress:4, brakepro:4, hyper:4, mug:5, ktx:12, freight:5 };
+function consistCars(kindKey){ const n = TRAIN_CONSIST[kindKey]; return n || 4; }
+
+/* ============================================================
+   v3.7 꾸미기 상점 — 코인으로 사는 외관(도색·포인트 장식) / 실내(좌석·조명·소품)
+   ============================================================ */
+const COSMETICS = [
+  { slot:'livery', group:'ext', name:'도색 테마', desc:'열차 전체 도색 — 외부·자유 시점에서 바로 보여요',
+    items:[
+      { id:'default',  name:'오리지널',           price:0,   desc:'열차 고유 도색 그대로', sw:['#c7ccd1','#9fe04c','#1f9a4a'] },
+      { id:'gold',     name:'골드 에디션',        price:180, desc:'샴페인 골드 차체 + 브론즈 띠', sw:['#e7c775','#b8862b','#6e4b12'] },
+      { id:'neonblue', name:'네온 블루',          price:140, desc:'아이스 화이트 + 일렉트릭 네온 블루', sw:['#dcefff','#17c8ff','#1352ff'] },
+      { id:'emerald',  name:'에메랄드',           price:120, desc:'민트 화이트 + 에메랄드 그린', sw:['#dff5e8','#11c27a','#0b6b4a'] },
+      { id:'midnight', name:'미드나잇 블랙&골드', price:240, desc:'카본 블랙 차체 + 골드 스트라이프', sw:['#242832','#d4af37','#f2dc8f'] }
+    ] },
+  { slot:'trim', group:'ext', name:'측면·지붕 포인트 장식', desc:'외관에 빛나는 포인트를 더해요',
+    items:[
+      { id:'none',       name:'기본',                  price:0,   desc:'추가 장식 없음', sw:['#2a3a34','#3a4a44'] },
+      { id:'led',        name:'LED 언더글로우 라인',   price:150, desc:'측면·지붕 LED 네온 라인 + 하부 글로우', sw:['#00e5ff','#7df9ff'] },
+      { id:'goldstripe', name:'골드 스트라이프 엠블럼', price:110, desc:'측면 골드 스트라이프 + 엠블럼', sw:['#d4af37','#fff0b8'] },
+      { id:'spoiler',    name:'하이퍼 스포일러',        price:220, desc:'지붕 리어 윙 스포일러', sw:['#23272e','#e84d8a'] }
+    ] },
+  { slot:'seat', group:'int', name:'좌석 컬러·등급', desc:'객실 좌석을 고급스럽게 — 창문 너머로 보여요',
+    items:[
+      { id:'default',   name:'기본 시트',            price:0,   desc:'열차 고유 좌석 색', sw:['#2e6b57','#3a8770','#e4e8ea'] },
+      { id:'vip',       name:'레드 VIP 벨벳',        price:90,  desc:'짙은 레드 벨벳 시트 + 크림 헤드레스트', sw:['#7e1420','#c8202f','#f0d9b5'] },
+      { id:'recliner',  name:'에메랄드 리클라이너',   price:130, desc:'에메랄드 그린 리클라이너 + 민트 헤드레스트', sw:['#0f6b4a','#18a874','#d8f3e3'] },
+      { id:'first',     name:'샴페인 골드 퍼스트',    price:200, desc:'골드 퍼스트 클래스 시트', sw:['#9c7a35','#d8b967','#fff3d0'] }
+    ] },
+  { slot:'light', group:'int', name:'실내 조명 분위기', desc:'객실 천장등과 벽 색을 바꿔요',
+    items:[
+      { id:'default', name:'기본 화이트',         price:0,   desc:'밝은 화이트 형광등', sw:['#fffbe8','#fff4d8','#e2e9ee'] },
+      { id:'amber',   name:'따뜻한 앰버',         price:60,  desc:'노을빛 앰버 조명 + 크림 벽', sw:['#ffc36b','#ffd9a0','#f5e7cf'] },
+      { id:'cyan',    name:'사이버 블루',         price:80,  desc:'차가운 사이버 블루 + 아이스 벽', sw:['#74e4ff','#a8f0ff','#dceef5'] },
+      { id:'sakura',  name:'체리블라썸 핑크',     price:100, desc:'벚꽃 핑크 조명 + 블러시 벽', sw:['#ff9ecb','#ffc4de','#f6e3ea'] }
+    ] },
+  { slot:'prop', group:'int', name:'객실 추가 소품', desc:'객실 안에 소품을 들여요',
+    items:[
+      { id:'none',    name:'없음',                        price:0,   desc:'추가 소품 없음', sw:['#2a3a34','#3a4a44'] },
+      { id:'cafe',    name:'미니 테이블 · 카페 컵',        price:70,  desc:'좌석 옆 미니 테이블과 커피 컵', sw:['#d9c7a3','#f8f6ef','#6b3f22'] },
+      { id:'moodled', name:'천장 LED 무드등 · 행선지 전광판', price:120, desc:'천장 무드 LED + 행선지 LED 전광판', sw:['#9fe8ff','#ffffff','#0d1114'] },
+      { id:'garden',  name:'소형 화분 · 커튼',             price:90,  desc:'객실 화분과 창문 커튼', sw:['#3f9458','#9c5a3c','#f3e9d2'] }
+    ] }
+];
+const COS_FREE = { livery:'default', trim:'none', seat:'default', light:'default', prop:'none' };
+function cosSlot(slot){ for (let i = 0; i < COSMETICS.length; i++) if (COSMETICS[i].slot === slot) return COSMETICS[i]; return null; }
+function cosItem(slot, id){ const s = cosSlot(slot); if (!s) return null; for (let i = 0; i < s.items.length; i++) if (s.items[i].id === id) return s.items[i]; return null; }
+function isCosFree(slot, id){ return COS_FREE[slot] === id; }
+function loadCosState(){
+  const owned = [];
+  try {
+    const a = JSON.parse(store.get('bm_cos_owned','[]'));
+    if (Array.isArray(a)) for (const k of a){ if (typeof k === 'string'){ const i = k.indexOf(':'); if (i > 0){ const slot = k.slice(0, i), id = k.slice(i + 1); if (cosItem(slot, id) && !owned.includes(k)) owned.push(k); } } }
+  } catch(e){}
+  for (const slot in COS_FREE){ const k = slot + ':' + COS_FREE[slot]; if (!owned.includes(k)) owned.push(k); }
+  const equip = Object.assign({}, COS_FREE);
+  try {
+    const e = JSON.parse(store.get('bm_cos_equip','{}'));
+    if (e && typeof e === 'object') for (const slot in COS_FREE){ const id = e[slot]; if (typeof id === 'string' && cosItem(slot, id) && (isCosFree(slot, id) || owned.includes(slot + ':' + id))) equip[slot] = id; }
+  } catch(e){}
+  return { owned, equip };
+}
 const TIER_XP = [0, 300, 800];
 const TIER_NAMES = ['', 'Lv.1 입문', 'Lv.2 중급', 'Lv.3 고급'];
 
@@ -86,6 +149,7 @@ const M = {
   runs: Math.max(0, parseInt(store.get('bm_runs','0'),10) || 0),
   totalPax: Math.max(0, parseInt(store.get('bm_total_passengers','0'),10) || 0),
   tutDone: store.get('bm_tutorial_done','0') === '1',
+  cos: loadCosState(),
   tier: 1
 };
 M.tier = tierForXp(M.xp);

@@ -128,6 +128,72 @@ function buildShop(){
   $('shopGrid').querySelectorAll('[data-icon]').forEach(el => { el.appendChild(makeShopIcon(el.dataset.icon)); });
   $('shopGrid').querySelectorAll('[data-buy]').forEach(el => el.addEventListener('click', () => buyTrain(el.dataset.buy)));
   $('shopGrid').querySelectorAll('[data-equip]').forEach(el => el.addEventListener('click', () => equipTrain(el.dataset.equip)));
+  // v3.7 꾸미기 탭 (열차 / 외관 꾸미기 / 실내 꾸미기)
+  const tabs = document.querySelectorAll('#shopTabs [data-shop-tab]');
+  tabs.forEach(b => b.classList.toggle('on', b.dataset.shopTab === SHOP_TAB));
+  const isTrains = SHOP_TAB === 'trains';
+  $('shopGrid').classList.toggle('hide', !isTrains);
+  $('cosWrap').classList.toggle('hide', isTrains);
+  if (!isTrains) buildCosPanel();
+  $('shopNote').innerHTML = isTrains
+    ? '무궁화호 · ZZX-01 (Zzindo)은 면허 Lv.2 / Lv.3를 딸면 「노선 · 면허」에서 운전할 수 있어요.'
+    : '구매·장착한 꾸미기는 <b>운행 시작</b>과 동시에 3D 열차에 적용돼요 · 외부·자유 시점에서 외관, 출입문·옆 창문 너머로 실내가 보여요';
+}
+/* ---- v3.7 꾸미기 상점 로직 ---- */
+let SHOP_TAB = 'trains';
+function cosKey(slot, id){ return slot + ':' + id; }
+function cosIsOwned(slot, id){ return isCosFree(slot, id) || !!(M.cos && M.cos.owned && M.cos.owned.includes(cosKey(slot, id))); }
+function cosIsEquipped(slot, id){ return !!(M.cos && M.cos.equip && M.cos.equip[slot] === id); }
+function saveCosState(){
+  try { store.set('bm_cos_owned', JSON.stringify(M.cos.owned)); store.set('bm_cos_equip', JSON.stringify(M.cos.equip)); } catch(e){}
+  try { if (typeof showTrainKey !== 'undefined') showTrainKey = null; } catch(e){}   // 타이틀 쇼케이스 재구축
+}
+function buildCosPanel(){
+  const group = SHOP_TAB === 'int' ? 'int' : 'ext';
+  const slots = COSMETICS.filter(s => s.group === group);
+  let h = '';
+  for (const s of slots){
+    h += `<div class="cos-sec" data-cos-sec="${s.slot}"><div class="cos-sec-h"><b>${s.name}</b><span>${s.desc}</span></div><div class="cos-grid">`;
+    for (const it of s.items){
+      const owned = cosIsOwned(s.slot, it.id), eq = cosIsEquipped(s.slot, it.id), afford = M.coins >= it.price;
+      let btn;
+      if (eq) btn = isCosFree(s.slot, it.id) ? '<button class="cbtn on" disabled>장착 중</button>' : `<button class="cbtn off" data-cos-unequip="${s.slot}">해제</button>`;
+      else if (owned) btn = `<button class="cbtn" data-cos-equip="${cosKey(s.slot, it.id)}">장착</button>`;
+      else btn = `<button class="cbtn" data-cos-buy="${cosKey(s.slot, it.id)}" ${afford ? '' : 'disabled'}>${afford ? '구매' : '코인 부족'}</button>`;
+      const sw = (it.sw || []).map(c => `<i style="background:${c}"></i>`).join('');
+      h += `<div class="cc ${eq ? 'eq' : ''}" data-cc="${cosKey(s.slot, it.id)}"><div class="cn">${it.name}</div><div class="csw">${sw}</div><div class="cd">${it.desc}</div><div class="cb">${owned ? `<div class="cp own">${eq ? '장착 중' : '보유'}</div>` : `<div class="cp">🪙 ${it.price}</div>`}${btn}</div></div>`;
+    }
+    h += '</div></div>';
+  }
+  $('cosWrap').innerHTML = h;
+  $('cosWrap').querySelectorAll('[data-cos-buy]').forEach(el => el.addEventListener('click', () => buyCos(el.dataset.cosBuy)));
+  $('cosWrap').querySelectorAll('[data-cos-equip]').forEach(el => el.addEventListener('click', () => equipCos(el.dataset.cosEquip)));
+  $('cosWrap').querySelectorAll('[data-cos-unequip]').forEach(el => el.addEventListener('click', () => unequipCos(el.dataset.cosUnequip)));
+}
+function buyCos(key){
+  const i = key.indexOf(':'); if (i < 0) return; const slot = key.slice(0, i), id = key.slice(i + 1);
+  const it = cosItem(slot, id); if (!it) return;
+  if (cosIsOwned(slot, id)) { equipCos(key); return; }
+  if (M.coins < it.price){ toast('코인이 부족해요! (' + it.price + ' 🪙 필요)'); return; }
+  M.coins -= it.price;
+  if (!M.cos.owned.includes(cosKey(slot, id))) M.cos.owned.push(cosKey(slot, id));
+  M.cos.equip[slot] = id;
+  store.set('bm_coins', M.coins); saveCosState();
+  Sound.coin(); Sound.fanfare(); toast('🎨 ' + it.name + ' 구매 완료! 바로 장착했어요', 'gold');
+  buildShop(); updateTitle();
+}
+function equipCos(key){
+  const i = key.indexOf(':'); if (i < 0) return; const slot = key.slice(0, i), id = key.slice(i + 1);
+  const it = cosItem(slot, id); if (!it || !cosIsOwned(slot, id)) return;
+  M.cos.equip[slot] = id; saveCosState();
+  Sound.blip(880, 0.1, 'triangle', 0.14); toast('✨ ' + it.name + ' 장착 완료! 운행을 시작하면 3D 열차에 바로 보여요');
+  buildShop(); updateTitle();
+}
+function unequipCos(slot){
+  if (!cosSlot(slot)) return;
+  M.cos.equip[slot] = COS_FREE[slot]; saveCosState();
+  Sound.blip(620, 0.08, 'triangle', 0.12); toast('↩ ' + cosSlot(slot).name + ' — 기본으로 되돌렸어요');
+  buildShop(); updateTitle();
 }
 function buyTrain(id){
   const t = TRAINS[id]; if (!t || M.owned.includes(id)) return;
@@ -226,15 +292,27 @@ const TUT_STEPS = [
   { t:'① 마스콘 레버로 가속하기', d:'오른쪽 레버를 위로 밀어 P1~P4로 올려 출발!', sel:'#masc', tip:'여기 레버를 위로 밀어 P1로 올려 보세요!' },
   { t:'② 시점 바꿔보기', d:'「외부」·「출입문」·「창문」·「자유」를 눌러 3D 시점을 바꿔보세요.', sel:'#viewSeg', tip:'여기를 눌러 시점을 바꿔 보세요!' },
   { t:'③ 브레이크로 정위치 정차', d:'역이 가까우면 레버를 아래로 당겨 B1~B4(또는 EB)로 세우세요.', sel:'#masc', tip:'여기 레버를 아래로 당겨 브레이크!' },
-  { t:'④ 문 열고 손님 승하차 보기', d:'정차하면 반짝이는 「문 열기」를 누르고, 3D 손님이 내리고 타는 걸 보세요.', sel:'#btnDoorOpen', tip:'여기를 눌러 문을 여세요!' },
+  { t:'④ 문 열고 손님 승하차 보기', d:'정차 완료! 반짝이는 「문 열기」를 누르고, 3D 손님이 내리고 타는 걸 보세요.', sel:'#btnDoorOpen', tip:'여기를 눌러 문을 여세요!' },
   { t:'⑤ 문 닫고 출발 → 코인 획득', d:'승하차가 끝나면 「문 닫기」! 정차 코인을 받고 차고에서 새 열차를 사요.', sel:'#btnDoorClose', tip:'여기를 눌러 문을 닫으세요!' }
 ];
+/* v3.7: 4단계는 정차 전/후에 따라 안내가 바뀜 — 주행 중에는 아직 비활성인 「문 열기」가 아니라 브레이크 레버(#masc)를 비추고,
+   역 정지선에 완전히 정차(G.atStation)하면 그때 「문 열기」를 환하게 비춘다 */
+function tutStepDef(step){
+  if (step === 4 && !G.atStation){
+    const stopped = Math.abs(G.vel) < 0.25;
+    const short = stopped && G.offset < -10;
+    return { t: '④ 브레이크로 정지선에 세우기',
+      d: short ? '역보다 조금 일찍 멈췄어요. 레버를 P로 올려 정지선까지 이동한 뒤 다시 브레이크!' : '레버를 B1~B4(또는 EB)로 계속 당겨 역 정지선에 세우세요. 정지선에 서면 「문 열기」가 켜져요!',
+      sel: '#masc', tip: short ? '레버를 P로 올려 정지선까지 조금 더 이동하세요!' : '계속 브레이크를 잡아 역 정지선에 세워 주세요!' };
+  }
+  return TUT_STEPS[step];
+}
 function clearHl(){ document.querySelectorAll('.hl').forEach(el => el.classList.remove('hl')); }
 function hideSpotlight(){ const sp = $('tutSpot'); if (sp) sp.classList.add('hide'); }
 /* v3.6: 타깃 DOM 요소 주변만 환하게 비추는 스포트라이트 — resize·단계 전환·레이아웃 변화마다 rect 재계산 */
 function updateSpotlight(){
   const sp = $('tutSpot'); if (!sp) return;
-  const s = (G.tut.active && TUT_STEPS[G.tut.step]) || null;
+  const s = (G.tut.active && tutStepDef(G.tut.step)) || null;
   const target = s ? document.querySelector(s.sel) : null;
   if (!target){ sp.classList.add('hide'); return; }
   const r = target.getBoundingClientRect();
@@ -266,7 +344,7 @@ function updateSpotlight(){
 function renderTut(){
   const p = $('tutPanel'); clearHl();
   if (!G.tut.active) { p.classList.add('hide'); $('stage').classList.remove('tuton'); hideSpotlight(); return; }
-  const s = TUT_STEPS[G.tut.step]; if (!s) { p.classList.add('hide'); $('stage').classList.remove('tuton'); hideSpotlight(); return; }
+  const s = tutStepDef(G.tut.step); if (!s) { p.classList.add('hide'); $('stage').classList.remove('tuton'); hideSpotlight(); return; }
   p.classList.remove('hide');
   $('stage').classList.add('tuton');
   p.innerHTML = `<div class="tut-num">${G.tut.step}</div><div class="tut-txt"><div class="tut-t">${s.t}</div><div class="tut-d">${s.d}</div></div><button class="tut-skip" id="tutSkip">건너뛰기</button>`;
@@ -277,14 +355,15 @@ function renderTut(){
 }
 function tutorialEvent(type){
   if (!G.tut.active) return;
-  let adv = false;
+  let adv = false, msg = '좋아요! 다음 단계로';
   if (type === 'accel' && G.tut.step === 1) adv = true;
   else if (type === 'cam' && G.tut.step === 2 && G.cam !== 'cab') adv = true;
+  else if (type === 'brake' && G.tut.step === 3) { adv = true; msg = '좋아요! 브레이크 작동!'; }   // v3.7: 레버를 B1~B4/EB로 내리면 즉시 반응·진행
   else if (type === 'stop' && G.tut.step === 3) adv = true;
   else if (type === 'boardsDone' && G.tut.step === 4) adv = true;
   else if (type === 'closed' && G.tut.step === 5) { tutorialComplete(); return; }
   if (adv){
-    G.tut.step++; Sound.blip(988, 0.12, 'triangle', 0.14); toast('좋아요! 다음 단계로');
+    G.tut.step++; Sound.blip(988, 0.12, 'triangle', 0.14); toast(msg, msg === '좋아요! 다음 단계로' ? '' : 'gold');
     if (G.tut.step > 5) tutorialComplete(); else renderTut();
   }
 }
@@ -410,6 +489,7 @@ function setLever(i){
   const prev = G.lever; G.lever = i; updateLadder();
   try { if (Sound.leverTick) Sound.leverTick(i, prev); } catch(e){}
   if (i <= 4 && prev >= 5 && G.route && !G.paused) Sound.hiss(i === 0 ? 1 : 0.7);
+  if (i <= 4 && G.route && !G.paused) tutorialEvent('brake');    // v3.7: 브레이크를 잡으면 튜토리얼 3단계 즉시 반응
   if (i >= 6 && G.route && !G.paused) tutorialEvent('accel');
 }
 function setCam(mode){
@@ -671,7 +751,8 @@ function updateGame(dt){
   G.atStation = stopped && Math.abs(G.offset) <= 10 * win;
   if (!wasAtStation && G.atStation){
     Sound.blip(880, 0.1, 'triangle', 0.1); tutorialEvent('stop');
-    if (!G.tut.active && !G.stopEval) toast('정차 완료! 「문 열기」를 눌러 승하차하세요');
+    if (G.tut.active && G.tut.step === 4){ renderTut(); toast('정차 완료! 이제 「문 열기」를 누르세요!', 'gold'); }   // v3.7: 정차 후 4단계 안내를 「문 열기」로 자동 전환
+    else if (!G.tut.active && !G.stopEval) toast('정차 완료! 「문 열기」를 눌러 승하차하세요');
   }
   const dist = G.stopAt - G.pos;
   if (!G.bannerShown && dist < 170 && dist > 0 && !G.stopEval && G.secIdx + 1 < route.stations.length){
@@ -793,6 +874,7 @@ function bindEvents(){
   });
   $('btnRoutes').addEventListener('click', () => { Sound.blip(700, 0.05, 'triangle', 0.08); setScreen('routes'); });
   $('btnShop').addEventListener('click', () => { Sound.blip(700, 0.05, 'triangle', 0.08); setScreen('shop'); });
+  document.querySelectorAll('#shopTabs [data-shop-tab]').forEach(b => b.addEventListener('click', () => { SHOP_TAB = b.dataset.shopTab; Sound.blip(700, 0.05, 'triangle', 0.08); buildShop(); }));
   $('btnTutorial').addEventListener('click', () => { Sound.init(); Sound.resume(); startRun('line2', { tutorial: true }); });
   $('rBack').addEventListener('click', () => setScreen('title'));
   $('sBack').addEventListener('click', () => setScreen('title'));
@@ -936,6 +1018,10 @@ window.__BM = {
       ktxV33: WORLD.train && WORLD.train.v33 ? WORLD.train.v33 : null,
       ktxV35: WORLD.train && WORLD.train.v35 ? WORLD.train.v35 : null,
       ktxV36: WORLD.train && WORLD.train.v36 ? WORLD.train.v36 : null,
+      ktxV37: WORLD.train && WORLD.train.v37 ? WORLD.train.v37 : null,
+      trainCars: WORLD.train ? WORLD.train.nCars : 0, trainLen: WORLD.train ? +(WORLD.train.length || 0).toFixed(2) : 0,
+      cos: { owned: M.cos.owned.slice(), equip: Object.assign({}, M.cos.equip), tab: SHOP_TAB },
+      cosInfo: (typeof cosModelInfo === 'function' ? cosModelInfo(WORLD.train) : null),
       winZ: WORLD.winZ, winYaw: WORLD.winYaw, winPitch: WORLD.winPitch, winRig: !!WORLD.winRig,
       winUI: !!document.querySelector('#viewSeg button[data-cam="window"]'),
       theme: WORLD.theme || '', dep: WORLD.depKo || '', trackMin: WORLD.trackMinZ || 0, trackMax: WORLD.trackMaxZ || 0, feat: WORLD.feat || {},
@@ -989,6 +1075,9 @@ window.__BM = {
       peds: WORLD.peds.map(q => ({ z: q.person.position.z, zRel: q.zRel, x: q.person.position.x, moving: q.person.userData.moving })) };
   },
   openShop(){ setScreen('shop'); }, openRoutes(){ setScreen('routes'); }, toTitle(){ setScreen('title'); },
+  openShopTab(t){ SHOP_TAB = t || 'trains'; setScreen('shop'); },
+  buyCos(key){ buyCos(key); }, equipCos(key){ equipCos(key); }, unequipCos(slot){ unequipCos(slot); },
+  cosInfo(){ return (typeof cosModelInfo === 'function' ? cosModelInfo(WORLD.train) : null); },
   toggleNight(v){ if (v === undefined) toggleNight(); else if (!!v !== G.night) toggleNight(); return G.night; },
   atsConfirm(){ return atsConfirm(); },
   setFreightChance(p){ G.freightChance = p === undefined ? 0.5 : +p; },
@@ -1002,8 +1091,14 @@ window.__BM = {
   cutsceneNext(){ if (typeof CS !== 'undefined') CS.next(); },
   cutsceneJump(idx, t, freeze){ if (typeof CS !== 'undefined') CS.jump(idx, t, freeze); },
   resetAll(){
-    ['bm_coins','bm_xp','bm_license_tier','bm_owned_trains','bm_active_train','bm_best_score','bm_runs','bm_total_passengers','bm_tutorial_done'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
-    M.coins = 0; M.xp = 0; M.tier = 1; M.owned = ['t2000']; M.active = 't2000'; M.best = 0; M.runs = 0; M.totalPax = 0; M.tutDone = false; updateTitle();
+    ['bm_coins','bm_xp','bm_license_tier','bm_owned_trains','bm_active_train','bm_best_score','bm_runs','bm_total_passengers','bm_tutorial_done','bm_cos_owned','bm_cos_equip'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
+    M.coins = 0; M.xp = 0; M.tier = 1; M.owned = ['t2000']; M.active = 't2000'; M.best = 0; M.runs = 0; M.totalPax = 0; M.tutDone = false;
+    M.cos = loadCosState();
+    // v3.7: 초기화 후 기본값을 다시 저장해 키 구조 유지 (기존 9키 + 꾸미기 2키)
+    store.set('bm_coins', M.coins); store.set('bm_xp', M.xp); store.set('bm_license_tier', M.tier); store.set('bm_owned_trains', JSON.stringify(M.owned)); store.set('bm_active_train', M.active);
+    store.set('bm_best_score', M.best); store.set('bm_runs', M.runs); store.set('bm_total_passengers', M.totalPax); store.set('bm_tutorial_done', '0');
+    saveCosState();
+    updateTitle();
   }
 };
 

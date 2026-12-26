@@ -1406,10 +1406,11 @@ function rebuildWorld(route, secIdx){
   WORLD.group = grp; scene.add(grp);
 
   // ---- 열차 ----
-  const model = buildTrainModel(trainKey, { dest, cars: 4 });
+  const model = buildTrainModel(trainKey, { dest, cars: consistCars(trainKey) });
   model.group.position.set(0, 0, G.pos);
   grp.add(model.group);
   WORLD.train = model;
+  WORLD.trainLen = model.length; WORLD.nCars = model.nCars;
   // v3.3: 창문 시점(객실 창가) — 열차 종류별 승객창 중앙 위치 + 실내 인테리어 리그(카메라 부착)
   {
     const stl = model.style || 'metro';
@@ -1568,9 +1569,14 @@ function spawnAgents3D(){
   const exMax = WORLD.stationPlat === 'plat_country' ? 5.4 : 6.6;
   const aVis = Math.min(A, MAX_A), bVis = Math.min(B, MAX_B);
   // 실제 편성의 문 위치 사용 (지하철=차량당 4도어 / 무궁화·KTX=차량 양끝 1도어)
+  // v3.7: 12량 ZZX-01처럼 승강장(정지점 -90m ~ +19m) 밖의 문은 승하차에서 제외
   const offs = [];
   const rawOffs = (WORLD.train && WORLD.train.doorOffsets && WORLD.train.doorOffsets.length) ? WORLD.train.doorOffsets : DOOR_OFFSETS;
-  for (const o of rawOffs){ if (!offs.some(x => Math.abs(x - o) < 0.2)) offs.push(o); }
+  const secLen = (G.route && G.route.sections[G.secIdx]) ? G.route.sections[G.secIdx].len : stopAt + 30;
+  const platZ0 = Math.max(0, stopAt - 90), platZ1 = Math.min(secLen, stopAt + 19);
+  let doorPool = rawOffs.filter(o => (stopAt - o) >= platZ0 && (stopAt - o) <= platZ1);
+  if (!doorPool.length) doorPool = rawOffs;
+  for (const o of doorPool){ if (!offs.some(x => Math.abs(x - o) < 0.2)) offs.push(o); }
   offs.sort((a, b) => a - b);
   const ND = offs.length;
   for (let i = 0; i < A; i++){
@@ -1758,7 +1764,7 @@ function ensurePassTrain(){
   else if (Math.random() < chance) useKey = 'freight';
   if (WORLD.pass && WORLD.passKey === useKey && !WORLD.pass.active) return;
   if (WORLD.pass){ disposeObject(WORLD.pass.group); WORLD.group.remove(WORLD.pass.group); try { scene.remove(WORLD.pass.spot); scene.remove(WORLD.pass.spot.target); } catch(e){} }
-  const model = buildTrainModel(useKey, { dest: route.stations[route.stations.length - 1].ko, cars: useKey === 'freight' ? 5 : 3 });
+  const model = buildTrainModel(useKey, { dest: route.stations[route.stations.length - 1].ko, cars: consistCars(useKey), noCos: true });
   model.group.position.set(-3.8, 0, -999);
   model.group.rotation.y = Math.PI;          // 반대 방향 진행 (코 앞이 -z)
   model.group.visible = false;
@@ -1787,9 +1793,11 @@ function updatePassing3D(dt){
   const p = WORLD.pass; if (!p) return;
   if (G.passing && p.active){
     const prog = clamp(G.passing.t / G.passing.dur, 0, 1);
-    // 완만하게 가속하며 스쳐 지나감
+    // v3.7: 편성 길이(무궁화 5량·ZZX-01 12량)에 관계없이 앞뒤로 완전히 지나가도록 이동 거리를 편성 길이에 맞춘다
+    const trainSpan = (p.model && p.model.length ? p.model.length : 54) + (p.model && p.model.style === 'ktx' ? 12.4 : 1.8);
+    const startRel = 42, endRel = -(trainSpan + 64);
     const easeP = prog * prog * (3 - 2 * prog);
-    p.rel = 46 - easeP * 100;
+    p.rel = startRel - easeP * (startRel - endRel);
     p.group.position.set(-3.8, 0, G.pos + p.rel);
     p.spot.position.set(-3.8, 2.4, G.pos + p.rel);
     p.spot.target.position.set(-3.8, 0.6, G.pos + p.rel - 30);
@@ -1826,9 +1834,37 @@ function camHoldToggle(force){
 }
 function camHoldRelease(){ if (CAMHOLD.on) camHoldToggle(false); }
 
+/* v3.7 편성 길이 기반 자유 시점 파라미터 — 무궁화 5량(90m) · ZZX-01 12량(216m+)도 전체가 화면에 들어오게 */
+function freeTrainSpan(){
+  const tr = WORLD.train;
+  const n = (tr && tr.nCars) || 4;
+  const len = (tr && tr.length) || n * 18.0;
+  const style = (tr && tr.style) || 'metro';
+  const nose = (style === 'ktx') ? ((typeof ZZX_NOSE !== 'undefined' ? ZZX_NOSE.len : 6.2) + 0.35) : 0.9;
+  const front = nose, tail = nose;
+  const total = len + front + tail;
+  const center = front - total / 2;   // 코 앞(0) 기준 열차 중앙 z (음수)
+  return { n, len, front, tail, total, center };
+}
+function freeFitR(halfLen, over, fovDeg){
+  const aspect = (camera && camera.aspect) ? camera.aspect : 0.5;
+  const vfov = THREE.MathUtils.degToRad(fovDeg || (WORLD.enclosed ? 73 : 60));
+  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+  const r = (halfLen / Math.max(0.05, Math.tan(hfov / 2))) * 1.05 + (over === undefined ? 8 : over);
+  return Math.min(520, Math.max(18, r));
+}
+/* v3.7 5량·12량 같은 긴 편성을 화면 대각선으로 한 장에 담기 위한 사선 거리 */
+function freeLongSideR(sp){
+  const aspect = (camera && camera.aspect) ? camera.aspect : 0.5;
+  const tanH = Math.tan(THREE.MathUtils.degToRad(60) / 2) * aspect;
+  const r = (sp.total * Math.abs(Math.sin(1.12)) * 0.5) / Math.max(0.05, tanH) * 1.02 + 16;
+  return Math.min(500, Math.max(40, r));
+}
 function freePresetParams(preset){
   const enclosed = WORLD.enclosed, nearSt = WORLD.nearStation;
   const kind = WORLD.kind;
+  const sp = freeTrainSpan();
+  const isLong = sp.n > 4;
   if (enclosed){
     // v3.3: 터널·지하역 안에서는 벽에 끼지 않고 터널 축 방향 대각 구도로 시원하게
     if (preset === 'front') return { az: 0.50, el: 0.10, r: 16, tz: -9, ty: 2.3 };
@@ -1839,15 +1875,18 @@ function freePresetParams(preset){
     return { az: Math.PI - 0.35, el: 0.16, r: 16, tz: 50, ty: 2.2 };
   }
   if (preset === 'front'){
+    if (isLong) return { az: 0.62, el: 0.13, r: 22, tz: 3, ty: 2.2 };
     return { az: 0.62, el: 0.13, r: 17, tz: 2, ty: 2.2 };
   }
   if (preset === 'side'){
+    if (isLong) return { az: 1.12, el: 0.32, r: freeLongSideR(sp) * 0.55, tz: -sp.center, ty: 2.0 };
     if (nearSt) return { az: Math.PI / 2, el: 0.11, r: 20, tz: 22, ty: 2.1 };
     if (kind === 'street') return { az: Math.PI / 2, el: 0.46, r: 52, tz: 22, ty: 1.0 };
     if (kind === 'city') return { az: Math.PI / 2, el: 0.12, r: 24, tz: 22, ty: 2.0 };
     return { az: Math.PI / 2, el: 0.28, r: 34, tz: 22, ty: 2.0 };
   }
   // rear
+  if (isLong) return { az: Math.PI - 0.30, el: 0.20, r: 34, tz: sp.len + sp.tail - 4, ty: 2.2 };
   if (nearSt && WORLD.stationPlat !== 'plat_under') return { az: Math.PI + 0.10, el: 0.24, r: 30, tz: 56, ty: 2.2 };
   return { az: Math.PI - 0.38, el: 0.17, r: 24, tz: 56, ty: 2.2 };
 }
@@ -1860,7 +1899,8 @@ function freeOrbit(dAz, dEl){
   FREE.az += dAz; FREE.el = clamp(FREE.el + dEl, 0.02, 1.35);
 }
 function freeZoom(f){
-  FREE.r = clamp(FREE.r * f, 5, 78);
+  const maxR = Math.max(78, (WORLD.train ? WORLD.train.length : 72) * 2.6);
+  FREE.r = clamp(FREE.r * f, 5, maxR);
 }
 
 function computeEnvState(){
@@ -2011,7 +2051,10 @@ function updateEnvironmentLighting(dt){
   } else {
     _tmpC1.copy(_colOut).lerp(_colOutN, nf);
     scene.fog.color.lerp(_tmpC1, k);
-    scene.fog.density = lerp(scene.fog.density, 0.0011 + nf * 0.0011, k);
+    let fogD = 0.0011 + nf * 0.0011;
+    // v3.7: 긴 편성 전체를 멀리서 보는 자유 시점에서는 안개를 걷어 선명하게
+    if (G.cam === 'free' && !CAMHOLD.on && FREE.r > 120) fogD *= clamp(120 / FREE.r, 0.22, 1);
+    scene.fog.density = lerp(scene.fog.density, fogD, k);
     scene.background.lerp(_tmpC1, k);
     LIGHTS.hemi.intensity = lerp(LIGHTS.hemi.intensity, lerp(1.35, 0.62, nf), k);
     _tmpC2.copy(_hemiOut).lerp(_hemiOutN, nf);

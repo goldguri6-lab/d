@@ -992,6 +992,7 @@ class Merger {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = true;
       mesh.userData.disposable = true;
+      mesh.userData.bucket = k;   // v3.7: 꾸미기 검증용 버킷 태그
       if (renderer && renderer.shadowMap.enabled && (k === 'matte' || k === 'metal' || k === 'gloss' || k === 'skin' || k === 'roofskin' || k === 'cabin')){ mesh.castShadow = true; mesh.receiveShadow = true; }
       grp.add(mesh);
     }
