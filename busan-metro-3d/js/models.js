@@ -1149,255 +1149,234 @@ const ZZX_ROSE = 0xe84d8a, ZZX_GOLD = 0xd0b188, ZZX_DARK = 0x1e2438, ZZX_DARK2 =
 /* (기존 코드 호환 별칭 — 이제 '파란색'이 아니라 미드나잇 차콜 + 로즈 핑크 투톤을 가리킨다) */
 const KTX_BLUE = ZZX_DARK, KTX_BLUE_D = ZZX_DARK2, KTX_BLUE_HEX = ZZX_DARK_HEX;
 const _ktxNoseTexCache = {}; let _ktxDecalTex = null, _ktxSanchTex = null;
-/* v3.5 ZZX-01 — 프랑스 TGV(Duplex·Euroduplex·TGV M) 스타일 2단 경사 노즈
-   · 아래: 매끈하게 낮게 앞으로 뻗은 에어로 후드(친 0.98m) · 위: 지붕선(3.78m) 아래로 뚜렷하게 꺾여 올라오는 운전실 캐빈 전면
-   · 정면 페이스 전체가 2.36m × 2.80m 의 큼직한 TGV 얼굴 — 위쪽 절반 이상(2.47~3.54m)이 파노라마 앞유리!
-   · 레이크: 앞단(t→1)에서 위쪽(이마·앞유리 상단)은 뒤로(−0.80m), 아래쪽 친·후드는 앞으로(+0.42m) */
-function ktxRakeAtNy(ny){
-  ny = clamp(ny, -1, 1);
-  if (ny >= 0) return lerp(-0.14, -0.80, Math.pow(ny, 1.15));
-  return lerp(-0.14, 0.42, Math.pow(-ny, 0.9));
-}
-function ktxFaceBulgeAt(ny){
-  ny = clamp(ny, -1, 1);
-  if (ny >= 0) return lerp(0.42, 0.22, ny);      // 앞유리 면은 평평하게
-  return lerp(0.42, 0.34, -ny);                  // 아래 후드·친은 둥글게
-}
+/* v3.6 ZZX-01 — 유선형 일체형 TGV 노즈 (매끈한 단일 껍질 + 둥근 앞단 돔)
+   · v3.5의 '별도 페이스 캡 + 레이크 꺾쇠'를 없애고, 노즈 껍질과 앞단이 하나로 이어지는
+     단일 메시(로프트 + 둥근 돔)로 재조형 — 이음새·단차 0
+   · 텍스처도 단일 1024×1024: 차체 리버리(펄 화이트 · 샴페인 골드 벨트 · 로즈 핀스트라이프)가
+     노즈를 따라 끊김 없이 흐르고, 앞유리·헤드라이트·커플러 덮개·차번은 정면 (x,y) 데칼을
+     실제 3D 곡면에 정면 투영해 표면에 녹아들게 함 (스티커처럼 떠 보이던 캡 제거)
+   · 비율: 로프트 5.0m + 돔 0.46m = 약 5.47m, 앞끝 높이 1.32m 의 낮고 긴 유선형 노즈 */
+const ZZX_NOSE = {
+  base: KTX_NOSE_BASE, len: 5.0, domeD: 0.46, tipY: 1.32,
+  rake: 0.21, rakeRef: 2.30, domeStart: 0.78,
+  loftTop: 4.18, joinTop: 3.63, joinBot: 1.10, joinRx: 1.22, joinYc: 2.365
+};
+function ktxSmooth(t){ t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+function ktxNoseRakeW(t){ return ktxSmooth((t - 0.30) / 0.65); }
 function ktxNoseProfile(t){
   t = clamp(t, 0, 1);
-  const top = 4.18 - 0.40 * Math.pow(t, 2.2);          // 지붕선 4.18 → 3.78 (TGV 브로우)
-  const bot = 0.68 + 0.30 * Math.pow(t, 2.0);          // 밑면(친) 0.68 → 0.98 (낮게 뻗은 후드)
-  const rx  = 1.38 - 0.20 * Math.pow(t, 2.4);          // 반폭 1.38 → 1.18 (넓은 TGV 캐빈)
-  const ycF = lerp(0.909, 0.50, Math.pow(t, 1.35));    // 단면 최대폭 높이 비율 91% → 50%
+  const top = 4.18 - 0.55 * Math.pow(t, 1.8);          // 지붕 4.18 → 3.63 (브로우)
+  const bot = 0.68 + 0.42 * Math.pow(t, 1.9);          // 밑면(친) 0.68 → 1.10
+  const rx  = 1.38 - 0.16 * Math.pow(t, 2.2);          // 반폭 1.38 → 1.22
+  const ycF = lerp(0.909, 0.50, Math.pow(t, 1.30));    // 최대폭 높이 비율 91% → 50%
   const yc  = bot + (top - bot) * ycF;
-  const pTop = 4.0 - 1.5 * Math.pow(t, 1.5);
-  const pBot = 11.0 - 8.0 * Math.pow(t, 1.15);
-  return { z: KTX_NOSE_BASE + t * KTX_NOSE_LEN, yc, rx, ryTop: Math.max(0.02, top - yc), ryBot: Math.max(0.02, yc - bot),
-           pTop, pBot, p: 2.6, v: t, top, bot };
+  const pTop = lerp(4.0, 2.85, Math.pow(t, 1.5));
+  const pBot = lerp(11.0, 3.15, Math.pow(t, 1.3));
+  return { z: ZZX_NOSE.base + t * ZZX_NOSE.len, yc, rx, ryTop: Math.max(0.02, top - yc), ryBot: Math.max(0.02, yc - bot), pTop, pBot, p: 2.6, v: t, top, bot };
+}
+/* 노즈 표면 파라미터(θ, vTex) → 3D 점. vTex 0=차체 연결부 … domeStart=로프트 끝 … 1=앞끝 */
+function ktxNoseSurface(th, vTex){
+  const s = Math.sin(th), c = Math.cos(th), up = c >= 0;
+  if (vTex <= ZZX_NOSE.domeStart){
+    const t = clamp(vTex / ZZX_NOSE.domeStart, 0, 1);
+    const f = ktxNoseProfile(t);
+    const p = up ? f.pTop : f.pBot, ry = up ? f.ryTop : f.ryBot;
+    const x = f.rx * Math.sign(s) * Math.pow(Math.abs(s), 2 / p);
+    const y = f.yc + ry * Math.sign(c) * Math.pow(Math.abs(c), 2 / p);
+    const z = f.z - ZZX_NOSE.rake * (y - ZZX_NOSE.rakeRef) * ktxNoseRakeW(t);
+    return [x, y, z];
+  }
+  const psi = clamp((vTex - ZZX_NOSE.domeStart) / (1 - ZZX_NOSE.domeStart), 0, 1) * Math.PI * 0.5;
+  const f = ktxNoseProfile(1);
+  const p = up ? f.pTop : f.pBot, ry = up ? f.ryTop : f.ryBot;
+  const fx = f.rx * Math.sign(s) * Math.pow(Math.abs(s), 2 / p);
+  const fy = f.yc + ry * Math.sign(c) * Math.pow(Math.abs(c), 2 / p);
+  const sh = Math.cos(psi), fw = Math.sin(psi);
+  const x = fx * sh;
+  const y = ZZX_NOSE.tipY + (fy - ZZX_NOSE.tipY) * sh;
+  const z = f.z + ZZX_NOSE.domeD * fw - ZZX_NOSE.rake * (y - ZZX_NOSE.rakeRef);
+  return [x, y, z];
 }
 function ktxNoseFrames(t0, t1, n){
-  const out = [];
-  for (let i = 0; i <= n; i++) out.push(ktxNoseProfile(t0 + (t1 - t0) * i / n));
-  return out;
+  const out = []; for (let i = 0; i <= n; i++) out.push(ktxNoseProfile(t0 + (t1 - t0) * i / n)); return out;
 }
-function ktxNosePoint(f, th, off){
-  off = off || 0;
-  const s = Math.sin(th), c = Math.cos(th), up = c >= 0;
-  const p = up ? f.pTop : f.pBot;
-  const ry = (up ? f.ryTop : f.ryBot) + off;
-  const rx = f.rx + off;
-  return [ rx * Math.sign(s) * Math.pow(Math.abs(s), 2 / p), f.yc + ry * Math.sign(c) * Math.pow(Math.abs(c), 2 / p), f.z ];
-}
-const KTX_FACE = (() => { const f = ktxNoseProfile(1); return { rx: f.rx, ryT: f.ryTop, ryB: f.ryBot, yc: f.yc, pT: f.pTop, pB: f.pBot, top: f.top, bot: f.bot, z: f.z }; })();
-/* 페이스 표면 위 (x,y) 지점의 로컬 z — 헤드라이트 글로우·검증 좌표에 사용 */
-function ktxFaceZ(x, y){
-  const f = KTX_FACE; const yn = (y - f.yc) / (y >= f.yc ? f.ryT : f.ryB);
-  const p = yn >= 0 ? f.pT : f.pB;
-  const rho = Math.min(1, Math.pow(Math.pow(Math.abs(x / f.rx), p) + Math.pow(Math.abs(yn), p), 1 / p));
-  return f.z + ktxFaceBulgeAt(yn) * Math.sqrt(Math.max(0, 1 - rho * rho)) + ktxRakeAtNy(yn);
-}
-/* TGV 앞유리/헤드라이트 배치 기준값 (텍스처·검증 공용) */
+const KTX_FACE = (() => { const f = ktxNoseProfile(1); return { rx: f.rx, ryT: f.ryTop, ryB: f.ryBot, yc: f.yc, pT: f.pTop, pB: f.pBot, top: f.top, bot: f.bot, z: f.z,
+  domeD: ZZX_NOSE.domeD, tipY: ZZX_NOSE.tipY, tipZ: f.z + ZZX_NOSE.domeD - ZZX_NOSE.rake * (ZZX_NOSE.tipY - ZZX_NOSE.rakeRef) }; })();
+/* TGV 앞유리·마스크·헤드라이트 배치 (정면 투영 좌표 x,y · 텍스처·검증 공용) */
 const KTX_TGV = {
-  windshield: { yBot: 2.47, yTop: 3.54, halfWB: 0.985, halfWT: 0.925 },
-  mask: { yBot: 2.40, yTop: 3.62, halfWB: 1.06, halfWT: 1.00 },
-  crossbar: { yBot: 2.255, yTop: 2.375, halfW: 1.02 },
-  headlights: [{ x0: 0.58, y0: 1.57, x1: 0.99, y1: 1.85, h: 0.10 }],
-  wipers: 2, couplerHatch: { yBot: 1.00, yTop: 1.40, halfWB: 0.44, halfWT: 0.40 },
-  rakeTop: -0.80, rakeBot: 0.42, bulge: 0.42
+  proj: { rx: 1.38, yc: 2.44, ry: 1.80 },            // 정면 데칼 좌표계: x∈[-1.38,1.38], y∈[0.64,4.24]
+  windshield: { yBot: 2.52, yTop: 3.56, halfWB: 0.98, halfWT: 0.875 },
+  mask: { yBot: 2.44, yTop: 3.64, halfWB: 1.06, halfWT: 0.955 },
+  headlights: [{ x0: 0.60, y0: 1.56, x1: 1.045, y1: 1.80 }],
+  ledCenter: { x: 0.80, y: 1.685 },
+  number01: { y: 1.97 },
+  couplerHatch: { yBot: 1.02, yTop: 1.38, halfWB: 0.42, halfWT: 0.32 },
+  wipers: 2, dome: ZZX_NOSE.domeD, tipY: ZZX_NOSE.tipY, len: ZZX_NOSE.len,
+  rakeTop: -ZZX_NOSE.rake * (ZZX_NOSE.loftTop - ZZX_NOSE.rakeRef), rakeBot: ZZX_NOSE.rake * (ZZX_NOSE.rakeRef - 0.68),
+  bulge: ZZX_NOSE.domeD
 };
-/* 노즈 로프트 앞단 레이크 적용 — v가 1에 가까울수록 상단은 뒤로, 하단(친)은 앞으로 (페이스 캡 림과 정확히 일치) */
-function applyKtxNoseRake(shell){
-  const pos = shell.attributes.position, uv = shell.attributes.uv;
-  for (let i = 0; i < pos.count; i++){
-    const t = uv.getY(i); if (t <= 0.45) continue;
-    const k = clamp((t - 0.45) / 0.55, 0, 1); const b = k * k * (3 - 2 * k);
-    const f = ktxNoseProfile(t); const y = pos.getY(i);
-    const ny = (y - f.yc) / (y >= f.yc ? f.ryTop : f.ryBot);
-    pos.setZ(i, pos.getZ(i) + ktxRakeAtNy(ny) * b);
-  }
-  pos.needsUpdate = true; shell.computeVertexNormals();
-  return shell;
+/* 표면 조회용 샘플 표 (kxFaceZ — 전조등 글로우 위치 등) */
+let _ktxSurfTab = null, _ktxNoseMeshInfo = null;
+function ktxNoseSurfaceTable(){
+  if (_ktxSurfTab) return _ktxSurfTab;
+  const tab = []; const NV = 140, NT = 120;
+  for (let i = 0; i <= NV; i++){ const v = i / NV; for (let j = 0; j < NT; j++){ tab.push(ktxNoseSurface(Math.PI * 2 * j / NT, v)); } }
+  _ktxSurfTab = tab; return tab;
 }
-/* 정면 페이스(큼직한 TGV 얼굴) — 레이크드 슈퍼엘립스 캡. UV는 (x,y) 평면 매핑 → 얼굴 텍스처가 그대로 얹힘 */
-function buildKtxFaceGeometry(N){
-  const f = ktxNoseProfile(1), rx = f.rx, ryT = f.ryTop, ryB = f.ryBot, yc = f.yc, pT = f.pTop, pB = f.pBot, z0 = f.z;
-  N = N || 18;
-  const NR = 18, NA = 44;
-  const pos = [], uv = [], idx = [];
-  for (let i = 0; i <= NR; i++){
-    const rho = i / NR;
-    for (let j = 0; j <= NA; j++){
-      const ph = j / NA * Math.PI * 2;
-      const ux = Math.cos(ph), uy = Math.sin(ph);
-      const up = uy >= 0; const p = up ? pT : pB, ry = up ? ryT : ryB;
-      const n = Math.pow(Math.pow(Math.abs(ux), p) + Math.pow(Math.abs(uy), p), -1 / p);
-      const x = rho * rx * ux * n, y = yc + rho * ry * uy * n;
-      const yn = rho * uy * n;
-      const z = z0 + ktxFaceBulgeAt(yn) * Math.sqrt(Math.max(0, 1 - rho * rho)) + ktxRakeAtNy(yn);
-      pos.push(x, y, z);
-      uv.push(0.5 + 0.5 * x / rx, 0.5 + 0.5 * (y - yc) / ryT);
+function ktxFaceZ(x, y){
+  const tab = ktxNoseSurfaceTable(); let best = -1e9, bd = 1e9;
+  for (let i = 0; i < tab.length; i++){
+    const p = tab[i]; const d = (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y);
+    if (d < bd){ bd = d; best = p[2]; }
+  }
+  return best;
+}
+/* v3.6 통합 노즈 메시: 로프트 행 + 둥근 돔 행 (uShift 0.5 규약 유지: u 0.5=천장 중앙, 0.75=+x 측면, 0/1=바닥 중앙) */
+function buildKtxNoseGeometry(loftRows, domeRows, radialSegs){
+  loftRows = loftRows || 26; domeRows = domeRows || 16; radialSegs = radialSegs || 40;
+  const cols = radialSegs + 1;
+  const vs = [];
+  for (let i = 0; i < loftRows; i++) vs.push(ZZX_NOSE.domeStart * (i / (loftRows - 1)));
+  for (let i = 1; i <= domeRows; i++){ const k = i / domeRows; vs.push(ZZX_NOSE.domeStart + (1 - ZZX_NOSE.domeStart) * (1 - Math.cos(k * Math.PI * 0.5))); }
+  vs[vs.length - 1] = 1;
+  const rows = vs.length;
+  const pos = new Float32Array(rows * cols * 3), uv = new Float32Array(rows * cols * 2), idx = [];
+  for (let i = 0; i < rows; i++){
+    const v = vs[i];
+    for (let j = 0; j < cols; j++){
+      const th = Math.PI * 2 * j / radialSegs;
+      const p = ktxNoseSurface(th, v);
+      const o = (i * cols + j) * 3; pos[o] = p[0]; pos[o + 1] = p[1]; pos[o + 2] = p[2];
+      const u = ((j / radialSegs) + 0.5) % 1, vv = (i * cols + j) * 2;
+      uv[vv] = u; uv[vv + 1] = v;
     }
   }
-  const w = NA + 1;
-  for (let i = 0; i < NR; i++) for (let j = 0; j < NA; j++){
-    const a = i * w + j, b = a + 1, c = a + w, d = c + 1;
-    idx.push(a, c, b, b, c, d);
+  for (let i = 0; i < rows - 1; i++) for (let j = 0; j < cols - 1; j++){
+    const a = i * cols + j, b = i * cols + j + 1, c2 = (i + 1) * cols + j, d = (i + 1) * cols + j + 1;
+    idx.push(a, c2, b, b, c2, d);
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  // 중심(ρ=0)은 퇴화 삼각형 → 법선 보정
-  const na = g.attributes.normal;
-  for (let i = 0; i < na.count; i++){
-    const nx = na.getX(i), ny = na.getY(i), nz = na.getZ(i);
-    if (nx * nx + ny * ny + nz * nz < 0.25){ na.setXYZ(i, 0, 0, 1); }
-  }
-  na.needsUpdate = true;
+  _ktxNoseMeshInfo = { rows, cols, verts: rows * cols, loftRows, domeRows };
   return g;
 }
-/* v3.5 ZZX-01 TGV 노즈 껍질 텍스처 (u: 0=바닥 중앙, 0.25/0.75=측면, 0.5=천장 · v: 0=차체 연결부 → 1=페이스 앞끝)
-   — 펄 화이트/실버 메탈릭 바디 + 딥 차콜(#1E2438)은 루프 라인·창문 마스크 위주로 절제 + 로즈 핑크/샴페인 골드 속도선
-   — 높이(y) 기준으로 단면을 따라 그려서 노즈가 좁아져도 벨트라인·창문이 차체와 정확히 이어진다 (텅 빈 검은 이마 0%) */
+/* 노즈 껍질 리버리 색 (y 높이 기준 밴드 — 차체 옆면 도색이 노즈 끝까지 한 덩어리로 흐름) */
+function _zzxMix3(a, b, t){ return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+const ZZX_COL = {
+  bodyHi: [246, 248, 250], bodyLo: [203, 209, 217], bodyMid: [226, 231, 236],
+  dark: [30, 36, 56], rose: [232, 77, 138], gold: [217, 185, 138], goldHi: [240, 222, 186],
+  skirtHi: [66, 75, 86], skirtLo: [34, 40, 47]
+};
+function zzxShellColor(y, v){
+  if (y < 0.90){ return _zzxMix3(ZZX_COL.skirtLo, ZZX_COL.skirtHi, clamp(y / 0.90, 0, 1)); }
+  if (y < 0.935) return ZZX_COL.rose;
+  let base = _zzxMix3(ZZX_COL.bodyLo, ZZX_COL.bodyHi, clamp((y - 0.935) / 2.65, 0, 1));
+  base = _zzxMix3(base, ZZX_COL.bodyMid, 0.16);
+  if (y >= 1.10 && y < 1.26){ return (y >= 1.225 && y < 1.245) ? ZZX_COL.goldHi : ZZX_COL.gold; }
+  if (y >= 1.287 && y < 1.323) return ZZX_COL.rose;
+  const fade = 1 - ktxSmooth((v - 0.40) / 0.22);       // 속도선은 노즈 앞쪽에서 부드럽게 사라짐
+  if (fade > 0.001){
+    if (y >= 2.10 && y < 2.158) return _zzxMix3(base, ZZX_COL.rose, fade);
+    if (y >= 2.045 && y < 2.070) return _zzxMix3(base, ZZX_COL.gold, fade);
+  }
+  return base;
+}
+/* v3.6 ZZX-01 노즈 텍스처 — 단일 1024×1024 아틀라스 (껍질 리버리 + 정면 데칼 투영 합성) */
 function makeKtxNoseTexture(variant){
   const vkey = variant || 'front';
   if (_ktxNoseTexCache[vkey]) return _ktxNoseTexCache[vkey];
-  const tex = cvsTex(1024, 512, (g, w, h) => {
-    const Y = t => (1 - t) * h;
-    // t 위치에서 오른쪽(+x) 단면 위 높이 y 의 u 좌표 (0.5=천장 중앙 … 0.75=측면 … 1=바닥 중앙)
-    const uR = (t, y) => {
-      const f = ktxNoseProfile(t);
-      if (y >= f.yc){
-        const q = clamp((y - f.yc) / f.ryTop, 0, 1);
-        return 0.5 + Math.acos(Math.pow(q, f.pTop / 2)) / (2 * Math.PI);
-      }
-      const q = clamp((f.yc - y) / f.ryBot, 0, 1);
-      return 0.5 + (Math.PI - Math.acos(Math.pow(q, f.pBot / 2))) / (2 * Math.PI);
-    };
-    // 양쪽 대칭 밴드: t∈[t0,t1], 높이 yLo(t)..yHi(t)
-    const strip = (color, yLo, yHi, t0, t1, alpha) => {
-      const M = 90; const lo = typeof yLo === 'function' ? yLo : () => yLo; const hi = typeof yHi === 'function' ? yHi : () => yHi;
-      g.save(); if (alpha !== undefined) g.globalAlpha = alpha; g.fillStyle = color;
-      for (const side of [0, 1]){
-        g.beginPath();
-        for (let i = 0; i <= M; i++){ const t = t0 + (t1 - t0) * i / M; const a = uR(t, hi(t)); const x = (side ? 1 - a : a) * w; if (i === 0) g.moveTo(x, Y(t)); else g.lineTo(x, Y(t)); }
-        for (let i = M; i >= 0; i--){ const t = t0 + (t1 - t0) * i / M; const a = uR(t, lo(t)); const x = (side ? 1 - a : a) * w; g.lineTo(x, Y(t)); }
-        g.closePath(); g.fill();
-      }
-      g.restore();
-    };
-    // 천장 중앙에서 각도 halfAng(rad) 폭의 밴드 (루프 라인)
-    const topStrip = (color, halfAng, t0, t1, alpha) => {
-      const M = 70; const du = halfAng / (2 * Math.PI);
-      g.save(); if (alpha !== undefined) g.globalAlpha = alpha; g.fillStyle = color;
-      g.beginPath();
-      for (let i = 0; i <= M; i++){ const t = t0 + (t1 - t0) * i / M; g.lineTo((0.5 - du) * w, Y(t)); }
-      for (let i = M; i >= 0; i--){ const t = t0 + (t1 - t0) * i / M; g.lineTo((0.5 + du) * w, Y(t)); }
-      g.closePath(); g.fill(); g.restore();
-    };
-    // (t,y) 꼭짓점 다각형을 양쪽 대칭으로 (모서리마다 세분화해 높이 곡선을 따라감)
-    const polySide = (color, pts, alpha) => {
-      const M = 26; g.save(); if (alpha !== undefined) g.globalAlpha = alpha; g.fillStyle = color;
-      for (const side of [0, 1]){
-        g.beginPath();
-        let first = true;
-        for (let k = 0; k < pts.length; k++){
-          const a = pts[k], b = pts[(k + 1) % pts.length];
-          for (let i = 0; i < M; i++){
-            const tt = a[0] + (b[0] - a[0]) * i / M, yy = a[1] + (b[1] - a[1]) * i / M;
-            const u = uR(tt, yy); const x = (side ? 1 - u : u) * w;
-            if (first){ g.moveTo(x, Y(tt)); first = false; } else g.lineTo(x, Y(tt));
-          }
+  if (vkey === 'tail' && _ktxNoseTexCache.front) { _ktxNoseTexCache.tail = _ktxNoseTexCache.front; return _ktxNoseTexCache.tail; }
+  const FW = 1024, FH = 1024;
+  const fdat = makeKtxFaceData();
+  const PR = KTX_TGV.proj, tau = Math.PI * 2;
+  const fFace = ktxNoseProfile(1);
+  const tex = cvsTex(1024, 1024, (g, W, H) => {
+    const img = g.createImageData(W, H); const d = img.data;
+    const dTheta = tau / W;
+    for (let py = 0; py < H; py++){
+      const v = 1 - (py + 0.5) / H;
+      const inDome = v > ZZX_NOSE.domeStart;
+      const tL = clamp(v / ZZX_NOSE.domeStart, 0, 1);
+      const profRow = inDome ? fFace : ktxNoseProfile(tL);
+      const psi = inDome ? clamp((v - ZZX_NOSE.domeStart) / (1 - ZZX_NOSE.domeStart), 0, 1) * Math.PI * 0.5 : 0;
+      const shD = inDome ? Math.cos(psi) : 0, fwD = inDome ? Math.sin(psi) : 0;
+      const rakeW = inDome ? 1 : ktxNoseRakeW(tL);
+      const pTop = profRow.pTop, pBot = profRow.pBot, rx = profRow.rx, yc = profRow.yc, ryTop = profRow.ryTop, ryBot = profRow.ryBot;
+      const eT = 2 / pTop, eB = 2 / pBot;
+      const rowOff = py * W * 4;
+      const fadeV = (v > 0.40 && v < 0.62) ? 1 - ktxSmooth((v - 0.40) / 0.22) : (v >= 0.62 ? 0 : 1);
+      for (let px = 0; px < W; px++){
+        const th = ((px + 0.5) / W - 0.5) * tau;
+        const s = Math.sin(th), c = Math.cos(th);
+        const as = Math.abs(s), ac = Math.abs(c);
+        const up = c >= 0;
+        const eRow = up ? eT : eB, ryRow = up ? ryTop : ryBot;
+        const pcv = Math.pow(ac, eRow), psv = Math.pow(as, eRow);
+        let x, y, z;
+        const fy0 = yc + ryRow * (c < 0 ? -1 : 1) * pcv;
+        if (!inDome){
+          x = rx * (s < 0 ? -1 : 1) * psv;
+          y = fy0;
+          z = profRow.z - ZZX_NOSE.rake * (y - ZZX_NOSE.rakeRef) * rakeW;
+        } else {
+          x = rx * (s < 0 ? -1 : 1) * psv * shD;
+          y = ZZX_NOSE.tipY + (fy0 - ZZX_NOSE.tipY) * shD;
+          z = profRow.z + ZZX_NOSE.domeD * fwD - ZZX_NOSE.rake * (y - ZZX_NOSE.rakeRef);
         }
-        g.closePath(); g.fill();
+        // 밴드 가장자리 안티에일리어싱 (u 방향 1텍셀에 해당하는 y 변화폭)
+        let eps = ryRow * eRow * (pcv / Math.max(ac, 0.02)) * as * dTheta * 0.85;
+        if (inDome) eps *= shD;
+        eps = Math.min(0.09, Math.max(0.0012, eps));
+        const cov = (lo, hi) => Math.min(1, Math.max(0, (y - lo + eps) / (2 * eps))) - Math.min(1, Math.max(0, (y - hi + eps) / (2 * eps)));
+        let r, gg, b;
+        if (y < 0.90 + eps){ const k = clamp(y / 0.90, 0, 1); r = 34 + 32 * k; gg = 40 + 35 * k; b = 47 + 39 * k; }
+        else {
+          const kk = clamp((y - 0.935) / 2.65, 0, 1);
+          r = 203 + 43 * kk; gg = 209 + 39 * kk; b = 217 + 33 * kk;            // 펄 화이트/실버
+          r += (226 - r) * 0.16; gg += (231 - gg) * 0.16; b += (236 - b) * 0.16;
+        }
+        const blend = (lo, hi, R, G, B, f) => { const cvg = cov(lo, hi) * (f === undefined ? 1 : f); if (cvg > 0.001){ r += (R - r) * cvg; gg += (G - gg) * cvg; b += (B - b) * cvg; } };
+        const beltFade = v > 0.66 ? 1 - ktxSmooth((v - 0.66) / 0.18) : 1;     // 벨트라인은 노즈 앞둥근 부분에서 부드럽게 사라짐
+        if (y < 1.0) blend(0.905, 0.935, 232, 77, 138, beltFade);
+        if (beltFade > 0.001 && y > 1.02 && y < 1.34){ blend(1.10, 1.26, 217, 185, 138, beltFade); blend(1.225, 1.245, 240, 222, 186, beltFade); blend(1.287, 1.323, 232, 77, 138, beltFade); }
+        if (fadeV > 0.001 && y > 1.98 && y < 2.24){
+          blend(2.100, 2.165, 232, 77, 138, fadeV);
+          blend(2.045, 2.073, 217, 185, 138, fadeV);
+        }
+        // 정면 데칼 투영 (x,y)
+        const fx = ((0.5 + 0.5 * x / PR.rx) * FW) | 0;
+        const fy = ((0.5 - (y - PR.yc) / (2 * PR.ry)) * FH) | 0;
+        if (fx >= 0 && fx < FW && fy >= 0 && fy < FH){
+          const k4 = (fy * FW + fx) * 4; const a = fdat[k4 + 3];
+          if (a > 2){ const al = a / 255; r += (fdat[k4] - r) * al; gg += (fdat[k4 + 1] - gg) * al; b += (fdat[k4 + 2] - b) * al; }
+        }
+        const nz = ((((px * 73856093) ^ (py * 19349663)) & 15) - 7.5) * 0.5;
+        const o = rowOff + px * 4;
+        d[o] = clamp(r + nz, 0, 255); d[o + 1] = clamp(gg + nz, 0, 255); d[o + 2] = clamp(b + nz, 0, 255); d[o + 3] = 255;
       }
-      g.restore();
-    };
-
-    // 0) 기본 베이스: 펄 화이트/실버 메탈릭 (TGV 노즈 전체를 밝게!)
-    g.fillStyle = '#f1f3f6'; g.fillRect(0, 0, w, h);
-    const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, 'rgba(255,255,255,0.42)'); bg.addColorStop(0.45, 'rgba(240,243,247,0.10)'); bg.addColorStop(1, 'rgba(190,198,208,0.30)');
-    g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    // 브러시드 메탈 스트리크 (v 흐름 방향)
-    { const rg = _rng(5521);
-      for (let i = 0; i < 260; i++){ g.strokeStyle = 'rgba(' + (i % 2 ? '255,255,255' : '120,132,146') + ',' + (0.02 + rg() * 0.035).toFixed(3) + ')'; g.lineWidth = 1.2 + rg() * 1.6; const x = rg() * w; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (rg() - 0.5) * 10, h); g.stroke(); } }
-
-    // 1) 하부 스커트(짙은 그레이) — 차체 스커트(y 0.67~0.93)와 연결
-    strip('#3a434c', () => 0, () => 0.90, 0, 1);
-    strip('#232a30', () => 0, () => 0.75, 0, 1);
-    // 1.5) 스커트 위 로즈 핑크 얇은 라인
-    strip(ZZX_ROSE_HEX, () => 0.905, () => 0.935, 0, 0.985);
-
-    // 2) 샴페인 골드 벨트라인 + 로즈 핑크 핀스트라이프 (차체 y 1.10~1.26 / 1.287~1.323 그대로 연장)
-    strip(ZZX_GOLD_HEX, () => 1.10, () => 1.26, 0, 0.985);
-    strip('rgba(255,255,255,0.35)', () => 1.225, () => 1.245, 0, 0.985);
-    strip(ZZX_ROSE_HEX, () => 1.287, () => 1.323, 0, 0.985);
-
-    // 3) 날렵한 로즈 핑크 + 골드 속도선 (벨트 위 — 앞쪽으로 갈수록 살짝 솟구침)
-    strip(ZZX_ROSE_HEX, t => 2.10 + 0.12 * t * t, t => 2.158 + 0.12 * t * t, 0.0, 0.985);
-    strip(ZZX_GOLD_HEX, t => 2.045 + 0.12 * t * t, t => 2.070 + 0.12 * t * t, 0.0, 0.985);
-
-    // 4) 루프 라인 — 딥 차콜 띠 + 로즈/골드 테두리 (절제된 포인트, t 0 → 앞단 마스크까지)
-    topStrip(ZZX_GOLD_HEX, 0.205, 0.0, 0.86);
-    topStrip(ZZX_ROSE_HEX, 0.192, 0.0, 0.86);
-    topStrip(ZZX_DARK_HEX, 0.170, 0.0, 0.86);
-    { // 루프 라인 메탈릭 하이라이트
-      const dg = g.createLinearGradient(0.5 * w - 0.02 * w, 0, 0.5 * w + 0.02 * w, 0);
-      dg.addColorStop(0, 'rgba(60,74,104,0)'); dg.addColorStop(0.5, 'rgba(120,140,180,0.30)'); dg.addColorStop(1, 'rgba(60,74,104,0)');
-      g.save(); g.globalAlpha = 0.8; g.fillStyle = dg; g.fillRect((0.5 - 0.045) * w, Y(0.86), 0.09 * w, h * 0.86); g.restore();
     }
-
-    // 5) 운전실 측면 창 (뒤→앞으로 비스듬히 기운 TGV 캐빈 사이드 글라스) — 차콜 마스크 + 반사 유리
-    {
-      const rear = 0.44, front = 0.83;
-      const glassPts = [[rear, 3.02], [rear, 3.93], [front, 3.83], [front - 0.085, 2.74]];
-      // 차콜 베젤 (살짝 크게)
-      polySide(ZZX_DARK_HEX, [[rear - 0.012, 2.955], [rear - 0.012, 4.02], [front + 0.014, 3.885], [front - 0.065, 2.675]]);
-      // 유리
-      polySide('#16212e', glassPts);
-      // 유리 반사 (비스듬한 밝은 띠)
-      polySide('rgba(214,228,244,0.30)', [[rear + 0.02, 3.06], [rear + 0.10, 3.06], [front - 0.09, 3.72], [front - 0.16, 3.72]]);
-      polySide('rgba(214,228,244,0.16)', [[rear + 0.14, 3.06], [rear + 0.19, 3.06], [front - 0.04, 3.72], [front - 0.09, 3.72]]);
-      // 창틀 하이라이트 라인
-      polySide('rgba(150,166,186,0.55)', [[rear, 2.995], [rear, 3.02], [front - 0.085, 2.74], [front - 0.075, 2.725]]);
-      // 가운데 기둥 (얇은 차콜 디바이더)
-      polySide(ZZX_DARK_HEX, [[rear + 0.185, 3.0], [rear + 0.205, 3.0], [rear + 0.205, 3.92], [rear + 0.185, 3.92]]);
-    }
-
-    // 6) 앞단 상부 창문 마스크 (페이스의 차콜 마스크와 이어지는 파노라마 랩어라운드) — t 0.78 → 1
-    {
-      const mLo = t => { const k = clamp((t - 0.78) / 0.22, 0, 1); return lerp(2.78, 2.40, k * k * (3 - 2 * k)); };
-      strip(ZZX_DARK_HEX, mLo, () => 9, 0.78, 1.0);
-      // 마스크 위 은은한 메탈릭 반사
-      strip('rgba(130,150,180,0.16)', t => 3.16 + (1 - t) * 0.2, t => 3.44, 0.80, 1.0);
-      // 마스크 테두리 로즈 핑크 라인
-      strip(ZZX_ROSE_HEX, t => mLo(t) - 0.028, t => mLo(t), 0.78, 1.0);
-    }
-
-    // 7) 패널 이음매 (옅은 세로선 — 노즈 중간중간)
-    for (const tt of [0.22, 0.47, 0.68]) strip('rgba(104,118,134,0.30)', () => 0.95, t => ktxNoseProfile(t).top - 0.62, tt - 0.0022, tt + 0.0022);
-
-    // 8) 미세 브러시/노이즈
-    { const rg2 = _rng(4123);
-      for (let i = 0; i < 140; i++){ g.fillStyle = 'rgba(110,124,138,' + (0.025 + rg2() * 0.035).toFixed(2) + ')'; g.fillRect(rg2() * w, rg2() * h, 24 + rg2() * 90, 1.6); } }
-  });
+    g.putImageData(img, 0, 0);
+  }, { aniso: 8 });
   tex.wrapS = THREE.RepeatWrapping;
   _ktxNoseTexCache[vkey] = tex;
   return tex;
 }
-/* v3.5 ZZX-01 TGV 정면 얼굴 텍스처 — 운전실 높이를 꽉 채운 대형 파노라마 앞유리(2.47~3.54m · 폭 2.0m)
-   + 차콜 마스크 + 대각선 와이퍼 2개 + 크로스바 + 에어로 후드 능선 + 슬림 사선 LED 헤드라이트 2등 + 커플러 덮개 */
-function makeKtxFaceTexture(variant){
-  const vkey = 'face_' + (variant || 'front');
-  if (_ktxNoseTexCache[vkey]) return _ktxNoseTexCache[vkey];
-  const { rx, ryT, yc } = KTX_FACE;
-  const tex = cvsTex(1024, 1024, (g, W, H) => {
-    const PX = (x, y) => [ (0.5 + 0.5 * x / rx) * W, (0.5 - 0.5 * (y - yc) / ryT) * H ];
-    const RX = W / (2 * rx), RY = H / (2 * ryT);
+/* v3.6 ZZX-01 정면 데칼 (1024×1024 투명 캔버스 → 노즈 표면에 정면 투영)
+   좌표계: x∈[-1.38,1.38], y∈[0.64,4.24]. 그려진 부분만 노즈 껍질 위에 얹힌다.
+   · 얇고 매립된 차콜 앞유리 베젤 + 파노라마 글래스(반사·대시보드·와이퍼)
+   · 표면에 파고든 슬림 LED 헤드라이트 2등 + 작은 '01' 차번 + 패널 셧라인 + 커플러 덮개 */
+let _ktxFaceDataCache = null;
+/* v3.6 정면 데칼 그리기 (1024×1024 투명 캔버스). willReadFrequently 소프트웨어 캔버스에서 그려
+   GPU 컨텍스트 리셋·캔버스 절전에도 내용이 유지되게 한다. */
+function drawKtxFaceDecal(g, W, H){
+    g.clearRect(0, 0, W, H);
+    const PR = KTX_TGV.proj;
+    const PX = (x, y) => [ (0.5 + 0.5 * x / PR.rx) * W, (0.5 - (y - PR.yc) / (2 * PR.ry)) * H ];
+    const RX = W / (2 * PR.rx), RY = H / (2 * PR.ry);
     const pathPts = (pts) => { g.beginPath(); pts.forEach((p, i) => { const q = PX(p[0], p[1]); if (i === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]); }); g.closePath(); };
-    // 모서리가 둥근 다각형 (페이스 좌표 → 픽셀 변환 후 라운딩)
     const rp = (pts, rpx) => {
       const P = pts.map(p => PX(p[0], p[1])); const n = P.length;
       g.beginPath();
@@ -1414,176 +1393,131 @@ function makeKtxFaceTexture(variant){
     };
     const circ = (x, y, r) => { const q = PX(x, y); g.beginPath(); g.ellipse(q[0], q[1], r * RX, r * RY, 0, 0, 6.283); };
 
-    // 1) 베이스: 펄 실버/화이트 메탈릭 (위→아래 그라데이션 · 흰색 과다 방지 위해 중간 톤 위주)
-    let gr = g.createLinearGradient(0, 0, 0, H);
-    gr.addColorStop(0, '#eef1f4'); gr.addColorStop(0.20, '#e6eaee'); gr.addColorStop(0.45, '#dbe0e5'); gr.addColorStop(0.66, '#c8ced4'); gr.addColorStop(0.84, '#adb4bc'); gr.addColorStop(1, '#8b929a');
-    g.fillStyle = gr; g.fillRect(0, 0, W, H);
-    { // 사선 브러시드 하이라이트
-      const sg = g.createLinearGradient(0, 0, W, H);
-      sg.addColorStop(0, 'rgba(255,255,255,0.26)'); sg.addColorStop(0.35, 'rgba(255,255,255,0)'); sg.addColorStop(0.7, 'rgba(70,80,92,0.14)'); sg.addColorStop(1, 'rgba(255,255,255,0.08)');
-      g.fillStyle = sg; g.fillRect(0, 0, W, H);
-      const rg0 = _rng(7719);
-      for (let i = 0; i < 180; i++){ g.fillStyle = 'rgba(' + (i % 2 ? '255,255,255' : '90,102,116') + ',' + (0.03 + rg0() * 0.05).toFixed(2) + ')'; g.fillRect(rg0() * W, rg0() * H, 30 + rg0() * 120, 1.6); }
-    }
-    // 2) 루프 브로우 (맨 위 차콜 띠 + 로즈/골드 라인) — 노즈 껍질 루프 라인과 연결
-    { const yB = PX(0, 3.60)[1];
-      g.fillStyle = ZZX_DARK_HEX; g.fillRect(0, 0, W, yB);
-      g.fillStyle = 'rgba(110,130,170,0.20)'; g.fillRect(0, PX(0, 3.74)[1], W, PX(0, 3.62)[1] - PX(0, 3.74)[1]);
-      g.fillStyle = ZZX_ROSE_HEX; g.fillRect(0, PX(0, 3.585)[1], W, 0.018 * RY);
-      g.fillStyle = ZZX_GOLD_HEX; g.fillRect(0, PX(0, 3.565)[1], W, 0.010 * RY); }
-
-    // 3) 딥 미드나잇 차콜 앞유리 마스크 (둥근 사다리꼴 · 위로 갈수록 살짝 좁아짐)
-    { const m = KTX_TGV.mask;
-      rp([[-m.halfWB, m.yBot], [m.halfWB, m.yBot], [m.halfWT, m.yTop], [-m.halfWT, m.yTop]], 44);
-      g.fillStyle = ZZX_DARK_HEX; g.fill();
-      const mg = g.createLinearGradient(0, PX(0, m.yTop)[1], 0, PX(0, m.yBot)[1]);
-      mg.addColorStop(0, 'rgba(255,255,255,0.16)'); mg.addColorStop(0.30, 'rgba(255,255,255,0.03)'); mg.addColorStop(1, 'rgba(0,0,0,0.28)');
-      rp([[-m.halfWB, m.yBot], [m.halfWB, m.yBot], [m.halfWT, m.yTop], [-m.halfWT, m.yTop]], 44);
-      g.fillStyle = mg; g.fill();
-      g.strokeStyle = 'rgba(168,178,194,0.55)'; g.lineWidth = 4;
-      rp([[-m.halfWB, m.yBot], [m.halfWB, m.yBot], [m.halfWT, m.yTop], [-m.halfWT, m.yTop]], 44); g.stroke(); }
-
-    // 4) 대형 파노라마 앞유리 (가장 중요!) — 운전실 높이(2.47~3.54m)를 가로 1.97m 로 꽉 채움
-    { const w = KTX_TGV.windshield;
-      g.fillStyle = '#070b10'; rp([[-w.halfWB - 0.02, w.yBot - 0.02], [w.halfWB + 0.02, w.yBot - 0.02], [w.halfWT + 0.02, w.yTop + 0.02], [-w.halfWT - 0.02, w.yTop + 0.02]], 38); g.fill();
-      rp([[-w.halfWB, w.yBot], [w.halfWB, w.yBot], [w.halfWT, w.yTop], [-w.halfWT, w.yTop]], 34);
-      const gg = g.createLinearGradient(PX(-0.9, 3.52)[0], PX(-0.9, 3.52)[1], PX(0.9, 2.5)[0], PX(0.9, 2.5)[1]);
-      gg.addColorStop(0, '#0d141e'); gg.addColorStop(0.30, '#17242f'); gg.addColorStop(0.62, '#223342'); gg.addColorStop(0.86, '#2a3f54'); gg.addColorStop(1, '#33495e');
-      g.fillStyle = gg; g.fill();
-      g.save(); rp([[-w.halfWB, w.yBot], [w.halfWB, w.yBot], [w.halfWT, w.yTop], [-w.halfWT, w.yTop]], 34); g.clip();
-      // 하늘 반사 하이라이트 (사선 밴드 3줄 — 유리 광택)
-      g.fillStyle = 'rgba(230,239,248,0.28)'; pathPts([[-0.98, 2.47], [-0.44, 3.56], [-0.24, 3.56], [-0.78, 2.47]]); g.fill();
-      g.fillStyle = 'rgba(230,239,248,0.15)'; pathPts([[-0.32, 2.47], [0.16, 3.56], [0.33, 3.56], [-0.15, 2.47]]); g.fill();
-      g.fillStyle = 'rgba(230,239,248,0.09)'; pathPts([[0.44, 2.47], [0.84, 3.42], [0.96, 3.42], [0.56, 2.47]]); g.fill();
-      // 상단 선바이저 띠
-      g.fillStyle = 'rgba(7,11,17,0.55)'; g.fillRect(0, PX(0, 3.56)[1], W, 0.085 * RY);
-      // 유리 상단 파노라마 커브 라인
-      g.strokeStyle = 'rgba(210,226,242,0.22)'; g.lineWidth = 2.5; g.beginPath(); for (let i = 0; i <= 30; i++){ const x = -0.95 + 1.90 * i / 30; const y = 3.50 - 0.05 * Math.pow(x / 0.95, 2); const q = PX(x, y); if (i === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]); } g.stroke();
-      // ---- 운전실 내부 실루엣 (유리 너머로 살짝 비쳐 보임) ----
-      // 대시보드 (아래쪽 어두운 융기)
-      g.fillStyle = 'rgba(9,13,19,0.74)';
-      g.beginPath(); { const a = PX(-1.0, 2.80); g.moveTo(a[0], PX(0, 2.47)[1]); } g.lineTo(PX(-1.0, 2.47)[0], PX(0, 2.47)[1]);
-      for (let i = 0; i <= 30; i++){ const x = -1.0 + 2.0 * i / 30; const y = 2.82 + 0.07 * Math.cos(x * 1.35); const q = PX(x, y); g.lineTo(q[0], q[1]); }
-      g.lineTo(PX(1.0, 2.47)[0], PX(0, 2.47)[1]); g.closePath(); g.fill();
-      // TCMS 계기 화면 잔광
-      g.fillStyle = 'rgba(140,205,235,0.30)'; rp([[0.24, 2.66], [0.50, 2.66], [0.50, 2.76], [0.24, 2.76]], 6); g.fill();
-      g.fillStyle = 'rgba(255,220,150,0.26)'; rp([[-0.62, 2.68], [-0.50, 2.68], [-0.50, 2.75], [-0.62, 2.75]], 4); g.fill();
-      // 스티어링 휠 실루엣
-      g.strokeStyle = 'rgba(7,10,15,0.85)'; g.lineWidth = 0.034 * RX; circ(-0.42, 2.76, 0.135); g.stroke();
-      g.fillStyle = 'rgba(7,10,15,0.88)'; circ(-0.42, 2.76, 0.05); g.fill();
-      // 운전사 실루엣 (머리 + 어깨)
-      g.fillStyle = 'rgba(7,10,15,0.86)'; circ(-0.42, 2.985, 0.098); g.fill();
-      g.beginPath(); { const q = PX(-0.42, 2.70); g.ellipse(q[0], q[1], 0.21 * RX, 0.22 * RY, 0, Math.PI, 0); } g.fill();
-      // 빈 조수석 헤드레스트 실루엣
-      g.fillStyle = 'rgba(9,13,19,0.55)'; rp([[0.34, 3.02], [0.56, 3.02], [0.56, 3.16], [0.34, 3.16]], 10); g.fill();
-      g.fillStyle = 'rgba(9,13,19,0.45)'; rp([[0.30, 2.70], [0.60, 2.70], [0.60, 2.96], [0.30, 2.96]], 12); g.fill();
-      // 유리 하단부 밝은 실내 반사 띠
-      g.fillStyle = 'rgba(170,200,225,0.10)'; g.fillRect(0, PX(0, 2.56)[1], W, 0.05 * RY);
-      g.restore();
-      // 유리 테두리 하이라이트
-      g.strokeStyle = 'rgba(226,236,246,0.34)'; g.lineWidth = 2.5; rp([[-w.halfWB + 0.01, w.yBot + 0.01], [w.halfWB - 0.01, w.yBot + 0.01], [w.halfWT - 0.01, w.yTop - 0.01], [-w.halfWT + 0.01, w.yTop - 0.01]], 33); g.stroke();
-      // 5) 대각선 대형 와이퍼 2개
-      for (const s of [-1, 1]){
-        const a = PX(s * 0.74, 2.495), b = PX(s * 0.20, 3.37);
-        const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
-        g.lineCap = 'round';
-        g.strokeStyle = 'rgba(6,9,13,0.92)'; g.lineWidth = 0.026 * RX; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
-        g.strokeStyle = 'rgba(30,38,48,0.95)'; g.lineWidth = 0.040 * RX; g.beginPath(); g.moveTo(a[0] + dx * 0.30, a[1] + dy * 0.30); g.lineTo(b[0], b[1]); g.stroke();
-        g.strokeStyle = 'rgba(160,176,194,0.35)'; g.lineWidth = 0.008 * RX; g.beginPath(); g.moveTo(a[0] + dx * 0.30 - 4, a[1] + dy * 0.30 - 4); g.lineTo(b[0] - 4, b[1] - 4); g.stroke();
-        g.fillStyle = '#0a0e13'; circ(s * 0.74, 2.50, 0.036); g.fill();
-      }
-    }
-
-    // 6) 앞유리 바로 아래 수평 크로스바 (짧고 선명한 검은 트림) + 로즈/골드 라인
-    { const c = KTX_TGV.crossbar;
-      rp([[-c.halfW, c.yBot], [c.halfW, c.yBot], [c.halfW - 0.03, c.yTop], [-c.halfW + 0.03, c.yTop]], 14); g.fillStyle = ZZX_DARK_HEX; g.fill();
-      const cg = g.createLinearGradient(0, PX(0, c.yTop)[1], 0, PX(0, c.yBot)[1]);
-      cg.addColorStop(0, 'rgba(255,255,255,0.22)'); cg.addColorStop(0.45, 'rgba(255,255,255,0.03)'); cg.addColorStop(1, 'rgba(0,0,0,0.30)');
-      rp([[-c.halfW, c.yBot], [c.halfW, c.yBot], [c.halfW - 0.03, c.yTop], [-c.halfW + 0.03, c.yTop]], 14); g.fillStyle = cg; g.fill();
-      g.fillStyle = ZZX_ROSE_HEX; g.fillRect(PX(-0.96, 0)[0], PX(0, 2.232)[1], 0.96 * 2 * RX, 0.020 * RY);
-      g.fillStyle = ZZX_GOLD_HEX; g.fillRect(PX(-0.94, 0)[0], PX(0, 2.208)[1], 0.94 * 2 * RX, 0.010 * RY);
-    }
-
-    // 7) 에어로 후드 능선 (날렵하게 패인 주름 2줄 + 중앙 하이라이트) — y 1.40~2.20
-    { // 중앙부 밝은 그라데이션 (후드가 볼록한 느낌)
-      const hg = g.createLinearGradient(PX(-1.05, 0)[0], 0, PX(1.05, 0)[0], 0);
-      hg.addColorStop(0, 'rgba(90,100,112,0.22)'); hg.addColorStop(0.28, 'rgba(255,255,255,0.10)'); hg.addColorStop(0.5, 'rgba(255,255,255,0.26)'); hg.addColorStop(0.72, 'rgba(255,255,255,0.10)'); hg.addColorStop(1, 'rgba(90,100,112,0.22)');
-      g.save(); g.beginPath(); { const p0 = PX(-1.05, 2.20); g.moveTo(p0[0], p0[1]); } g.lineTo(PX(1.05, 2.20)[0], PX(0, 2.20)[1]);
-      g.lineTo(PX(0.86, 1.42)[0], PX(0, 1.42)[1]); g.lineTo(PX(-0.86, 1.42)[0], PX(0, 1.42)[1]); g.closePath(); g.fillStyle = hg; g.fill(); g.restore();
-      // 대각 능선 2줄 (안쪽 어두운 홈 + 바깥 밝은 하이라이트)
-      for (const s of [-1, 1]){
-        for (const [col, lw, off] of [['rgba(64,74,86,0.55)', 0.024, 0], ['rgba(255,255,255,0.55)', 0.012, 3.5]]){
-          g.strokeStyle = col; g.lineWidth = lw * RX; g.lineCap = 'round';
-          g.beginPath();
-          for (let i = 0; i <= 20; i++){ const k = i / 20; const x = s * (0.24 + 0.66 * Math.pow(k, 0.9)); const y = 2.215 - 0.74 * k; const q = PX(x, y); const px = q[0] + off, py = q[1] - off * 0.6; if (i === 0) g.moveTo(px, py); else g.lineTo(px, py); }
-          g.stroke();
-        }
-      }
-      // 후드 가로 패널 이음매
-      g.strokeStyle = 'rgba(104,118,134,0.36)'; g.lineWidth = 2.4; g.beginPath(); { const a = PX(-0.80, 1.42), b = PX(0.80, 1.42); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
-    }
-
-    // 8) 슬림 사선 LED 헤드라이트 2등 (매립형 — 좌우 대칭, 안쪽 낮음 → 바깥쪽 높음)
+    // 0) 운전실 사이드 글라스 (마스크 양옆으로 감싸는 랩어라운드) — 차콜 + 유리 반사
     for (const s of [-1, 1]){
       const q = (pts) => pts.map(p => [s * p[0], p[1]]);
-      const hb = q([[0.58, 1.575], [0.58, 1.665], [0.995, 1.840], [0.995, 1.750]]);
-      rp(q([[0.545, 1.525], [0.545, 1.692], [1.035, 1.880], [1.035, 1.722]]), 12); g.fillStyle = '#0a0e14'; g.fill();
-      g.strokeStyle = 'rgba(150,164,182,0.55)'; g.lineWidth = 3; rp(q([[0.545, 1.525], [0.545, 1.692], [1.035, 1.880], [1.035, 1.722]]), 12); g.stroke();
-      // LED 블레이드 (사선)
-      rp(hb, 9);
-      const lg = g.createLinearGradient(PX(s * 0.58, 1.62)[0], PX(s * 0.58, 1.62)[1], PX(s * 0.99, 1.80)[0], PX(s * 0.99, 1.80)[1]);
-      lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.45, '#e4f4ff'); lg.addColorStop(1, '#9ccfe8');
-      g.fillStyle = lg; g.fill();
-      // 바깥쪽 프로젝터 렌즈
-      const lx = s * 0.905, ly = 1.792;
-      const pg = g.createRadialGradient(PX(lx - 0.012, ly + 0.02)[0], PX(lx, ly)[1], 2, PX(lx, ly)[0], PX(lx, ly)[1], 0.06 * RX);
-      pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.5, '#d7effc'); pg.addColorStop(1, '#6ea9c8');
-      g.fillStyle = pg; circ(lx, ly, 0.052); g.fill();
-      // 상단 로즈 핑크 악센트 라인
-      g.strokeStyle = ZZX_ROSE_HEX; g.lineWidth = 3.2; g.beginPath(); { const a = PX(s * 0.56, 1.700), b = PX(s * 1.04, 1.888); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+      g.save(); g.shadowColor = 'rgba(24,30,46,0.72)'; g.shadowBlur = 5;
+      rp(q([[0.965, 2.96], [1.21, 3.04], [1.165, 3.34], [0.95, 3.56]]), 26); g.fillStyle = ZZX_DARK_HEX; g.fill(); g.restore();
+      rp(q([[1.005, 3.01], [1.16, 3.07], [1.135, 3.31], [0.99, 3.48]]), 18);
+      const wg = g.createLinearGradient(PX(s * 1.18, 3.05)[0], PX(s * 1.18, 3.05)[1], PX(s * 1.0, 3.5)[0], PX(s * 1.0, 3.5)[1]);
+      wg.addColorStop(0, '#16222f'); wg.addColorStop(0.6, '#243447'); wg.addColorStop(1, '#31465c');
+      g.fillStyle = wg; g.fill();
+      g.fillStyle = 'rgba(208,226,244,0.14)'; pathPts(q([[1.06, 3.03], [1.13, 3.05], [1.10, 3.34], [1.035, 3.50]])); g.fill();
     }
 
-    // 9) 앞유리 중앙 상단/하단 보조등 (슬림 LED 바)
-    for (const [cy, hw, hh] of [[3.648, 0.17, 0.040], [2.155, 0.15, 0.038]]){
-      rp([[-hw - 0.025, cy - hh * 0.5 - 0.020], [hw + 0.025, cy - hh * 0.5 - 0.020], [hw + 0.025, cy + hh * 0.5 + 0.020], [-hw - 0.025, cy + hh * 0.5 + 0.020]], 9); g.fillStyle = '#0a0e14'; g.fill();
-      const tg = g.createLinearGradient(0, PX(0, cy + hh * 0.5)[1], 0, PX(0, cy - hh * 0.5)[1]);
-      tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.5, '#e2f2fd'); tg.addColorStop(1, '#a9c9de');
-      rp([[-hw, cy - hh * 0.5], [hw, cy - hh * 0.5], [hw, cy + hh * 0.5], [-hw, cy + hh * 0.5]], 6); g.fillStyle = tg; g.fill();
+    // 1) 앞유리 마스크 베젤 — 얇고 매끈한 딥 미드나잇 차콜 (페더 경계로 스티커 느낌 제거)
+    { const m = KTX_TGV.mask;
+      g.save(); g.shadowColor = 'rgba(24,30,46,0.82)'; g.shadowBlur = 6;
+      rp([[-m.halfWB, m.yBot], [m.halfWB, m.yBot], [m.halfWT, m.yTop], [-m.halfWT, m.yTop]], 48);
+      g.fillStyle = ZZX_DARK_HEX; g.fill(); g.restore();
+      const bg = g.createLinearGradient(0, PX(0, m.yTop)[1], 0, PX(0, m.yBot)[1]);
+      bg.addColorStop(0, 'rgba(150,170,205,0.24)'); bg.addColorStop(0.32, 'rgba(70,84,110,0.08)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
+      rp([[-m.halfWB, m.yBot], [m.halfWB, m.yBot], [m.halfWT, m.yTop], [-m.halfWT, m.yTop]], 48); g.fillStyle = bg; g.fill(); }
+
+    // 2) 파노라마 앞유리 글래스
+    { const w = KTX_TGV.windshield;
+      rp([[-w.halfWB - 0.014, w.yBot - 0.014], [w.halfWB + 0.014, w.yBot - 0.014], [w.halfWT + 0.014, w.yTop + 0.014], [-w.halfWT - 0.014, w.yTop + 0.014]], 37);
+      g.fillStyle = '#05080d'; g.fill();                                    // 고무 씰 (얇게)
+      rp([[-w.halfWB, w.yBot], [w.halfWB, w.yBot], [w.halfWT, w.yTop], [-w.halfWT, w.yTop]], 33);
+      const gg = g.createLinearGradient(PX(-0.95, 3.56)[0], PX(-0.95, 3.56)[1], PX(0.90, 2.52)[0], PX(0.90, 2.52)[1]);
+      gg.addColorStop(0, '#0b1119'); gg.addColorStop(0.28, '#131e2a'); gg.addColorStop(0.58, '#1b2a39'); gg.addColorStop(0.84, '#223547'); gg.addColorStop(1, '#2a4157');
+      g.fillStyle = gg; g.fill();
+      g.save(); rp([[-w.halfWB, w.yBot], [w.halfWB, w.yBot], [w.halfWT, w.yTop], [-w.halfWT, w.yTop]], 33); g.clip();
+      // 하늘 반사 (부드러운 사선 밴드 — 낮은 대비)
+      g.fillStyle = 'rgba(214,230,246,0.15)'; pathPts([[-0.99, 2.50], [-0.52, 3.60], [-0.33, 3.60], [-0.80, 2.50]]); g.fill();
+      g.fillStyle = 'rgba(214,230,246,0.075)'; pathPts([[-0.44, 2.50], [0.03, 3.60], [0.19, 3.60], [-0.28, 2.50]]); g.fill();
+      // 선바이저 띠 (얇게)
+      g.fillStyle = 'rgba(6,10,16,0.40)'; g.fillRect(0, PX(0, 3.60)[1], W, PX(0, 3.50)[1] - PX(0, 3.60)[1]);
+      // 대시보드 실루엣
+      g.fillStyle = 'rgba(8,12,18,0.52)';
+      g.beginPath(); g.moveTo(PX(-1.0, 2.52)[0], PX(0, 2.52)[1]);
+      for (let i = 0; i <= 30; i++){ const x = -1.0 + 2.0 * i / 30; const y = 2.86 + 0.06 * Math.cos(x * 1.3); const q = PX(x, y); g.lineTo(q[0], q[1]); }
+      g.lineTo(PX(1.0, 2.52)[0], PX(0, 2.52)[1]); g.closePath(); g.fill();
+      // TCMS 잔광 · 스티어링 · 운전사 실루엣 (저채도·저대비)
+      g.fillStyle = 'rgba(120,190,225,0.25)'; rp([[0.22, 2.70], [0.46, 2.70], [0.46, 2.79], [0.22, 2.79]], 5); g.fill();
+      g.strokeStyle = 'rgba(6,9,14,0.62)'; g.lineWidth = 0.026 * RX; circ(-0.44, 2.78, 0.125); g.stroke();
+      g.fillStyle = 'rgba(6,9,14,0.68)'; circ(-0.44, 2.80, 0.085); g.fill();
+      g.beginPath(); { const q = PX(-0.44, 2.70); g.ellipse(q[0], q[1], 0.19 * RX, 0.16 * RY, 0, Math.PI, 0); } g.fill();
+      g.fillStyle = 'rgba(8,12,18,0.30)'; rp([[0.34, 3.08], [0.56, 3.08], [0.56, 3.20], [0.34, 3.20]], 9); g.fill();
+      g.fillStyle = 'rgba(8,12,18,0.22)'; rp([[0.30, 2.80], [0.60, 2.80], [0.60, 3.04], [0.30, 3.04]], 11); g.fill();
+      // 유리 상단 곡선 하이라이트
+      g.strokeStyle = 'rgba(210,226,242,0.15)'; g.lineWidth = 2; g.beginPath();
+      for (let i = 0; i <= 30; i++){ const x = -0.92 + 1.84 * i / 30; const y = 3.50 - 0.05 * Math.pow(x / 0.92, 2); const q = PX(x, y); if (i === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]); } g.stroke();
+      // 파킹 와이퍼 2개 (하단에 비스듬히 눕도록)
+      for (const s of [-1, 1]){
+        const a = PX(s * 0.88, 2.545), b = PX(s * 0.10, 2.72);
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        g.lineCap = 'round';
+        g.strokeStyle = 'rgba(5,8,12,0.84)'; g.lineWidth = 0.018 * RX; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        g.strokeStyle = 'rgba(150,166,184,0.22)'; g.lineWidth = 0.005 * RX; g.beginPath(); g.moveTo(a[0] + dx * 0.28, a[1] + dy * 0.28 - 2); g.lineTo(b[0], b[1] - 2); g.stroke();
+        g.fillStyle = 'rgba(5,8,12,0.9)'; circ(s * 0.88, 2.545, 0.03); g.fill();
+      }
+      g.restore();
+      // 유리 테두리 반사 (얇게)
+      g.strokeStyle = 'rgba(222,234,246,0.24)'; g.lineWidth = 1.6;
+      rp([[-w.halfWB + 0.008, w.yBot + 0.008], [w.halfWB - 0.008, w.yBot + 0.008], [w.halfWT - 0.008, w.yTop - 0.008], [-w.halfWT + 0.008, w.yTop - 0.008]], 32); g.stroke();
     }
 
-    // 10) 전면 차번 플레이트 '01' (차콜 + 로즈 테두리) — 후드 중앙
-    { rp([[-0.17, 1.40], [0.17, 1.40], [0.17, 1.545], [-0.17, 1.545]], 9); g.fillStyle = '#161b2a'; g.fill();
-      g.strokeStyle = ZZX_ROSE_HEX; g.lineWidth = 4; rp([[-0.17, 1.40], [0.17, 1.40], [0.17, 1.545], [-0.17, 1.545]], 9); g.stroke();
-      const qN = PX(0, 1.472); g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = '#f7f8fa'; g.font = "900 " + Math.round(0.135 * RY) + "px 'Barlow Condensed', Pretendard, sans-serif";
-      g.fillText('01', qN[0], qN[1] + 2); }
-
-    // 11) 로즈 핑크 + 샴페인 골드 날렵한 속도선 (얼굴 양옆 벨트라인에서 친 쪽으로 흐르며 모임)
+    // 3) 헤드라이트 — 차체 표면에 파고든 슬림 일체형 LED 하우징 2등
     for (const s of [-1, 1]){
-      g.lineCap = 'round';
-      g.strokeStyle = ZZX_ROSE_HEX; g.lineWidth = 0.050 * RY;
-      g.beginPath(); { const a = PX(s * 0.985, 1.300); const c1 = PX(s * 0.80, 1.10), b = PX(s * 0.47, 1.055); g.moveTo(a[0], a[1]); g.quadraticCurveTo(c1[0], c1[1], b[0], b[1]); } g.stroke();
-      g.strokeStyle = ZZX_GOLD_HEX; g.lineWidth = 0.022 * RY;
-      g.beginPath(); { const a = PX(s * 0.86, 1.165); const c1 = PX(s * 0.72, 1.035), b = PX(s * 0.50, 1.010); g.moveTo(a[0], a[1]); g.quadraticCurveTo(c1[0], c1[1], b[0], b[1]); } g.stroke();
+      const q = (pts) => pts.map(p => [s * p[0], p[1]]);
+      g.save(); g.shadowColor = 'rgba(10,14,22,0.72)'; g.shadowBlur = 5;
+      rp(q([[0.585, 1.545], [0.600, 1.665], [1.055, 1.805], [1.040, 1.685]]), 11); g.fillStyle = '#131926'; g.fill(); g.restore();
+      const lg = g.createLinearGradient(PX(s * 0.63, 1.62)[0], PX(s * 0.63, 1.62)[1], PX(s * 1.02, 1.75)[0], PX(s * 1.02, 1.75)[1]);
+      lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#e6f5ff'); lg.addColorStop(1, '#a6d7ee');
+      rp(q([[0.625, 1.585], [0.633, 1.648], [1.018, 1.768], [1.010, 1.705]]), 8); g.fillStyle = lg; g.fill();
+      const lx = s * 0.885, ly = 1.70;
+      const pg = g.createRadialGradient(PX(lx - 0.01, ly + 0.015)[0], PX(lx, ly)[1], 1, PX(lx, ly)[0], PX(lx, ly)[1], 0.045 * RX);
+      pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.55, '#d4eefc'); pg.addColorStop(1, '#6fa8c6');
+      g.fillStyle = pg; circ(lx, ly, 0.040); g.fill();
+      g.strokeStyle = ZZX_ROSE_HEX; g.lineWidth = 2.4; g.beginPath(); { const a = PX(s * 0.63, 1.560), b = PX(s * 1.045, 1.690); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
     }
 
-    // 12) 커플러 개폐 덮개 (노즈 끝 아래 중앙 — 깔끔한 파팅라인)
-    { const h = KTX_TGV.couplerHatch;
-      rp([[-h.halfWB, h.yBot], [h.halfWB, h.yBot], [h.halfWT, h.yTop], [-h.halfWT, h.yTop]], 18);
-      const cg = g.createLinearGradient(0, PX(0, h.yTop)[1], 0, PX(0, h.yBot)[1]);
-      cg.addColorStop(0, '#d2d7dc'); cg.addColorStop(0.35, '#b7bdc4'); cg.addColorStop(0.72, '#979ea6'); cg.addColorStop(1, '#7b838b');
-      g.fillStyle = cg; g.fill();
-      g.strokeStyle = 'rgba(34,40,48,0.88)'; g.lineWidth = 3.5; rp([[-h.halfWB, h.yBot], [h.halfWB, h.yBot], [h.halfWT, h.yTop], [-h.halfWT, h.yTop]], 18); g.stroke();
-      // 파팅라인 (가로 + 세로) + 손잡이
-      g.strokeStyle = 'rgba(44,52,60,0.80)'; g.lineWidth = 3;
-      g.beginPath(); { const a = PX(-h.halfWB * 0.98, 1.205), b = PX(h.halfWB * 0.98, 1.205); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
-      g.beginPath(); { const a = PX(0, 1.205), b = PX(0, h.yTop); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
-      g.fillStyle = '#3a4249'; rp([[-0.075, 1.055], [0.075, 1.055], [0.075, 1.10], [-0.075, 1.10]], 5); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.28)'; { const q = PX(-0.25, 1.29); g.beginPath(); g.ellipse(q[0], q[1], 0.16 * RX, 0.035 * RY, -0.08, 0, 6.283); g.fill(); }
+    // 4) 차번 '01' — 작고 절제된 차콜 레터링 + 골드 언더라인
+    { const qN = PX(0, KTX_TGV.number01.y); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = ZZX_DARK_HEX; g.font = "700 " + Math.round(0.185 * RY) + "px 'Barlow Condensed', Pretendard, sans-serif";
+      g.fillText('01', qN[0], qN[1]);
+      g.fillStyle = ZZX_GOLD_HEX; g.fillRect(qN[0] - 0.10 * RX, qN[1] + 0.105 * RY, 0.20 * RX, 2); }
+
+    // 5) 후드 패널 셧라인 (앞유리 아래 → 친까지 흐르는 얇은 이음매)
+    for (const s of [-1, 1]){
+      g.strokeStyle = 'rgba(86,98,114,0.40)'; g.lineWidth = 2; g.lineCap = 'round';
+      g.beginPath(); { const a = PX(s * 0.99, 2.40); const c1 = PX(s * 0.80, 1.86); const b = PX(s * 0.44, 1.40); g.moveTo(a[0], a[1]); g.quadraticCurveTo(c1[0], c1[1], b[0], b[1]); } g.stroke();
     }
-    // 13) 맨 아래 스커트 그늘 (차체 하부와 연결)
-    { const yb = PX(0, 1.06)[1]; const gg = g.createLinearGradient(0, yb, 0, H); gg.addColorStop(0, 'rgba(58,67,76,0)'); gg.addColorStop(0.75, 'rgba(58,67,76,0.92)'); gg.addColorStop(1, '#2a3138'); g.fillStyle = gg; g.fillRect(0, yb, W, H - yb); }
-  });
+
+    // 5.5) 친(턱) 하부는 별도 패널 없이 밝은 차체색 그대로 — 커플러 덮개(6)만 자리한다
+
+    // 6) 커플러 개폐 덮개 (친 중앙 — 부드러운 패널 + 파팅라인)
+    { const h = KTX_TGV.couplerHatch;
+      rp([[-h.halfWB, h.yBot], [h.halfWB, h.yBot], [h.halfWT, h.yTop], [-h.halfWT, h.yTop]], 16);
+      const cg = g.createLinearGradient(0, PX(0, h.yTop)[1], 0, PX(0, h.yBot)[1]);
+      cg.addColorStop(0, 'rgba(212,218,224,0.92)'); cg.addColorStop(0.45, 'rgba(176,183,191,0.92)'); cg.addColorStop(1, 'rgba(128,136,145,0.92)');
+      g.fillStyle = cg; g.fill();
+      g.strokeStyle = 'rgba(40,48,58,0.60)'; g.lineWidth = 2.4; rp([[-h.halfWB, h.yBot], [h.halfWB, h.yBot], [h.halfWT, h.yTop], [-h.halfWT, h.yTop]], 16); g.stroke();
+      g.strokeStyle = 'rgba(52,60,70,0.52)'; g.lineWidth = 2;
+      g.beginPath(); { const a = PX(-h.halfWB * 0.96, 1.21), b = PX(h.halfWB * 0.96, 1.21); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+      g.fillStyle = 'rgba(46,54,62,0.72)'; rp([[-0.07, 1.06], [0.07, 1.06], [0.07, 1.105], [-0.07, 1.105]], 5); g.fill();
+    }
+}
+function makeKtxFaceData(){
+  if (_ktxFaceDataCache) return _ktxFaceDataCache;
+  for (let attempt = 0; attempt < 2; attempt++){
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    drawKtxFaceDecal(g, 1024, 1024);
+    const d = g.getImageData(0, 0, 1024, 1024).data;
+    let hits = 0; for (let i = 3; i < d.length; i += 4096) if (d[i] > 20) hits++;
+    if (hits > 0 || attempt === 1){ _ktxFaceDataCache = d; return _ktxFaceDataCache; }
+  }
+}
+function makeKtxFaceTexture(variant){
+  const vkey = 'face_' + (variant || 'front');
+  if (_ktxNoseTexCache[vkey]) return _ktxNoseTexCache[vkey];
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  drawKtxFaceDecal(g, 1024, 1024);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   _ktxNoseTexCache[vkey] = tex;
   return tex;
 }
@@ -1690,32 +1624,23 @@ function buildKtxConsist(kindKey, st, opts){
     return out;
   };
 
-  /* ---------- v3.5 TGV 노즈콘 빌더 (전면·후면 공통) — 2단 경사 레이크 + 큰 운전실 페이스 ---------- */
+  /* ---------- v3.6 ZZX-01 유선형 일체형 TGV 노즈 빌더 (전면·후면 공통) ----------
+     단일 껍질(로프트 + 둥근 앞단 돔) 하나에 리버리·앞유리·헤드라이트가 모두 담긴 텍스처 1장 — 별도 페이스 캡/레이크 꺾쇠 없음 */
   const buildNose = (parent, baseZ, isTail) => {
     const grp = new THREE.Group(); grp.position.z = baseZ; parent.add(grp);
-    const frames = ktxNoseFrames(0, 1, 28);
-    const shell = applyKtxNoseRake(loftGeometry(frames, 40, { uShift: 0.5 }));
+    const shell = buildKtxNoseGeometry(26, 16, 40);
     const nm = new Merger();
     nm.add(shell, 'nose', 0xffffff, new THREE.Matrix4()); shell.dispose();
     nm.build(grp, { nose: isTail ? noseMatR : noseMatF });
-    const fg = buildKtxFaceGeometry(18);
-    const fm = new Merger();
-    fm.add(fg, 'face', 0xffffff, new THREE.Matrix4()); fg.dispose();
-    fm.build(grp, { face: isTail ? faceMatR : faceMatF });
-    // v3.5 전조등 글로우 — 슬림 사선 LED 2등 + 앞유리 중앙 상·하 보조등 (야간에 밝아짐)
+    // v3.6 전조등 글로우 — 슬림 LED 2등 (표면 z 는 ktxFaceZ 로 표면 조회)
     const ledCol = isTail ? 0xff2a20 : 0xeaf6ff;
-    const glowMatL = new THREE.MeshBasicMaterial({ map: TEX.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: ledCol, opacity: 0.7 });
+    const glowMatL = new THREE.MeshBasicMaterial({ map: TEX.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: ledCol, opacity: 0.62 });
+    const lc = KTX_TGV.ledCenter;
     for (const s of [-1, 1]){
       const gl = new THREE.Mesh(G_PLANE, glowMatL);
-      gl.scale.set(0.54, 0.34, 1); gl.position.set(s * 0.80, 1.70, ktxFaceZ(0.80, 1.70) + 0.05);
+      gl.scale.set(0.50, 0.22, 1); gl.position.set(s * lc.x, lc.y, ktxFaceZ(s * lc.x, lc.y) + 0.05);
       gl.userData.disposable = true; grp.add(gl); lightGlows.push(gl);
     }
-    const gl2 = new THREE.Mesh(G_PLANE, glowMatL);
-    gl2.scale.set(0.34, 0.20, 1); gl2.position.set(0, 3.648, ktxFaceZ(0, 3.648) + 0.05);
-    gl2.userData.disposable = true; grp.add(gl2); lightGlows.push(gl2);
-    const gl3 = new THREE.Mesh(G_PLANE, glowMatL);
-    gl3.scale.set(0.30, 0.18, 1); gl3.position.set(0, 2.155, ktxFaceZ(0, 2.155) + 0.05);
-    gl3.userData.disposable = true; grp.add(gl3); lightGlows.push(gl3);
     return grp;
   };
 
@@ -1926,14 +1851,24 @@ function buildKtxConsist(kindKey, st, opts){
     doorLeaves: doors.length, endWalls: nCars * 2 - 2, gangwayRibs: GW.ribs * (nCars - 1), gangwayHalf: GW.halfWide, gangwayColor: 0x939ba2, faceBulge: KTX_FACE_BULGE
   };
   const v35 = {
-    nose: 'tgv-duplex-m-v35', style: 'TGV (Duplex / Euroduplex / TGV M) 2단 경사 노즈',
+    nose: 'tgv-smooth-v36', style: 'TGV 유선형 일체형 노즈 (단일 껍질 + 둥근 앞단 돔)',
     faceW: +(2 * KTX_FACE.rx).toFixed(2), faceH: +(KTX_FACE.ryT + KTX_FACE.ryB).toFixed(2), faceTop: KTX_FACE.top, faceBot: KTX_FACE.bot, faceYc: KTX_FACE.yc,
     roofLine: +ktxNoseProfile(1).top.toFixed(2), rakeTop: KTX_TGV.rakeTop, rakeBot: KTX_TGV.rakeBot,
-    windshield: KTX_TGV.windshield, mask: KTX_TGV.mask, crossbar: KTX_TGV.crossbar,
-    headlights: 2, wipers: KTX_TGV.wipers, couplerHatch: true, hoodRidges: 2, auxLights: 2,
+    windshield: KTX_TGV.windshield, mask: KTX_TGV.mask,
+    headlights: 2, wipers: KTX_TGV.wipers, couplerHatch: true,
     livery: 'zzx-rose-charcoal', brand: 'ZZX-01', frontNum: '01'
   };
-  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex], doorOffsets, style: 'ktx', lightGlows, v33, v35 };
+  const v36 = {
+    nose: 'tgv-smooth-v36', style: 'TGV 유선형 일체형 노즈 (단일 껍질 + 둥근 앞단 돔)',
+    singleShell: true, faceCap: false, domeD: ZZX_NOSE.domeD, len: ZZX_NOSE.len, totalLen: +(ZZX_NOSE.len + ZZX_NOSE.domeD).toFixed(2),
+    tipY: ZZX_NOSE.tipY, tipZ: +(KTX_FACE.tipZ - ZZX_NOSE.base).toFixed(3), roofTop: ZZX_NOSE.loftTop,
+    joinTop: +KTX_FACE.top.toFixed(2), joinBot: +KTX_FACE.bot.toFixed(2), joinRx: +KTX_FACE.rx.toFixed(2), joinYc: +KTX_FACE.yc.toFixed(3),
+    rake: ZZX_NOSE.rake, domeStart: ZZX_NOSE.domeStart, proj: KTX_TGV.proj,
+    windshield: KTX_TGV.windshield, mask: KTX_TGV.mask, ledCenter: KTX_TGV.ledCenter, number01: KTX_TGV.number01,
+    mesh: _ktxNoseMeshInfo, texSize: 1024, headlights: 2, wipers: KTX_TGV.wipers, couplerHatch: true,
+    livery: 'zzx-rose-charcoal', brand: 'ZZX-01', frontNum: '01'
+  };
+  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex], doorOffsets, style: 'ktx', lightGlows, v33, v35, v36 };
 }
 
 /* ============================================================

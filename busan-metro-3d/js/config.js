@@ -3,7 +3,7 @@
    (순수 Three.js 3D · 사진 에셋 0 · localStorage 키 100% 보존)
    ============================================================ */
 'use strict';
-window.__BM_VER = '3.5';
+window.__BM_VER = '3.6';
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
 const lerp = (a,b,t)=> a+(b-a)*t;
@@ -198,7 +198,27 @@ const Sound = {
   coin(){ this.blip(1320, 0.09, 'sine', 0.2); this.blip(1760, 0.16, 'sine', 0.18, 0.07); },
   levelup(){ [523, 659, 784, 1046, 1318].forEach((f, i) => this.blip(f, 0.3, 'square', 0.09, i*0.1)); },
   whoosh(){ this.noiseBurst('bandpass', 420, 2400, 0.8, 0.42, 0, 0.8); this.noiseBurst('bandpass', 2400, 320, 0.9, 0.36, 0.55, 0.8); },
-  honkBonus(){ this.blip(660, 0.12, 'triangle', 0.18); this.blip(880, 0.18, 'triangle', 0.16, 0.09); }
+  honkBonus(){ this.blip(660, 0.12, 'triangle', 0.18); this.blip(880, 0.18, 'triangle', 0.16, 0.09); },
+  /* v3.6 마스콘 레버 노치 틱/클릭 — 가속(P)은 경쾌한 딱, 중립(N)은 톡, 제동(B/EB)은 묵직한 철컥 */
+  leverTick(i, prev){
+    if (!this.ready) return;
+    const kind = i >= 6 ? 'P' : (i <= 4 ? (i === 0 ? 'EB' : 'B') : 'N');
+    const up = prev === undefined ? true : i > prev;
+    if (kind === 'P'){
+      this.blip(500 + i * 44, 0.045, 'square', 0.05);
+      this.blip(1100 + i * 70, 0.03, 'triangle', 0.04, 0.012);
+      this.noiseBurst('bandpass', 2200, 1500, 0.028, 0.055, 0, 1.4);
+    } else if (kind === 'N'){
+      this.blip(330, 0.055, 'triangle', 0.07);
+      this.noiseBurst('bandpass', 1200, 900, 0.03, 0.05, 0, 1.2);
+    } else {
+      const f = kind === 'EB' ? 170 : 220;
+      this.blip(f, 0.065, 'square', 0.065);
+      this.blip(f * 2, 0.035, 'triangle', 0.04, 0.01);
+      this.noiseBurst('bandpass', 760, 380, 0.05, 0.08, 0, 1.1);
+      if (kind === 'EB') this.noiseBurst('highpass', 2600, 1200, 0.18, 0.07, 0.03, 0.8);
+    }
+  }
 };
 
 /* ============================================================

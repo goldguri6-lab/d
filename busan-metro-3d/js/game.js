@@ -146,6 +146,7 @@ function setScreen(name){
   if (name !== 'game' && typeof CAMHOLD !== 'undefined' && CAMHOLD.on) camHoldToggle(false);   // v3.5: 메뉴·리셋 복귀 시 고정 자동 해제
   if (name !== 'title' && typeof CS !== 'undefined' && CS.active) CS.stop();   // v3.4: 컷신 밖 화면으로 전환 시 정리
   S.screen = name; G.screen = name;
+  if (name !== 'game') hideSpotlight();
   $('scrTitle').classList.toggle('hide', name !== 'title');
   $('scrRoutes').classList.toggle('hide', name !== 'routes');
   $('scrShop').classList.toggle('hide', name !== 'shop');
@@ -164,11 +165,38 @@ function setScreen(name){
    ============================================================ */
 const LEVERS = ['EB','B4','B3','B2','B1','N','P1','P2','P3','P4'];
 const LEVCLS = ['EB','B','B','B','B','N','P','P','P','P'];
+const LEVER_DESC = ['비상제동','제동 4단 · 최대','제동 3단','제동 2단','제동 1단','중립 · 타행','가속 1단','가속 2단','가속 3단','가속 4단 · 최대'];
+/* v3.6: 수직 마스콘 레일 — 노치 눈금 10칸 + 드래그/탭 가능한 손잡이(knob) */
 function buildLadder(){
-  $('ladder').innerHTML = LEVERS.map((l, i) => `<div class="lv ${LEVCLS[i]}" data-i="${i}">${l}</div>`).join('');
+  const rail = $('ladder'); if (!rail) return;
+  let h = '<div class="masc-range"><div class="masc-groove"></div>';
+  for (let i = 0; i < LEVERS.length; i++) h += `<i class="ltick ${LEVCLS[i]}" data-i="${i}" style="bottom:${(i / 9 * 100).toFixed(3)}%"><b>${LEVERS[i]}</b></i>`;
+  h += '<div class="masc-knob N" id="leverKnob"><b id="leverKnobTxt">N</b></div></div>';
+  rail.innerHTML = h;
+  updateLadder();
 }
 function updateLadder(){
-  const kids = $('ladder').children; for (let i = 0; i < kids.length; i++) kids[i].classList.toggle('on', i === G.lever);
+  const rail = $('ladder'); if (!rail) return;
+  const ticks = rail.querySelectorAll('.ltick');
+  for (let i = 0; i < ticks.length; i++) ticks[i].classList.toggle('on', i === G.lever);
+  const knob = $('leverKnob');
+  if (knob){
+    knob.style.bottom = (G.lever / 9 * 100).toFixed(3) + '%';
+    const cls = LEVCLS[G.lever];
+    knob.classList.remove('P', 'N', 'B', 'EB'); knob.classList.add(cls);
+    const kt = $('leverKnobTxt'); if (kt && kt.textContent !== LEVERS[G.lever]) kt.textContent = LEVERS[G.lever];
+    if (updateLadder._last !== undefined && updateLadder._last !== G.lever){
+      knob.classList.remove('pop'); void knob.offsetWidth; knob.classList.add('pop');
+      clearTimeout(updateLadder._pt); updateLadder._pt = setTimeout(() => { try { knob.classList.remove('pop'); } catch(e){} }, 190);
+    }
+    updateLadder._last = G.lever;
+  }
+  const rd = $('leverReadNotch'); if (rd && rd.textContent !== LEVERS[G.lever]) rd.textContent = LEVERS[G.lever];
+  const rt = $('leverReadTxt'); if (rt && rt.textContent !== LEVER_DESC[G.lever]) rt.textContent = LEVER_DESC[G.lever];
+  const rw = $('leverRead'); if (rw){ const c = 'lever-read ' + LEVCLS[G.lever]; if (rw.className !== c) rw.className = c; }
+  const mc = $('masc'); if (mc && mc.dataset.kind !== LEVCLS[G.lever]) mc.dataset.kind = LEVCLS[G.lever];
+  rail.setAttribute('aria-valuenow', String(G.lever));
+  rail.setAttribute('aria-valuetext', LEVERS[G.lever] + ' · ' + LEVER_DESC[G.lever]);
 }
 function updateViewSeg(){
   $('viewSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.cam === G.cam));
@@ -195,23 +223,57 @@ function updateFreeBar(){
 }
 const TUT_STEPS = [
   null,
-  { t:'① 마스콘으로 가속하기', d:'아래 ▼/▲나 레버 칸을 눌러 P1~P4로 올려 출발!', hl:'#ladder' },
-  { t:'② 시점 바꿔보기', d:'「외부」·「출입문」·「창문」·「자유」를 눌러 3D 시점을 바꿔보세요.', hl:'#viewSeg' },
-  { t:'③ 브레이크로 정위치 정차', d:'역이 가까우면 B1~B4(또는 EB)로 정지선 ±5m 안에 세우세요.', hl:'#ladder' },
-  { t:'④ 문 열고 손님 승하차 보기', d:'정차하면 반짝이는 「문 열기」를 누르고, 3D 손님이 내리고 타는 걸 보세요.', hl:'#btnDoorOpen' },
-  { t:'⑤ 문 닫고 출발 → 코인 획득', d:'승하차가 끝나면 「문 닫기」! 정차 코인을 받고 차고에서 새 열차를 사요.', hl:'#btnDoorClose' }
+  { t:'① 마스콘 레버로 가속하기', d:'오른쪽 레버를 위로 밀어 P1~P4로 올려 출발!', sel:'#masc', tip:'여기 레버를 위로 밀어 P1로 올려 보세요!' },
+  { t:'② 시점 바꿔보기', d:'「외부」·「출입문」·「창문」·「자유」를 눌러 3D 시점을 바꿔보세요.', sel:'#viewSeg', tip:'여기를 눌러 시점을 바꿔 보세요!' },
+  { t:'③ 브레이크로 정위치 정차', d:'역이 가까우면 레버를 아래로 당겨 B1~B4(또는 EB)로 세우세요.', sel:'#masc', tip:'여기 레버를 아래로 당겨 브레이크!' },
+  { t:'④ 문 열고 손님 승하차 보기', d:'정차하면 반짝이는 「문 열기」를 누르고, 3D 손님이 내리고 타는 걸 보세요.', sel:'#btnDoorOpen', tip:'여기를 눌러 문을 여세요!' },
+  { t:'⑤ 문 닫고 출발 → 코인 획득', d:'승하차가 끝나면 「문 닫기」! 정차 코인을 받고 차고에서 새 열차를 사요.', sel:'#btnDoorClose', tip:'여기를 눌러 문을 닫으세요!' }
 ];
 function clearHl(){ document.querySelectorAll('.hl').forEach(el => el.classList.remove('hl')); }
+function hideSpotlight(){ const sp = $('tutSpot'); if (sp) sp.classList.add('hide'); }
+/* v3.6: 타깃 DOM 요소 주변만 환하게 비추는 스포트라이트 — resize·단계 전환·레이아웃 변화마다 rect 재계산 */
+function updateSpotlight(){
+  const sp = $('tutSpot'); if (!sp) return;
+  const s = (G.tut.active && TUT_STEPS[G.tut.step]) || null;
+  const target = s ? document.querySelector(s.sel) : null;
+  if (!target){ sp.classList.add('hide'); return; }
+  const r = target.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.top >= window.innerHeight){ sp.classList.add('hide'); return; }
+  sp.classList.remove('hide');
+  const pad = 6;
+  const x = Math.round(r.left - pad), y = Math.round(r.top - pad), w = Math.round(r.width + pad * 2), h = Math.round(r.height + pad * 2);
+  const hole = $('spotHole'), ring = $('spotRing');
+  hole.style.left = x + 'px'; hole.style.top = y + 'px'; hole.style.width = w + 'px'; hole.style.height = h + 'px';
+  ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.style.width = w + 'px'; ring.style.height = h + 'px';
+  const tip = $('spotTip'), ar = $('spotArrow');
+  if (tip.textContent !== s.tip) tip.textContent = s.tip;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const cx = clamp(r.left + r.width / 2, 30, vw - 30);
+  const tx = clamp(r.left + r.width / 2 - tw / 2, 6, Math.max(6, vw - tw - 6));
+  let ty;
+  if ((y - th - 30) >= 8){
+    ty = y - th - 30; ar.className = 'down'; ar.style.top = (y - 21) + 'px';
+  } else if ((y + h + 30 + th) <= vh - 8){
+    ty = y + h + 30; ar.className = 'up'; ar.style.top = (y + h + 7) + 'px';
+  } else {
+    ty = Math.max(6, y - th - 12); ar.className = 'down'; ar.style.top = (y - 21) + 'px';
+  }
+  ar.style.left = Math.round(clamp(cx - 11, 8, vw - 30)) + 'px';
+  tip.style.left = Math.round(tx) + 'px'; tip.style.top = Math.round(ty) + 'px';
+  sp.dataset.step = String(G.tut.step); sp.dataset.sel = s.sel;
+}
 function renderTut(){
   const p = $('tutPanel'); clearHl();
-  if (!G.tut.active) { p.classList.add('hide'); $('stage').classList.remove('tuton'); return; }
-  const s = TUT_STEPS[G.tut.step]; if (!s) { p.classList.add('hide'); $('stage').classList.remove('tuton'); return; }
+  if (!G.tut.active) { p.classList.add('hide'); $('stage').classList.remove('tuton'); hideSpotlight(); return; }
+  const s = TUT_STEPS[G.tut.step]; if (!s) { p.classList.add('hide'); $('stage').classList.remove('tuton'); hideSpotlight(); return; }
   p.classList.remove('hide');
   $('stage').classList.add('tuton');
   p.innerHTML = `<div class="tut-num">${G.tut.step}</div><div class="tut-txt"><div class="tut-t">${s.t}</div><div class="tut-d">${s.d}</div></div><button class="tut-skip" id="tutSkip">건너뛰기</button>`;
   const sk = $('tutSkip'); if (sk) sk.addEventListener('click', tutorialSkip);
-  const hl = document.querySelector(s.hl); if (hl) hl.classList.add('hl');
   $('stBanner').classList.add('off');
+  updateSpotlight();
+  requestAnimationFrame(() => { try { updateSpotlight(); } catch(e){} });
 }
 function tutorialEvent(type){
   if (!G.tut.active) return;
@@ -228,11 +290,11 @@ function tutorialEvent(type){
 }
 function tutorialComplete(){
   if (!G.tut.active) return;
-  G.tut.active = false; M.tutDone = true; store.set('bm_tutorial_done', '1'); clearHl(); $('tutPanel').classList.add('hide'); $('stage').classList.remove('tuton');
+  G.tut.active = false; M.tutDone = true; store.set('bm_tutorial_done', '1'); clearHl(); $('tutPanel').classList.add('hide'); $('stage').classList.remove('tuton'); hideSpotlight();
   toast('🎓 튜토리얼 완료! 차고에서 새 열차를 살 수 있어요', 'gold'); Sound.fanfare();
 }
 function tutorialSkip(){
-  G.tut.active = false; M.tutDone = true; store.set('bm_tutorial_done', '1'); clearHl(); $('tutPanel').classList.add('hide'); $('stage').classList.remove('tuton');
+  G.tut.active = false; M.tutDone = true; store.set('bm_tutorial_done', '1'); clearHl(); $('tutPanel').classList.add('hide'); $('stage').classList.remove('tuton'); hideSpotlight();
   toast('튜토리얼을 건너뛰었어요 — 바로 운행!');
 }
 
@@ -336,6 +398,8 @@ function updateHud(){
     }
   }
   const nb = $('btnNight'); if (nb && nb._n !== G.night){ nb._n = G.night; nb.textContent = G.night ? '🌙' : '☀️'; nb.classList.toggle('on', G.night); }
+  // v3.6: 튜토리얼 스포트라이트 위치 추적 (HUD 높이 변화 등 레이아웃 변동에도 정확히 따라가게 0.12초마다 재계산)
+  if (G.tut.active && G.tut.step >= 1 && (G.time - (updateSpotlight._t || 0)) > 0.12){ updateSpotlight._t = G.time; updateSpotlight(); }
 }
 
 /* ============================================================
@@ -344,6 +408,7 @@ function updateHud(){
 function setLever(i){
   i = clamp(i, 0, 9); if (i === G.lever) return;
   const prev = G.lever; G.lever = i; updateLadder();
+  try { if (Sound.leverTick) Sound.leverTick(i, prev); } catch(e){}
   if (i <= 4 && prev >= 5 && G.route && !G.paused) Sound.hiss(i === 0 ? 1 : 0.7);
   if (i >= 6 && G.route && !G.paused) tutorialEvent('accel');
 }
@@ -719,7 +784,7 @@ function applyLayout(){
 }
 function bindEvents(){
   applyLayout();
-  window.addEventListener('resize', () => { applyLayout(); resize3D(); });
+  window.addEventListener('resize', () => { applyLayout(); resize3D(); try { if (G.tut.active) updateSpotlight(); } catch(e){} });
   $('btnStart').addEventListener('click', () => {
     Sound.init(); Sound.resume();
     const r = ROUTES.find(x => x.id === S.selRoute) || ROUTES[0];
@@ -761,13 +826,23 @@ function bindEvents(){
     toast(on ? '📷 고정 — 카메라는 이 자리에, 기차가 쌩 지나갑니다!' : '📷 고정 해제 — 카메라가 기차를 다시 따라갑니다');
   });
 
-  // ladder drag / tap
-  const ladder = $('ladder'); let dragging = false;
-  const idxFromX = (clientX) => { const r = ladder.getBoundingClientRect(); return clamp(Math.floor((clientX - r.left - 3) / Math.max(1, r.width - 6) * 10), 0, 9); };
-  ladder.addEventListener('pointerdown', (e) => { dragging = true; try { ladder.setPointerCapture(e.pointerId); } catch(err){} setLever(idxFromX(e.clientX)); e.preventDefault(); });
-  ladder.addEventListener('pointermove', (e) => { if (dragging) setLever(idxFromX(e.clientX)); });
-  ladder.addEventListener('pointerup', () => { dragging = false; });
-  ladder.addEventListener('pointercancel', () => { dragging = false; });
+  // ladder drag / tap (v3.6: 수직 마스콘 레버 — 세로 드래그·노치 탭 모두 지원)
+  const ladder = $('ladder'); let leverDrag = null;
+  const idxFromY = (clientY) => {
+    const range = ladder.querySelector('.masc-range') || ladder; const r = range.getBoundingClientRect();
+    const f = 1 - clamp((clientY - r.top) / Math.max(1, r.height), 0, 1);
+    return Math.round(f * 9);
+  };
+  ladder.addEventListener('pointerdown', (e) => {
+    if (S.screen !== 'game') return;
+    leverDrag = e.pointerId; ladder.classList.add('drag');
+    try { ladder.setPointerCapture(e.pointerId); } catch(err){}
+    setLever(idxFromY(e.clientY)); e.preventDefault(); e.stopPropagation();
+  });
+  ladder.addEventListener('pointermove', (e) => { if (leverDrag === e.pointerId) setLever(idxFromY(e.clientY)); });
+  const leverEnd = (e) => { if (leverDrag === e.pointerId){ leverDrag = null; ladder.classList.remove('drag'); } };
+  ladder.addEventListener('pointerup', leverEnd); ladder.addEventListener('pointercancel', leverEnd);
+  ladder.addEventListener('lostpointercapture', leverEnd);
 
   // free-view 360° drag + pinch zoom + wheel zoom on canvas
   const stage = $('stage');
@@ -824,7 +899,7 @@ window.__BM = {
     const moving = agentsVis.filter(a => !a.done && G.paxClock >= a.delay).length;
     return {
       screen: S.screen, route: G.routeId, secIdx: G.secIdx, pos: G.pos, len: G.route ? G.route.sections[G.secIdx].len : 0, stopAt: G.stopAt,
-      vel: G.vel, kmh: Math.round(Math.abs(G.vel) * 3.6), lever: G.lever, rev: G.rev, cam: G.cam, door: G.door, doorT: G.doorT,
+      vel: G.vel, kmh: Math.round(Math.abs(G.vel) * 3.6), lever: G.lever, leverName: LEVERS[G.lever], rev: G.rev, cam: G.cam, door: G.door, doorT: G.doorT,
       atStation: G.atStation, offset: G.offset, onboard: G.onboard, aTotal: G.aTotal, bTotal: G.bTotal,
       alightDone: G.alightDone, boardDone: G.boardDone, pending: pendingLeft(),
       agentsMoving: moving, agentsTotal: WORLD.agents.length, agentsVisible: agentsVis.length,
@@ -860,12 +935,18 @@ window.__BM = {
       ktxStyle: WORLD.train ? WORLD.train.style : '',
       ktxV33: WORLD.train && WORLD.train.v33 ? WORLD.train.v33 : null,
       ktxV35: WORLD.train && WORLD.train.v35 ? WORLD.train.v35 : null,
+      ktxV36: WORLD.train && WORLD.train.v36 ? WORLD.train.v36 : null,
       winZ: WORLD.winZ, winYaw: WORLD.winYaw, winPitch: WORLD.winPitch, winRig: !!WORLD.winRig,
       winUI: !!document.querySelector('#viewSeg button[data-cam="window"]'),
       theme: WORLD.theme || '', dep: WORLD.depKo || '', trackMin: WORLD.trackMinZ || 0, trackMax: WORLD.trackMaxZ || 0, feat: WORLD.feat || {},
       frontVisible: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.visible : null,
       frontKids: WORLD.train && WORLD.train.frontDetails ? WORLD.train.frontDetails.children.length : 0,
       cs: (typeof CS !== 'undefined' && CS.state) ? CS.state() : null,
+      spot: (() => { const sp = document.getElementById('tutSpot'); if (!sp || sp.classList.contains('hide')) return { shown: false };
+        const hole = document.getElementById('spotHole').getBoundingClientRect(), tip = document.getElementById('spotTip').getBoundingClientRect();
+        const t = sp.dataset.sel ? document.querySelector(sp.dataset.sel) : null; const tr = t ? t.getBoundingClientRect() : null;
+        return { shown: true, sel: sp.dataset.sel || '', step: +sp.dataset.step || 0, hole: [hole.left, hole.top, hole.width, hole.height], tip: [tip.left, tip.top, tip.width, tip.height],
+          tipText: document.getElementById('spotTip').textContent, target: tr ? [tr.left, tr.top, tr.width, tr.height] : null }; })(),
       err: (window.__updErr || window.__worldErr || window.__renderErr || window.__audErr || window.__showErr || window.__hudErr || window.__csErr || null)
     };
   },
