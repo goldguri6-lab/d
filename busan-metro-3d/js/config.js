@@ -3,7 +3,7 @@
    (순수 Three.js 3D · 사진 에셋 0 · localStorage 키 100% 보존)
    ============================================================ */
 'use strict';
-window.__BM_VER = '3.7';
+window.__BM_VER = '3.8';
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
 const lerp = (a,b,t)=> a+(b-a)*t;
@@ -89,6 +89,37 @@ function loadCosState(){
   } catch(e){}
   return { owned, equip };
 }
+
+/* ============================================================
+   v3.8 특수 객차(객차 구성) — 일반 / 특실 · 카페 · 전망 라운지 · 패밀리
+   기존 꾸미기 2키(bm_cos_owned/bm_cos_equip)는 그대로 두고 새 키 2개를 더 쓴다:
+   bm_car_owned (배열) · bm_car_equip (문자열)
+   ============================================================ */
+const SPECIAL_CARS = [
+  { id:'std',    name:'일반 객실',        price:0,   desc:'기본 좌석과 통로 — 모든 열차의 기본 객차', sw:['#2e6b57','#8a9299','#e8edf1'] },
+  { id:'first',  name:'특실 · FIRST CLASS', price:180, desc:'골드 띠·특실 표식 · VIP 리클라이너 가죽 좌석 · 발받침·미니 테이블 · 따뜻한 무드등', sw:['#5a1d2a','#d9b45a','#f1dfb8'] },
+  { id:'cafe',   name:'카페 칸 · CAFÉ',     price:160, desc:'CAFÉ 간판·어닝 · 카운터 바·에스프레소 머신·높은 바스툴·커피잔 · 펜던트 조명', sw:['#6b4226','#f3e6cc','#ffc46a'] },
+  { id:'lounge', name:'전망 라운지',        price:220, desc:'파노라마 넓은 통창 · 마주 보는 라운지 소파 · 화분·러그·은은한 간접조명', sw:['#1d5a5a','#47968f','#9fe8e0'] },
+  { id:'family', name:'패밀리 · 키즈',      price:140, desc:'파스텔 포인트 · 넓은 부스 테이블 · 놀이 소품', sw:['#ffb6d6','#9fd8ff','#ffe37a'] }
+];
+const CAR_FREE = 'std';
+function specialCarItem(id){ for (let i = 0; i < SPECIAL_CARS.length; i++) if (SPECIAL_CARS[i].id === id) return SPECIAL_CARS[i]; return null; }
+function isCarFree(id){ return id === CAR_FREE; }
+function loadCarState(){
+  const owned = [];
+  try {
+    const a = JSON.parse(store.get('bm_car_owned','[]'));
+    if (Array.isArray(a)) for (const id of a){ if (typeof id === 'string' && specialCarItem(id) && !owned.includes(id)) owned.push(id); }
+  } catch(e){}
+  if (!owned.includes(CAR_FREE)) owned.unshift(CAR_FREE);
+  let equip = CAR_FREE;
+  try {
+    const e = store.get('bm_car_equip','');
+    const id = (typeof e === 'string' && e) ? e : '';
+    if (id && specialCarItem(id) && (isCarFree(id) || owned.includes(id))) equip = id;
+  } catch(e){}
+  return { owned, equip };
+}
 const TIER_XP = [0, 300, 800];
 const TIER_NAMES = ['', 'Lv.1 입문', 'Lv.2 중급', 'Lv.3 고급'];
 
@@ -150,6 +181,7 @@ const M = {
   totalPax: Math.max(0, parseInt(store.get('bm_total_passengers','0'),10) || 0),
   tutDone: store.get('bm_tutorial_done','0') === '1',
   cos: loadCosState(),
+  car: loadCarState(),
   tier: 1
 };
 M.tier = tierForXp(M.xp);
@@ -264,6 +296,103 @@ const Sound = {
   whoosh(){ this.noiseBurst('bandpass', 420, 2400, 0.8, 0.42, 0, 0.8); this.noiseBurst('bandpass', 2400, 320, 0.9, 0.36, 0.55, 0.8); },
   honkBonus(){ this.blip(660, 0.12, 'triangle', 0.18); this.blip(880, 0.18, 'triangle', 0.16, 0.09); },
   /* v3.6 마스콘 레버 노치 틱/클릭 — 가속(P)은 경쾌한 딱, 중립(N)은 톡, 제동(B/EB)은 묵직한 철컥 */
+  /* ============================================================
+     v3.8 고정(CAMHOLD) 카메라 옆을 열차가 빠르게 지나갈 때 — WebAudio 프로시저럴 바람 소리
+     앞머리 whoosh → 객차 1칸 통과할 때마다 car-by-car wind pulse(4량/5량/12량 실제 차량 경계 연동) → 뒷꼬리 잔향 페이드
+     음소거 · 비고정 모드 · 정지(|vel|<1.5 m/s) 에서는 절대 재생/기록하지 않는다.
+     ============================================================ */
+  passStats: { enabled:false, active:false, fronts:0, tails:0, cars:[], events:[], scheduled:0, lastSpeed:0 },
+  _pass: { prev:null, key:'' },
+  passReset(){
+    this.passStats = { enabled:false, active:false, fronts:0, tails:0, cars:[], events:[], scheduled:0, lastSpeed:0 };
+    this._pass = { prev:null, key:'' };
+  },
+  passState(){
+    const s = this.passStats;
+    return { enabled: s.enabled, active: s.active, fronts: s.fronts, tails: s.tails, cars: s.cars.slice(), events: s.events.slice(-28), scheduled: s.scheduled, lastSpeed: s.lastSpeed };
+  },
+  passByUpdate(){
+    const st = this.passStats;
+    const camHoldOn = (typeof CAMHOLD !== 'undefined') && CAMHOLD.on;
+    const inGame = (typeof S !== 'undefined') && S.screen === 'game' && (typeof G !== 'undefined') && !!G.route && !G.paused && !G.hold;
+    const tr = (typeof WORLD !== 'undefined' && WORLD && WORLD.train) ? WORLD.train : null;
+    const sp = (typeof G !== 'undefined') ? Math.abs(G.vel || 0) : 0;
+    const ok = camHoldOn && inGame && !!tr && tr.nCars > 0 && !!camera && !this.muted && sp >= 1.5;
+    st.enabled = !!ok;
+    if (!ok){ this._pass.prev = null; st.active = false; return; }
+    const L = (typeof TRAIN_CAR_LEN !== 'undefined') ? TRAIN_CAR_LEN : 18;
+    const n = tr.nCars, total = n * L;
+    const cur = G.pos - camera.position.z;       // 열차 앞머리(로컬 0)가 고정 카메라 z 를 지난 거리
+    const key = (tr.kind || tr.style || '') + '|' + n;
+    const p = this._pass;
+    if (p.prev === null || p.key !== key){ p.prev = cur; p.key = key; st.active = (cur >= 0 && cur <= total); return; }
+    const prev = p.prev, step = cur - prev;
+    if (Math.abs(step) > 30){ p.prev = cur; st.active = (cur >= 0 && cur <= total); return; }   // 텔레포트 등 큰 점프 무시
+    const sr = clamp(sp / 80, 0, 1);             // 속도 비례 — 빠를수록 짧고 높고 세게
+    const dirFwd = step > 0;
+    const crossed = thr => (prev < thr && cur >= thr) ? 1 : ((prev > thr && cur <= thr) ? -1 : 0);
+    // 1) 앞머리 통과 — 강한 도플러 바람 휙
+    if (crossed(0) !== 0){
+      st.fronts++; st.active = true;
+      this._passWhoosh('front', { sr, dur: clamp(0.62 - sr * 0.36, 0.20, 0.66), f0: 240 + sr * 240, f1: 1500 + sr * 1500, f2: 420 + sr * 320, vol: 0.34 + sr * 0.26, pan0: dirFwd ? -0.75 : 0.75, pan1: dirFwd ? 0.75 : -0.75 });
+      st.events.push({ type:'front', car:-1, thr:0, speed:+sp.toFixed(1), dur:+(clamp(0.62 - sr * 0.36, 0.20, 0.66)).toFixed(2) });
+    }
+    // 2) 객차 1칸이 카메라를 통과할 때마다 (차량 중심 thr = (i+0.5)*18m) — 리듬감 있는 car-by-car wind pulse
+    for (let i = 0; i < n; i++){
+      const thr = (i + 0.5) * L;
+      if (crossed(thr) !== 0){
+        st.cars.push(i); st.active = true;
+        const dur = clamp(0.42 - sr * 0.27, 0.12, 0.44);
+        this._passWhoosh('car', { sr, car: i, dur, f0: 320 + sr * 420, f1: 1500 + sr * 1700, f2: 520 + sr * 520, vol: 0.20 + sr * 0.20, pan0: dirFwd ? -0.65 : 0.65, pan1: dirFwd ? 0.65 : -0.65 });
+        st.events.push({ type:'car', car:i, thr:thr, speed:+sp.toFixed(1), dur:+dur.toFixed(2) });
+      }
+    }
+    // 3) 뒷꼬리 통과 — 멀어지며 잔향 페이드 아웃
+    if (crossed(total) !== 0){
+      st.tails++; st.active = false;
+      this._passWhoosh('tail', { sr, dur: clamp(0.85 - sr * 0.30, 0.45, 0.9), f0: 520 + sr * 500, f1: 800 + sr * 500, f2: 130 + sr * 80, vol: 0.26 + sr * 0.18, pan0: dirFwd ? 0.65 : -0.65, pan1: dirFwd ? -0.85 : 0.85 });
+      st.events.push({ type:'tail', car:-1, thr:total, speed:+sp.toFixed(1), dur:+(clamp(0.85 - sr * 0.30, 0.45, 0.9)).toFixed(2) });
+      if (st.events.length > 80) st.events.splice(0, st.events.length - 80);
+    }
+    p.prev = cur;
+    st.active = (cur > 0 && cur < total);
+    st.lastSpeed = +sp.toFixed(2);
+  },
+  _passWhoosh(type, o){
+    const st = this.passStats;
+    if (!this.ready || !this.ctx || !this.master || this.muted) return;
+    const c = this.ctx, t0 = c.currentTime + 0.01, dur = o.dur;
+    const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = type === 'front' ? 0.9 : (type === 'tail' ? 0.7 : 1.25);
+    bp.frequency.setValueAtTime(Math.max(40, o.f0), t0);
+    bp.frequency.exponentialRampToValueAtTime(Math.max(60, o.f1), t0 + dur * 0.42);
+    bp.frequency.exponentialRampToValueAtTime(Math.max(40, o.f2), t0 + dur);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(16000, o.f1 * 2.4), t0);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(80, o.f2 * 1.5), t0 + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.001, o.vol), t0 + dur * (type === 'tail' ? 0.16 : 0.34));
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, o.vol * (type === 'tail' ? 0.02 : 0.28)), t0 + dur * 0.78);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    const osc = c.createOscillator(); osc.type = 'sine';
+    const fHi = o.f0 * 1.6, fLo = Math.max(40, o.f2 * 0.7);
+    osc.frequency.setValueAtTime(fHi, t0);
+    osc.frequency.exponentialRampToValueAtTime(fHi * 1.12, t0 + dur * 0.38);
+    osc.frequency.exponentialRampToValueAtTime(fLo, t0 + dur);
+    const og = c.createGain();
+    og.gain.setValueAtTime(0.0001, t0);
+    og.gain.exponentialRampToValueAtTime(Math.max(0.001, o.vol * 0.22), t0 + dur * 0.32);
+    og.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(bp); bp.connect(lp); lp.connect(g); osc.connect(og);
+    if (c.createStereoPanner){
+      const pn = c.createStereoPanner();
+      pn.pan.setValueAtTime(o.pan0 || 0, t0); pn.pan.linearRampToValueAtTime(o.pan1 || 0, t0 + dur);
+      g.connect(pn); og.connect(pn); pn.connect(this.master);
+    } else { g.connect(this.master); og.connect(this.master); }
+    src.start(t0); src.stop(t0 + dur + 0.05); osc.start(t0); osc.stop(t0 + dur + 0.05);
+    st.scheduled++;
+  },
   leverTick(i, prev){
     if (!this.ready) return;
     const kind = i >= 6 ? 'P' : (i <= 4 ? (i === 0 ? 'EB' : 'B') : 'N');

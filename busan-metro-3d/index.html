@@ -279,7 +279,8 @@ html[data-wide] #freeBar{bottom:96px}
 .tc .tbtn.on{background:#16301f;color:#8df5a2;border:1px solid #4AC962}
 .shop-note{font-size:11px;color:#8fb69b;text-align:center;line-height:1.35}
 /* v3.7 꾸미기 상점 탭 · 카드 */
-.shop-tabs{display:flex;gap:6px}
+.shop-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+html[data-wide] .shop-tabs{grid-template-columns:repeat(4,1fr)}
 .shop-tabs .stab{flex:1;height:38px;border-radius:11px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#cfe6d6;font-weight:800;font-size:12.5px;white-space:nowrap}
 .shop-tabs .stab.on{background:linear-gradient(180deg,#4fd268,#259440);color:#03140a;border-color:transparent}
 .shop-grid.hide{display:none}
@@ -452,7 +453,7 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
   <!-- TITLE -->
   <div id="scrTitle" class="screen">
     <div class="tt-wrap">
-      <div class="tt-pill">부산 도시철도 2호선 · 풀 3D 운전 v3.7</div>
+      <div class="tt-pill">부산 도시철도 2호선 · 풀 3D 운전 v3.8</div>
       <h1 class="tt-title">부산 메트로</h1>
       <div class="tt-sub">BUSAN METRO · LINE 2 · 3D</div>
       <div class="tt-stats">
@@ -502,6 +503,7 @@ html[data-wide] #scrShop .sc-head, html[data-wide] #scrShop .sc-body{max-width:6
         <button class="stab on" data-shop-tab="trains">🚆 열차</button>
         <button class="stab" data-shop-tab="ext">🎨 외관 꾸미기</button>
         <button class="stab" data-shop-tab="int">🛋️ 실내 꾸미기</button>
+        <button class="stab" data-shop-tab="car">🚃 객차 구성</button>
       </div>
       <div class="shop-grid" id="shopGrid"></div>
       <div class="cos-wrap hide" id="cosWrap"></div>

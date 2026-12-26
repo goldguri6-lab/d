@@ -132,12 +132,15 @@ function buildShop(){
   const tabs = document.querySelectorAll('#shopTabs [data-shop-tab]');
   tabs.forEach(b => b.classList.toggle('on', b.dataset.shopTab === SHOP_TAB));
   const isTrains = SHOP_TAB === 'trains';
+  const isCar = SHOP_TAB === 'car';
   $('shopGrid').classList.toggle('hide', !isTrains);
   $('cosWrap').classList.toggle('hide', isTrains);
   if (!isTrains) buildCosPanel();
   $('shopNote').innerHTML = isTrains
     ? '무궁화호 · ZZX-01 (Zzindo)은 면허 Lv.2 / Lv.3를 딸면 「노선 · 면허」에서 운전할 수 있어요.'
-    : '구매·장착한 꾸미기는 <b>운행 시작</b>과 동시에 3D 열차에 적용돼요 · 외부·자유 시점에서 외관, 출입문·옆 창문 너머로 실내가 보여요';
+    : (isCar
+      ? '장착한 특수 객차는 <b>운행 시작</b>과 동시에 편성 중간 객차 1칸이 통째로 바뀌어요 · 자유 시점 옆면·창문 너머·출입문 시점에서 보여요'
+      : '구매·장착한 꾸미기는 <b>운행 시작</b>과 동시에 3D 열차에 적용돼요 · 외부·자유 시점에서 외관, 출입문·옆 창문 너머로 실내가 보여요');
 }
 /* ---- v3.7 꾸미기 상점 로직 ---- */
 let SHOP_TAB = 'trains';
@@ -149,6 +152,7 @@ function saveCosState(){
   try { if (typeof showTrainKey !== 'undefined') showTrainKey = null; } catch(e){}   // 타이틀 쇼케이스 재구축
 }
 function buildCosPanel(){
+  if (SHOP_TAB === 'car'){ buildCarPanel(); return; }
   const group = SHOP_TAB === 'int' ? 'int' : 'ext';
   const slots = COSMETICS.filter(s => s.group === group);
   let h = '';
@@ -193,6 +197,52 @@ function unequipCos(slot){
   if (!cosSlot(slot)) return;
   M.cos.equip[slot] = COS_FREE[slot]; saveCosState();
   Sound.blip(620, 0.08, 'triangle', 0.12); toast('↩ ' + cosSlot(slot).name + ' — 기본으로 되돌렸어요');
+  buildShop(); updateTitle();
+}
+/* ---- v3.8 특수 객차(객차 구성) 상점 로직 ---- */
+function carIsOwned(id){ return isCarFree(id) || !!(M.car && M.car.owned && M.car.owned.includes(id)); }
+function carIsEquipped(id){ return !!(M.car && M.car.equip === id); }
+function saveCarState(){
+  try { store.set('bm_car_owned', JSON.stringify(M.car.owned)); store.set('bm_car_equip', M.car.equip); } catch(e){}
+  try { if (typeof showTrainKey !== 'undefined') showTrainKey = null; } catch(e){}
+}
+function buildCarPanel(){
+  let h = `<div class="cos-sec" data-car-sec="car"><div class="cos-sec-h"><b>🚃 객차 구성 · 특수 객차</b><span>편성 중간 1칸이 통째로 바뀌어요</span></div><div class="cos-grid">`;
+  for (const it of SPECIAL_CARS){
+    const owned = carIsOwned(it.id), eq = carIsEquipped(it.id), afford = M.coins >= it.price;
+    let btn;
+    if (eq) btn = isCarFree(it.id) ? '<button class="cbtn on" disabled>장착 중</button>' : `<button class="cbtn off" data-car-unequip="1">해제</button>`;
+    else if (owned) btn = `<button class="cbtn" data-car-equip="${it.id}">장착</button>`;
+    else btn = `<button class="cbtn" data-car-buy="${it.id}" ${afford ? '' : 'disabled'}>${afford ? '구매' : '코인 부족'}</button>`;
+    const sw = (it.sw || []).map(c => `<i style="background:${c}"></i>`).join('');
+    h += `<div class="cc ${eq ? 'eq' : ''}" data-cc="car:${it.id}"><div class="cn">${it.name}</div><div class="csw">${sw}</div><div class="cd">${it.desc}</div><div class="cb">${owned ? `<div class="cp own">${eq ? '장착 중' : '보유'}</div>` : `<div class="cp">🪙 ${it.price}</div>`}${btn}</div></div>`;
+  }
+  h += '</div></div>';
+  $('cosWrap').innerHTML = h;
+  $('cosWrap').querySelectorAll('[data-car-buy]').forEach(el => el.addEventListener('click', () => buyCar(el.dataset.carBuy)));
+  $('cosWrap').querySelectorAll('[data-car-equip]').forEach(el => el.addEventListener('click', () => equipCar(el.dataset.carEquip)));
+  $('cosWrap').querySelectorAll('[data-car-unequip]').forEach(el => el.addEventListener('click', () => unequipCar()));
+}
+function buyCar(id){
+  const it = specialCarItem(id); if (!it) return;
+  if (carIsOwned(id)) { equipCar(id); return; }
+  if (M.coins < it.price){ toast('코인이 부족해요! (' + it.price + ' 🪙 필요)'); return; }
+  M.coins -= it.price;
+  if (!M.car.owned.includes(id)) M.car.owned.push(id);
+  M.car.equip = id;
+  store.set('bm_coins', M.coins); saveCarState();
+  Sound.coin(); Sound.fanfare(); toast('🚃 ' + it.name + ' 구매 완료! 바로 장착했어요', 'gold');
+  buildShop(); updateTitle();
+}
+function equipCar(id){
+  const it = specialCarItem(id); if (!it || !carIsOwned(id)) return;
+  M.car.equip = id; saveCarState();
+  Sound.blip(880, 0.1, 'triangle', 0.14); toast('🚃 ' + it.name + ' 장착 완료! 운행을 시작하면 중간 객차가 바뀌어요');
+  buildShop(); updateTitle();
+}
+function unequipCar(){
+  M.car.equip = CAR_FREE; saveCarState();
+  Sound.blip(620, 0.08, 'triangle', 0.12); toast('↩ 객차 구성 — 일반 객실로 되돌렸어요');
   buildShop(); updateTitle();
 }
 function buyTrain(id){
@@ -842,6 +892,7 @@ function loop(ts){
     G._dt = real;
     try { updateHud(); } catch(e){ window.__hudErr = String((e && e.stack) || e); }
     try { updateWorldFrame(Math.min(0.12, real)); } catch(e){ window.__worldErr = String((e && e.stack) || e); }
+    try { Sound.passByUpdate(); } catch(e){ window.__audErr = String((e && e.stack) || e); }
     try { renderer.render(scene, camera); } catch(e){ window.__renderErr = String((e && e.stack) || e); }
   } else if (S.screen === 'title'){
     G.time += real;
@@ -1022,6 +1073,9 @@ window.__BM = {
       trainCars: WORLD.train ? WORLD.train.nCars : 0, trainLen: WORLD.train ? +(WORLD.train.length || 0).toFixed(2) : 0,
       cos: { owned: M.cos.owned.slice(), equip: Object.assign({}, M.cos.equip), tab: SHOP_TAB },
       cosInfo: (typeof cosModelInfo === 'function' ? cosModelInfo(WORLD.train) : null),
+      car: { owned: M.car.owned.slice(), equip: M.car.equip, tab: SHOP_TAB },
+      passBy: (typeof Sound !== 'undefined' && Sound.passState) ? Sound.passState() : null,
+      carInfo: (typeof carModelInfo === 'function' ? carModelInfo(WORLD.train) : null),
       winZ: WORLD.winZ, winYaw: WORLD.winYaw, winPitch: WORLD.winPitch, winRig: !!WORLD.winRig,
       winUI: !!document.querySelector('#viewSeg button[data-cam="window"]'),
       theme: WORLD.theme || '', dep: WORLD.depKo || '', trackMin: WORLD.trackMinZ || 0, trackMax: WORLD.trackMaxZ || 0, feat: WORLD.feat || {},
@@ -1078,6 +1132,10 @@ window.__BM = {
   openShopTab(t){ SHOP_TAB = t || 'trains'; setScreen('shop'); },
   buyCos(key){ buyCos(key); }, equipCos(key){ equipCos(key); }, unequipCos(slot){ unequipCos(slot); },
   cosInfo(){ return (typeof cosModelInfo === 'function' ? cosModelInfo(WORLD.train) : null); },
+  buyCar(id){ buyCar(id); }, equipCar(id){ equipCar(id); }, unequipCar(){ unequipCar(); },
+  carInfo(){ return (typeof carModelInfo === 'function' ? carModelInfo(WORLD.train) : null); },
+  personInfo(){ return (typeof personModelInfo === 'function') ? personModelInfo() : null; },
+  passBy(){ return Sound.passState(); }, resetPass(){ Sound.passReset(); },
   toggleNight(v){ if (v === undefined) toggleNight(); else if (!!v !== G.night) toggleNight(); return G.night; },
   atsConfirm(){ return atsConfirm(); },
   setFreightChance(p){ G.freightChance = p === undefined ? 0.5 : +p; },
@@ -1091,13 +1149,14 @@ window.__BM = {
   cutsceneNext(){ if (typeof CS !== 'undefined') CS.next(); },
   cutsceneJump(idx, t, freeze){ if (typeof CS !== 'undefined') CS.jump(idx, t, freeze); },
   resetAll(){
-    ['bm_coins','bm_xp','bm_license_tier','bm_owned_trains','bm_active_train','bm_best_score','bm_runs','bm_total_passengers','bm_tutorial_done','bm_cos_owned','bm_cos_equip'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
+    ['bm_coins','bm_xp','bm_license_tier','bm_owned_trains','bm_active_train','bm_best_score','bm_runs','bm_total_passengers','bm_tutorial_done','bm_cos_owned','bm_cos_equip','bm_car_owned','bm_car_equip'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
     M.coins = 0; M.xp = 0; M.tier = 1; M.owned = ['t2000']; M.active = 't2000'; M.best = 0; M.runs = 0; M.totalPax = 0; M.tutDone = false;
     M.cos = loadCosState();
+    M.car = loadCarState();
     // v3.7: 초기화 후 기본값을 다시 저장해 키 구조 유지 (기존 9키 + 꾸미기 2키)
     store.set('bm_coins', M.coins); store.set('bm_xp', M.xp); store.set('bm_license_tier', M.tier); store.set('bm_owned_trains', JSON.stringify(M.owned)); store.set('bm_active_train', M.active);
     store.set('bm_best_score', M.best); store.set('bm_runs', M.runs); store.set('bm_total_passengers', M.totalPax); store.set('bm_tutorial_done', '0');
-    saveCosState();
+    saveCosState(); saveCarState();
     updateTitle();
   }
 };

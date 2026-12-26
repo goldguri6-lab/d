@@ -127,72 +127,285 @@ function mergedBucketGeo(merger, bucketKey){
 }
 
 let _personSeed = 1;
+/* ============================================================
+   v3.8 고퀄리티 얼굴 없는 3D 피규어 승객 (머리·헤어·의상·가방·관절 분리 + 걷기 스윙)
+   - 이목구비(눈·코·입) 없음: 매끈한 무표정 실루엣 원칙 유지
+   - 상체(몸통+머리+헤어+가방) 1 메시 + 위팔/팔뚝(좌우) + 허벅지/정강이(좌우) = 관절 분리
+   - 지오메트리는 (파트·색·스타일) 키로 캐시 공유 → 모바일 성능 유지
+   ============================================================ */
+const P38_HAIRS = [0x22252a, 0x3a2c22, 0x4a3b2e, 0x1b1d22, 0x6a5a4a, 0x2c2620, 0x5a2e22, 0x8a8f96];
+const P38_OUTFITS = ['jacket', 'coat', 'hoodie', 'sweater', 'blazer'];
+const P38_HAIRSTYLES = ['short', 'short', 'bob', 'ponytail', 'bun', 'long'];
+const P38_BAGS = ['none', 'none', 'backpack', 'shoulder', 'tote', 'shopping', 'briefcase'];
+const P38_BAG_COLS = [0x1f2733, 0x5a3b2a, 0x3a4a5a, 0x7a2e2e, 0x2e5a4a, 0xc98a2a];
+const P38_SCARF = [0xb5483a, 0xd8a23c, 0x3f7d5a, 0xc46a8a, 0x4a8fc4, 0xd9d9d9];
+const P38_SHOES = [0x1c1e22, 0x2a2f36, 0x5a3a2a, 0xd9d9d9, 0x33445a];
+const _p38Geo = {};
+let _p38TorsoN = 0;
+function p38Limb(kind, key, build){
+  const k = kind + '|' + key;
+  if (_p38Geo[k]) return _p38Geo[k];
+  const mg = new Merger(); build(mg);
+  const g = mergedBucketGeo(mg, 'matte');
+  _p38Geo[k] = g; return g;
+}
+function p38Thigh(pants){
+  return p38Limb('thigh', '' + pants, mg => {
+    mg.put(new THREE.CapsuleGeometry(0.086, 0.25, 1, 6), 'matte', pants, 0, -0.20, 0, 1.0, 1.0, 0.96);
+    mg.box('matte', pants, 0.175, 0.10, 0.185, 0, -0.02, 0);
+  });
+}
+function p38Shin(pants, shoe){
+  return p38Limb('shin', pants + '_' + shoe, mg => {
+    mg.put(new THREE.CapsuleGeometry(0.066, 0.26, 1, 6), 'matte', pants, 0, -0.20, 0, 1.0, 1.0, 0.96);
+    mg.box('matte', shoe, 0.145, 0.085, 0.265, 0, -0.395, 0.055);
+    mg.box('matte', 0xe8e8e6, 0.155, 0.028, 0.275, 0, -0.448, 0.055);
+  });
+}
+function p38Upper(jacket){
+  return p38Limb('uparm', '' + jacket, mg => {
+    mg.put(new THREE.CapsuleGeometry(0.075, 0.16, 1, 6), 'matte', jacket, 0, -0.135, 0, 1.0, 1.0, 0.94);
+    mg.add(G_SPH_LOW, 'matte', jacket, new THREE.Matrix4().compose(new THREE.Vector3(0, 0, 0), new THREE.Quaternion(), new THREE.Vector3(0.088, 0.084, 0.084)));
+  });
+}
+function p38Fore(jacket, skin){
+  return p38Limb('forearm', jacket + '_' + skin, mg => {
+    mg.put(new THREE.CapsuleGeometry(0.062, 0.15, 1, 6), 'matte', jacket, 0, -0.125, 0, 1.0, 1.0, 0.94);
+    mg.add(G_SPH_LOW, 'matte', skin, new THREE.Matrix4().compose(new THREE.Vector3(0, -0.268, 0), new THREE.Quaternion(), new THREE.Vector3(0.063, 0.069, 0.059)));
+  });
+}
+function p38Carry(kind, color){
+  return p38Limb('carry_' + kind, '' + color, mg => {
+    if (kind === 'shopping'){
+      mg.box('matte', color, 0.24, 0.27, 0.10, 0, -0.43, 0.02);
+      mg.box('matte', 0xf2f2ee, 0.24, 0.05, 0.105, 0, -0.32, 0.02);
+      for (const sx of [-0.065, 0.065]) mg.box('matte', 0xe8e2d4, 0.018, 0.10, 0.018, sx, -0.285, 0.02);
+    } else {
+      mg.box('matte', color, 0.28, 0.21, 0.09, 0, -0.40, 0.02);
+      mg.box('matte', 0x15181c, 0.12, 0.035, 0.10, 0, -0.29, 0.02);
+      mg.box('matte', 0xc9a24a, 0.05, 0.03, 0.095, 0, -0.36, 0.02);
+    }
+  });
+}
+function p38Torso(s){
+  // v3.8: 몸통 지오메트리는 사람마다 1개(고유) — 월드 재구축 시 disposeObject 가 즉시 GPU 버퍼까지 해제해
+  // 소프트웨어 GL/모바일에서도 세션 내내 메모리가 누적되지 않는다. (팔다리 파트만 색·스타일 키로 공유 캐시)
+  const mg = new Merger();
+  const jacket = s.jacket, pants = s.pants, skin = s.skin, hair = s.hair;
+  const slim = s.gender === 1 ? 0.94 : 1.0;   // 체형 약간 차등
+  // 골반 · 몸통
+  mg.put(new THREE.CapsuleGeometry(0.20, 0.10, 1, 7), 'matte', pants, 0, 0.93, 0, 1.0 * slim, 0.82, 0.74);
+  mg.put(new THREE.CapsuleGeometry(0.228, 0.33, 1, 8), 'matte', jacket, 0, 1.235, 0, 1.05 * slim, 1.0, 0.69);
+  mg.box('matte', jacket, 0.50 * slim, 0.11, 0.25, 0, 1.435, -0.005);
+  // 의상 디테일
+  if (s.outfit === 'coat'){
+    mg.box('matte', jacket, 0.49 * slim, 0.46, 0.30, 0, 0.80, 0);
+    mg.box('matte', 0x1a1c20, 0.028, 0.42, 0.02, 0, 0.80, 0.152);
+    mg.box('matte', 0x1a1c20, 0.50 * slim, 0.055, 0.31, 0, 1.02, 0);
+    mg.box('matte', 0xc9a24a, 0.055, 0.055, 0.02, 0.07, 1.05, 0.158);
+    for (const by of [0.84, 0.72]) mg.sph('matte', 0xb08a4a, 0.024, 0.09, by, 0.155);
+    mg.box('matte', jacket, 0.11, 0.13, 0.03, 0.12, 1.45, 0.115, 0, 0, -0.5);
+    mg.box('matte', jacket, 0.11, 0.13, 0.03, -0.12, 1.45, 0.115, 0, 0, 0.5);
+  } else if (s.outfit === 'hoodie'){
+    mg.add(G_SPH_LOW, 'matte', jacket, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.50, -0.10), new THREE.Quaternion(), new THREE.Vector3(0.185, 0.107, 0.148)));
+    mg.box('matte', jacket, 0.30, 0.10, 0.035, 0, 1.12, 0.165);
+    for (const dx of [-0.045, 0.045]) mg.box('matte', 0xe8e2d4, 0.016, 0.13, 0.016, dx, 1.35, 0.168);
+  } else if (s.outfit === 'sweater'){
+    mg.cyl('matte', jacket, 0.086, 0.086, 0.10, 10, 0, 1.525, 0);
+    mg.box('matte', jacket, 0.455 * slim, 0.06, 0.295, 0, 0.975, 0);
+    mg.box('matte', 0xd9d2c2, 0.46 * slim, 0.022, 0.30, 0, 1.01, 0);
+    for (const by of [1.12, 1.22, 1.32]) mg.box('matte', 0xd9d2c2, 0.24, 0.018, 0.02, 0, by, 0.163);
+  } else if (s.outfit === 'blazer'){
+    mg.box('matte', 0xf1efe8, 0.13, 0.30, 0.03, 0, 1.33, 0.164);
+    mg.box('matte', jacket, 0.105, 0.33, 0.03, 0.085, 1.34, 0.168, 0, 0, -0.30);
+    mg.box('matte', jacket, 0.105, 0.33, 0.03, -0.085, 1.34, 0.168, 0, 0, 0.30);
+    mg.sph('matte', 0xc9a24a, 0.022, 0, 1.22, 0.172); mg.sph('matte', 0xc9a24a, 0.022, 0, 1.11, 0.168);
+    mg.box('matte', 0x1a1c20, 0.03, 0.08, 0.02, 0, 1.44, 0.13);
+  } else {
+    mg.box('matte', jacket, 0.10, 0.11, 0.03, 0.085, 1.455, 0.112, 0, 0, -0.45);
+    mg.box('matte', jacket, 0.10, 0.11, 0.03, -0.085, 1.455, 0.112, 0, 0, 0.45);
+    mg.box('matte', 0x1a1c20, 0.024, 0.36, 0.02, 0, 1.24, 0.164);
+  }
+  // 목 · 머리(매끈한 달걀형 — 이목구비 없음)
+  mg.cyl('matte', skin, 0.058, 0.062, 0.11, 8, 0, 1.535, 0);
+  mg.add(G_SPH_LOW, 'matte', skin, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.70, 0.005), new THREE.Quaternion(), new THREE.Vector3(0.122, 0.148, 0.130)));
+  mg.add(G_SPH_LOW, 'matte', skin, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.635, 0.022), new THREE.Quaternion(), new THREE.Vector3(0.092, 0.096, 0.094)));
+  // 귀 (작은 실루엣 — 얼굴 이목구비 아님)
+  for (const sx of [-0.122, 0.122]) mg.add(G_SPH_LOW, 'matte', skin, new THREE.Matrix4().compose(new THREE.Vector3(sx, 1.685, -0.005), new THREE.Quaternion(), new THREE.Vector3(0.017, 0.030, 0.024)));
+  // 헤어 스타일 / 캡
+  if (s.cap){
+    mg.cyl('matte', s.capCol, 0.146, 0.152, 0.095, 12, 0, 1.805, 0);
+    mg.add(G_SPH_LOW, 'matte', s.capCol, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.85, 0), new THREE.Quaternion(), new THREE.Vector3(0.146, 0.061, 0.146)));
+    mg.box('matte', s.capCol, 0.24, 0.028, 0.16, 0, 1.765, 0.165);
+    mg.box('matte', hair, 0.25, 0.13, 0.10, 0, 1.67, -0.095);
+    for (const sx of [-0.118, 0.118]) mg.box('matte', hair, 0.035, 0.10, 0.075, sx, 1.66, -0.01);
+  } else {
+    mg.add(G_SPH_LOW, 'matte', hair, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.765, -0.025), new THREE.Quaternion(), new THREE.Vector3(0.134, 0.105, 0.140)));
+    mg.box('matte', hair, 0.255, 0.15, 0.075, 0, 1.655, -0.105);
+    if (s.hairStyle === 'bob'){
+      mg.box('matte', hair, 0.06, 0.27, 0.20, 0.118, 1.61, -0.025);
+      mg.box('matte', hair, 0.06, 0.27, 0.20, -0.118, 1.61, -0.025);
+      mg.box('matte', hair, 0.27, 0.24, 0.065, 0, 1.60, -0.118);
+    } else if (s.hairStyle === 'long'){
+      mg.box('matte', hair, 0.28, 0.26, 0.075, 0, 1.58, -0.118);
+      mg.box('matte', hair, 0.26, 0.24, 0.07, 0, 1.38, -0.115);
+      mg.box('matte', hair, 0.065, 0.40, 0.06, 0.117, 1.56, 0.035);
+      mg.box('matte', hair, 0.065, 0.40, 0.06, -0.117, 1.56, 0.035);
+    } else if (s.hairStyle === 'ponytail'){
+      mg.put(new THREE.CapsuleGeometry(0.047, 0.19, 1, 6), 'matte', hair, 0.0, 1.56, -0.185, 1.0, 1.0, 0.8, 0.38, 0, 0);
+      mg.cyl('matte', 0xd8a23c, 0.050, 0.050, 0.035, 8, 0, 1.675, -0.135, 0.3, 0, 0);
+      mg.add(G_SPH_LOW, 'matte', hair, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.725, -0.115), new THREE.Quaternion(), new THREE.Vector3(0.075, 0.075, 0.075)));
+    } else if (s.hairStyle === 'bun'){
+      mg.add(G_SPH_LOW, 'matte', hair, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.865, -0.095), new THREE.Quaternion(), new THREE.Vector3(0.068, 0.068, 0.068)));
+      mg.add(G_SPH_LOW, 'matte', hair, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.72, 0.083), new THREE.Quaternion(), new THREE.Vector3(0.05, 0.05, 0.05)));
+    } else {
+      for (const sx of [-0.118, 0.118]) mg.box('matte', hair, 0.035, 0.105, 0.08, sx, 1.66, -0.005);
+      mg.add(G_SPH_LOW, 'matte', hair, new THREE.Matrix4().compose(new THREE.Vector3(0.045, 1.725, 0.085), new THREE.Quaternion(), new THREE.Vector3(0.06, 0.03, 0.04)));
+    }
+  }
+  // 스카프
+  if (s.scarf){
+    mg.cyl('matte', s.scarfCol, 0.128, 0.142, 0.095, 12, 0, 1.545, 0, 0.06, 0, 0);
+    mg.box('matte', s.scarfCol, 0.095, 0.30, 0.045, 0.085, 1.37, 0.145, 0.08, 0, 0.05);
+    mg.box('matte', s.scarfCol, 0.095, 0.10, 0.05, 0.085, 1.49, 0.15);
+  }
+  // 가방
+  if (s.bag === 'backpack'){
+    mg.put(new THREE.CapsuleGeometry(0.155, 0.16, 1, 6), 'matte', s.bagCol, 0, 1.25, -0.245, 1.10, 1.10, 0.62);
+    mg.box('matte', s.bagCol, 0.26, 0.14, 0.08, 0, 1.14, -0.285);
+    mg.box('matte', 0x15181c, 0.20, 0.03, 0.09, 0, 1.265, -0.305);
+    mg.box('matte', 0x15181c, 0.16, 0.035, 0.10, 0, 1.435, -0.245);
+    for (const sx of [-0.135, 0.135]) {
+      mg.box('matte', s.bagCol, 0.05, 0.36, 0.03, sx * 0.9, 1.35, 0.148, 0.12, 0, sx > 0 ? -0.12 : 0.12);
+      mg.box('matte', s.bagCol, 0.05, 0.09, 0.30, sx * 0.95, 1.475, 0.0);
+    }
+  } else if (s.bag === 'shoulder'){
+    const bx = 0.285;
+    mg.box('matte', s.bagCol, 0.11, 0.25, 0.30, bx, 1.02, 0.02);
+    mg.box('matte', s.bagCol, 0.115, 0.12, 0.31, bx, 1.08, 0.02);
+    mg.sph('matte', 0xc9a24a, 0.028, bx + 0.062, 1.04, 0.02, 0.5, 1, 1);
+    mg.strut('matte', s.bagCol, -0.15, 1.47, 0.13, 0.255, 1.12, 0.06, 0.035, 0.025);
+    mg.strut('matte', s.bagCol, -0.15, 1.47, -0.12, 0.255, 1.12, -0.06, 0.035, 0.025);
+  }
+  return mergedBucketGeo(mg, 'matte');
+}
 function buildPerson(seedIn){
   const rnd = (() => { let s = (seedIn || (_personSeed++ * 7919)) % 2147483647; if (s <= 0) s += 2147483646; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })();
   const pick = a => a[(rnd() * a.length) | 0];
-  const skin = pick(SKINS), jacket = pick(JACKETS), pants = pick(PANTS), hair = pick(HAIRS);
-  const scale = 0.9 + rnd() * 0.16;
-  const hoodie = rnd() < 0.35;
-  const hasCap = rnd() < 0.3, hasBag = rnd() < 0.34;
+  const gender = rnd() < 0.5 ? 0 : 1;
+  const skin = pick(SKINS), jacket = pick(JACKETS), pants = pick(PANTS), hair = pick(P38_HAIRS);
+  const scale = (0.9 + rnd() * 0.14) * (gender === 1 ? 0.97 : 1.0);
+  const outfit = pick(P38_OUTFITS);
+  const hairStyle = gender === 1 ? pick(['bob', 'ponytail', 'long', 'bun', 'short']) : pick(P38_HAIRSTYLES);
+  const hasCap = hairStyle === 'short' && rnd() < 0.34;
+  const capCol = pick(CAPS);
+  const bag = pick(P38_BAGS);
+  const bagCol = pick(P38_BAG_COLS);
+  const hasScarf = outfit !== 'hoodie' && rnd() < 0.28;
+  const scarfCol = pick(P38_SCARF);
+  const shoe = pick(P38_SHOES);
 
   const group = new THREE.Group();
-  const body = new THREE.Group(); // bobs slightly when walking
+  const body = new THREE.Group();   // 걷기 바운스 · 미세 상체 회전
   group.add(body);
 
-  const mg = new Merger();
-  // torso (jacket) — 부드러운 캡슐 체형 + 어깨
-  mg.put(new THREE.CapsuleGeometry(0.235, 0.34, 2, 8), 'matte', jacket, 0, 1.25, 0, 1.06, 1.0, 0.72);
-  mg.box('matte', jacket, 0.5, 0.1, 0.26, 0, 1.47, 0);
-  // 후드/칼라
-  if (hoodie) mg.add(G_SPH_LOW, 'matte', jacket, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.56, -0.07), new THREE.Quaternion(), new THREE.Vector3(0.17, 0.1, 0.12)));
-  // neck (skin)
-  mg.cyl('matte', skin, 0.062, 0.07, 0.14, 8, 0, 1.585, 0);
-  // smooth featureless head — NO eyes/nose/mouth
-  mg.add(G_SPH_LOW, 'matte', skin, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.72, 0), new THREE.Quaternion(), new THREE.Vector3(0.16, 0.185, 0.165)));
-  // hair / cap
-  if (hasCap){
-    const capC = pick(CAPS);
-    mg.add(G_CYL, 'matte', capC, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.855, 0), new THREE.Quaternion(), new THREE.Vector3(0.175, 0.09, 0.175)));
-    mg.box('matte', capC, 0.24, 0.025, 0.16, 0, 1.83, 0.2);
-  } else {
-    mg.add(G_SPH_LOW, 'matte', hair, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.766, -0.02), new THREE.Quaternion(), new THREE.Vector3(0.17, 0.135, 0.172)));
-  }
-  // backpack / shoulder bag
-  if (hasBag){
-    const bagC = pick([0x1f2733, 0x5a3b2a, 0x3a4a5a, 0x7a2e2e]);
-    mg.put(new THREE.CapsuleGeometry(0.15, 0.16, 2, 6), 'matte', bagC, 0, 1.26, -0.22, 1.1, 1.05, 0.62);
-    mg.box('matte', 0x15181c, 0.34, 0.045, 0.12, 0, 1.45, -0.2);
-  }
-  mg.build(body);
+  const torso = new THREE.Mesh(p38Torso({ jacket, pants, skin, hair, hairStyle, outfit, cap: hasCap, capCol, bag: bag === 'backpack' || bag === 'shoulder' ? bag : 'none', bagCol, scarf: hasScarf, scarfCol, gender }), BUCKET_MATS.matte);
+  torso.userData.disposable = true;   // 사람별 고유 몸통 — 제거 시 지오메트리 해제
+  body.add(torso);
 
-  const legL = new THREE.Mesh(limbGeo('leg', pants), BUCKET_MATS.matte);
-  const legR = new THREE.Mesh(limbGeo('leg', pants), BUCKET_MATS.matte);
-  legL.position.set(0.115, 0.87, 0); legR.position.set(-0.115, 0.87, 0);
-  const armL = new THREE.Mesh(limbGeo('arm', jacket), BUCKET_MATS.matte);
-  const armR = new THREE.Mesh(limbGeo('arm', jacket), BUCKET_MATS.matte);
-  armL.position.set(0.315, 1.47, 0); armR.position.set(-0.315, 1.47, 0);
-  group.add(legL, legR, armL, armR);
-
+  const mkArm = (side) => {
+    const arm = new THREE.Group(); arm.position.set(side * 0.285, 1.43, 0);
+    const upper = new THREE.Mesh(p38Upper(jacket), BUCKET_MATS.matte); arm.add(upper);
+    const elbow = new THREE.Group(); elbow.position.set(0, -0.265, 0); arm.add(elbow);
+    const fore = new THREE.Mesh(p38Fore(jacket, skin), BUCKET_MATS.matte); elbow.add(fore);
+    body.add(arm);
+    return { arm, elbow, fore };
+  };
+  const mkLeg = (side) => {
+    const leg = new THREE.Group(); leg.position.set(side * 0.105, 0.92, 0);
+    const thigh = new THREE.Mesh(p38Thigh(pants), BUCKET_MATS.matte); leg.add(thigh);
+    const knee = new THREE.Group(); knee.position.set(0, -0.42, 0); leg.add(knee);
+    const shin = new THREE.Mesh(p38Shin(pants, shoe), BUCKET_MATS.matte); knee.add(shin);
+    group.add(leg);
+    return { leg, knee };
+  };
+  const AL = mkArm(1), AR = mkArm(-1), LL = mkLeg(1), LR = mkLeg(-1);
+  // 손에 드는 쇼핑백 · 브리프백 (오른팔 팔뚝에 붙어서 팔 스윙을 따라간다)
+  let carry = 'none';
+  if (bag === 'tote' || bag === 'shopping' || bag === 'briefcase'){
+    carry = bag;
+    const cm = new THREE.Mesh(p38Carry(bag === 'briefcase' ? 'briefcase' : bag, bagCol), BUCKET_MATS.matte);
+    cm.position.set(0.01 * -1, -0.27, 0.03); AR.elbow.add(cm);
+  }
   // 접지 그림자
   const sh = new THREE.Mesh(G_PLANE, TEX.shadowMat || new THREE.MeshBasicMaterial({ transparent:true, opacity:0.4, color:0x000000, depthWrite:false }));
   sh.rotation.x = -Math.PI / 2; sh.scale.set(0.72, 0.5, 1); sh.position.y = 0.025; sh.renderOrder = 2;
   group.add(sh);
 
   group.scale.setScalar(scale);
-  group.userData = { legL, legR, armL, armR, body, phase: rnd() * 6.28, seed: rnd() * 6.28, moving: false, speed: 1 };
+  group.userData = {
+    legL: LL.leg, legR: LR.leg, kneeL: LL.knee, kneeR: LR.knee,
+    armL: AL.arm, armR: AR.arm, elbowL: AL.elbow, elbowR: AR.elbow,
+    body, phase: rnd() * 6.28, seed: rnd() * 6.28, moving: false, speed: 1,
+    style: 'hq-v38', hairStyle, outfit, bag, cap: hasCap ? capCol : 0, scarf: hasScarf, carry,
+    hasFace: false, parts: { torso: 1, upperArms: 2, foreArms: 2, thighs: 2, shins: 2 }, scale
+  };
   group.traverse(o => { if (o.isMesh && renderer && renderer.shadowMap.enabled && o !== sh){ o.castShadow = true; } });
   return group;
 }
 function animatePerson(p, dt, moving, speed){
-  const u = p.userData;
-  if (moving){ u.phase += dt * (4.6 + (speed || 1.3) * 1.9); }
-  const amp = moving ? clamp((speed || 1.3) / 2.2, 0.45, 1.0) * 0.68 : 0.02;
+  const u = p && p.userData; if (!u) return;
+  if (moving) u.phase += dt * (4.2 + (speed || 1.3) * 2.0); else u.phase += dt * 1.1;
+  const amp = moving ? clamp((speed || 1.3) / 2.2, 0.45, 1.0) * 0.62 : 0.018;
   const sw = Math.sin(u.phase) * amp;
-  u.legL.rotation.x = sw; u.legR.rotation.x = -sw;
-  u.armL.rotation.x = -sw * 0.82; u.armR.rotation.x = sw * 0.82;
-  u.body.position.y = moving ? Math.abs(Math.sin(u.phase)) * 0.045 : 0;
-  u.body.rotation.z = moving ? Math.sin(u.phase) * 0.03 : 0;
+  if (u.legL){ u.legL.rotation.x = sw; u.legR.rotation.x = -sw; }
+  if (u.kneeL){
+    const bL = Math.max(0, Math.sin(u.phase - 0.55)) * amp * 1.2, bR = Math.max(0, Math.sin(u.phase + Math.PI - 0.55)) * amp * 1.2;
+    u.kneeL.rotation.x = moving ? bL : 0.03; u.kneeR.rotation.x = moving ? bR : 0.03;
+  }
+  if (u.armL){
+    u.armL.rotation.x = -sw * 0.80; u.armR.rotation.x = sw * 0.80;
+    u.armL.rotation.z = -0.06; u.armR.rotation.z = 0.06;
+  }
+  if (u.elbowL){
+    u.elbowL.rotation.x = -(0.20 + Math.max(0, -sw) * 0.80); u.elbowR.rotation.x = -(0.20 + Math.max(0, sw) * 0.80);
+  }
+  if (u.body){
+    u.body.position.y = moving ? Math.abs(Math.sin(u.phase)) * 0.045 : Math.sin(u.phase) * 0.004;
+    u.body.rotation.y = moving ? Math.sin(u.phase) * 0.06 : 0;
+    u.body.rotation.z = moving ? Math.sin(u.phase) * 0.026 : 0;
+  }
   u.moving = moving;
+}
+/* v3.8 승객 모델 정보 (검증용) — 관절 분리·헤어/가방 바리에이션·얼굴 없음 */
+function personModelInfo(){
+  const info = p => {
+    if (!p || !p.userData) return null;
+    const u = p.userData; let meshes = 0;
+    p.traverse(o => { if (o.isMesh) meshes++; });
+    return { style: u.style, hairStyle: u.hairStyle, outfit: u.outfit, bag: u.bag, cap: u.cap || 0, scarf: !!u.scarf, carry: u.carry || 'none', faceNone: u.hasFace === false, hasFace: u.hasFace !== false,
+      joints: { legL: !!u.legL, legR: !!u.legR, kneeL: !!u.kneeL, kneeR: !!u.kneeR, armL: !!u.armL, armR: !!u.armR, elbowL: !!u.elbowL, elbowR: !!u.elbowR },
+      meshes, rot: { legL: u.legL ? u.legL.rotation.x : 0, kneeL: u.kneeL ? u.kneeL.rotation.x : 0, armL: u.armL ? u.armL.rotation.x : 0, elbowL: u.elbowL ? u.elbowL.rotation.x : 0 },
+      phase: u.phase };
+  };
+  const sample = buildPerson(4242); const sampleInfo = info(sample);
+  const variants = { hairs: {}, outfits: {}, bags: {}, caps: 0, scarf: 0, carry: 0, jointsOk: 0, faceNone: 0 };
+  const _dropPerson = q => q.traverse(o => { if (o.isMesh && o.userData && o.userData.disposable && o.geometry && o.geometry.dispose) o.geometry.dispose(); });
+  for (let i = 1; i <= 24; i++){
+    const q = buildPerson(9000 + i * 37), u = q.userData;
+    variants.hairs[u.hairStyle] = (variants.hairs[u.hairStyle] || 0) + 1;
+    variants.outfits[u.outfit] = (variants.outfits[u.outfit] || 0) + 1;
+    variants.bags[u.bag] = (variants.bags[u.bag] || 0) + 1;
+    if (u.cap) variants.caps++; if (u.scarf) variants.scarf++; if (u.carry && u.carry !== 'none') variants.carry++;
+    if (u.elbowL && u.elbowR && u.kneeL && u.kneeR && u.armL && u.legL) variants.jointsOk++;
+    if (u.hasFace === false) variants.faceNone++;
+    _dropPerson(q);
+  }
+  _dropPerson(sample);
+  const agents = WORLD.agents.filter(a => a.vis).map(a => info(a.person));
+  const waiters = WORLD.waiters.map(info);
+  const peds = WORLD.peds.map(q => info(q.person));
+  return { sample: sampleInfo, variants, agents, waiters, peds };
 }
 
 /* ============================================================
@@ -300,7 +513,7 @@ const TRAIN_CAR_LEN = 18.0, TRAIN_CAR_BODY = 17.6;
    v3.7 꾸미기(코스메틱) — 외관 도색 · 포인트 장식 · 실내 좌석/조명/소품
    코인으로 구매한 꾸미기를 실제 3D 열차 메시(버텍스 컬러 · 추가 메시)에 반영한다.
    ============================================================ */
-const COS_DEFAULT = { livery:'default', trim:'none', seat:'default', light:'default', prop:'none' };
+const COS_DEFAULT = { livery:'default', trim:'none', seat:'default', light:'default', prop:'none', car:'std' };
 const LIVERY_THEMES = {
   gold:     { body:0xe7c775, roof:0xb89448, rib:0xa8873f, stripe:0xb8862b, stripe2:0x6e4b12, accent:0xffd76a,
               dark:0x2a2318, gold:0xffe6a8, goldHi:0xfff3cf, hexBody:'#e7c775',
@@ -328,10 +541,12 @@ const LIGHT_THEMES = {
 const COS_PROP_COL = { table:0xd9c7a3, cup:0xf8f6ef, coffee:0x6b3f22, pot:0x9c5a3c, leaf:0x3f9458, leaf2:0x2f7a46, curtain:0xf3e9d2, mood:0x9fe8ff };
 function cosHex(n){ return '#' + ('000000' + ((n >>> 0) & 0xffffff).toString(16)).slice(-6); }
 function cosFor(opts){
-  if (opts && opts.noCos) return COS_DEFAULT;
+  if (opts && opts.noCos) return Object.assign({}, COS_DEFAULT);
   if (opts && opts.cos) return Object.assign({}, COS_DEFAULT, opts.cos);
-  try { if (typeof M !== 'undefined' && M && M.cos && M.cos.equip) return Object.assign({}, COS_DEFAULT, M.cos.equip); } catch(e){}
-  return COS_DEFAULT;
+  let car = 'std';
+  try { if (typeof M !== 'undefined' && M && M.car && M.car.equip) car = M.car.equip; } catch(e){}
+  try { if (typeof M !== 'undefined' && M && M.cos && M.cos.equip) return Object.assign({}, COS_DEFAULT, M.cos.equip, { car }); } catch(e){}
+  return Object.assign({}, COS_DEFAULT, { car });
 }
 /* v3.7 실내 조명 테마 — 유리도 은은하게 같은 색으로 물들여 밖에서 창문 색으로 바로 느껴지게 */
 function tintGlassForTheme(T, lightId){
@@ -471,6 +686,495 @@ function cosModelInfo(model){
     if (o.userData.cosProp){ out.propMeshes++; out.propVerts += v; out.prop[o.userData.cosProp] = (out.prop[o.userData.cosProp] || 0) + 1; }
   });
   for (const b in acc){ const a = acc[b]; out.bucketVerts[b] = a[3]; out.bucketAvg[b] = [a[0]/a[3], a[1]/a[3], a[2]/a[3]].map(x => Math.round(x*1000)/1000); }
+  return out;
+}
+
+/* ============================================================
+   v3.8 특수 객차(특실 · 카페 · 전망 라운지 · 패밀리) — 3D 외관·실내·착석 승객
+   ============================================================ */
+const SP_COL = {
+  first:  { leather:0x8e2f3f, leatherHi:0xb7495a, leatherLo:0x5a1b28, gold:0xd9b45a, goldHi:0xf6e2a6, cream:0xf1dfb8, carpet:0x3a2630, wood:0x4a2f1c, wall:0x33263a, light:0xffd98a, lamp:0xffe9b8, cup:0xf7f1e2, extBand:0x5a1d2a, extGold:0xd9b45a, extDark:0x2a1018 },
+  cafe:   { wood:0x6b4226, woodHi:0xa9743f, counter:0xe8d7b8, cream:0xf3e6cc, chrome:0xc9ced3, steel:0x8d969c, coffee:0x4a2a16, cup:0xf8f6ef, light:0xffcf7a, shade:0xb5651d, brick:0x7a3b2e, black:0x22201e, extBand:0x4a2a16, extCream:0xf3e6cc },
+  lounge: { sofa:0x2f6f6a, sofaHi:0x47968f, cushion:0xd9c9a8, rug:0x1d4046, rugHi:0x2f6f6a, plant:0x3f8f58, plant2:0x2e7048, pot:0xb08a62, led:0x9fe8e0, wood:0x8a6a4a, table:0xd9c7a3, extBand:0x1d5a5a, extHi:0x2fa8a0 },
+  family: { pink:0xffb6d6, blue:0x9fd8ff, yellow:0xffe37a, mint:0xa8ead0, white:0xf7f4ea, wood:0xe8c99a, purple:0xc7b3ff, orange:0xffb27a, light:0xfff2c4, extBand:0x8fd3ff }
+};
+const SP_PAX = {
+  skins: [0xe9c5a4, 0xd9ad86, 0xf0d3b6, 0xcbb6a4, 0xe2b996],
+  jackets: [0x3b5a7a, 0xa34a3e, 0xcaa04a, 0x467a5c, 0x6b4f86, 0xb9bcc2, 0x33404e, 0x7a5a44, 0x3f7a74, 0xc07a8a],
+  pants: [0x2a3140, 0x3a3f48, 0x4a4038, 0x1f2733, 0x565b63],
+  hairs: [0x22252a, 0x3a2c22, 0x4a3b2e, 0x1b1d22, 0x5a4a3a, 0x2c2620],
+  caps: [0xb8433a, 0x2c5a94, 0x2b2b33, 0x33805a, 0xd9d9d9]
+};
+/* 어느 차량이 특수 객차인가 — 지하철 4량: 2번째 칸(ci=1) / 무궁화 5량: 가운데 객차(ci=2) / ZZX-01 12량: 가운데 객차(ci=5) */
+function specialCarPick(kind, nCars){
+  if (kind === 'metro') return nCars >= 4 ? 1 : -1;
+  if (kind === 'mug') return nCars >= 5 ? 2 : -1;
+  if (kind === 'ktx') return nCars >= 12 ? 5 : (nCars >= 4 ? 1 : -1);
+  return -1;
+}
+function specialCarFor(cos, kind, ci, nCars){
+  const id = cos && cos.car; if (!id || id === 'std' || !SP_COL[id]) return null;
+  return ci === specialCarPick(kind, nCars) ? id : null;
+}
+/* ---- 특수 객차 간판(텍스처) ---- */
+const _spSignTex = {}, _spSignMat = {};
+const SP_SIGN_STYLE = {
+  first:  { bg:'#3b111c', bd:'#d9b45a', ink:'#f6e2a6', sub:'#e6c57a', ko:'특실', en:'FIRST CLASS', ico:'◆', line:'#b08a3a' },
+  cafe:   { bg:'#2e1b0e', bd:'#f3e6cc', ink:'#fff3d6', sub:'#ffcf7a', ko:'카페', en:'CAFÉ · ZZINDO COFFEE', ico:'☕', line:'#c98c4a' },
+  lounge: { bg:'#123c3c', bd:'#9fe8e0', ink:'#e8fffa', sub:'#9fe8e0', ko:'전망 라운지', en:'PANORAMA LOUNGE', ico:'◈', line:'#2fa8a0' },
+  family: { bg:'#fff2f8', bd:'#ff8fc0', ink:'#3a4a8a', sub:'#e0609a', ko:'패밀리', en:'FAMILY · KIDS', ico:'★', line:'#8fd3ff' }
+};
+function makeSpecialSignTex(id){
+  if (_spSignTex[id]) return _spSignTex[id];
+  const S = SP_SIGN_STYLE[id] || SP_SIGN_STYLE.first;
+  const tex = cvsTex(1024, 192, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const rr = (x, y, ww, hh, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + ww, y, x + ww, y + hh, r); g.arcTo(x + ww, y + hh, x, y + hh, r); g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + ww, y, r); g.closePath(); };
+    g.fillStyle = S.bg; rr(4, 4, w - 8, h - 8, 34); g.fill();
+    g.lineWidth = 7; g.strokeStyle = S.bd; rr(10, 10, w - 20, h - 20, 30); g.stroke();
+    g.lineWidth = 2; g.strokeStyle = S.line; rr(22, 22, w - 44, h - 44, 22); g.stroke();
+    // 왼쪽 원형 엠블럼
+    g.fillStyle = S.bd; g.beginPath(); g.arc(104, h / 2, 58, 0, 6.283); g.fill();
+    g.fillStyle = S.bg; g.beginPath(); g.arc(104, h / 2, 48, 0, 6.283); g.fill();
+    g.fillStyle = S.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = "900 54px Pretendard, 'Noto Sans CJK KR', 'Noto Sans KR', sans-serif";
+    g.fillText(S.ico, 104, h / 2 + 2);
+    // 국문 + 영문
+    g.textAlign = 'left';
+    g.fillStyle = S.ink; g.font = "900 86px Pretendard, 'Noto Sans CJK KR', 'Noto Sans KR', sans-serif";
+    g.fillText(S.ko, 186, h / 2 - 12);
+    const kw = g.measureText(S.ko).width;
+    const x0 = 186 + kw + 26, avail = (w - 46) - x0;
+    g.fillStyle = S.sub; g.font = "800 40px 'Barlow Condensed', Pretendard, sans-serif";
+    let fs = 40; const tw = g.measureText(S.en).width; if (tw > avail) fs = Math.max(22, Math.floor(40 * avail / tw));
+    g.font = "800 " + fs + "px 'Barlow Condensed', Pretendard, sans-serif";
+    g.fillText(S.en, x0, h / 2 + 18);
+    g.fillStyle = S.line; g.fillRect(190, h - 38, w - 270, 4);
+    g.fillStyle = S.sub; g.font = "700 17px 'Barlow Condensed', Pretendard, sans-serif"; g.textAlign = 'right';
+    g.fillText('ZZX-01 · BUSAN METRO', w - 46, h - 22);
+  }, { aniso: 8 });
+  tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
+  _spSignTex[id] = tex; return tex;
+}
+function specialSignMat(id){
+  if (_spSignMat[id]) return _spSignMat[id];
+  _spSignMat[id] = new THREE.MeshBasicMaterial({ map: makeSpecialSignTex(id), transparent: true, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  return _spSignMat[id];
+}
+/* 차체 측면 치수(종류별) — 외관 밴드·간판 배치용 */
+const SP_DIM = {
+  metro: { W:1.38, bandY0:1.46, bandY1:2.10, topBandPad:0.07, topEnd:3.96, zSpans:[[-8.66,-5.36],[-3.62,3.62],[5.36,8.66]], signW:3.30, outerX:0.065, doorGap:4.5, winH:0.86 },
+  mug:   { W:1.45, bandY0:1.94, bandY1:2.46, topBandPad:0.05, topEnd:3.68, zSpans:[[-7.18,7.18]], signW:2.70, outerX:0.052, doorGap:7.65, winH:0.80 },
+  ktx:   { W:1.38, bandY0:1.42, bandY1:2.36, topBandPad:0.05, topEnd:3.80, zSpans:[[-7.12,7.12],[8.06,8.72],[-8.72,-8.06]], signW:3.80, outerX:0.055, doorGap:7.62, winH:0.60 }
+};
+const _spSignGeoCache = {};
+function _spSignGeo(w, h){
+  const k = w.toFixed(2) + 'x' + h.toFixed(2);
+  if (!_spSignGeoCache[k]) _spSignGeoCache[k] = new THREE.PlaneGeometry(w, h);
+  return _spSignGeoCache[k];
+}
+/* 특수 객차 외관 — 아래 창 밴드(간판)·위 창 밴드·어닝/엠블럼/지붕 라인 + 간판 메시 */
+function addSpecialCarExterior(m, car, id, cfg){
+  const C = SP_COL[id], kd = cfg.kind, D = SP_DIM[kd] || SP_DIM.metro;
+  const W = cfg.W, winY0 = cfg.winY0, winY1 = cfg.winY1;
+  const by0 = Math.min(D.bandY0, winY0 - 0.28), by1 = winY0 - 0.04;
+  const t = 0.06, ox = W + 0.032;
+  const ty0 = winY1 + D.topBandPad, ty1 = Math.min(cfg.topY - 0.08, D.topEnd);
+  let signN = 0;
+  for (const s of [-1, 1]){
+    const x = s * ox;
+    for (const sp of D.zSpans){
+      const z0 = sp[0], z1 = sp[1], len = z1 - z0, cz = (z0 + z1) / 2;
+      if (id === 'first'){
+        m.box('gloss', C.extBand, t, by1 - by0, len, x, (by0 + by1) / 2, cz);
+        m.box('gloss', C.extGold, t + 0.012, 0.055, len, x + s * 0.006, by1 - 0.03, cz);
+        m.box('gloss', C.extGold, t + 0.012, 0.055, len, x + s * 0.006, by0 + 0.03, cz);
+        // v3.8 hotfix: 간판('특실 · FIRST CLASS') 글자를 가리던 금색 마름모 메시 제거 — 각 밴드 구간의 좌/우 끝 여백에만 작은 장식 배치(글자와 절대 겹치지 않음)
+        for (const zz of (len >= 2 ? [z0 + 0.30, z1 - 0.30] : [cz])) m.box('gloss', C.extGold, t + 0.018, 0.16, 0.16, x + s * 0.012, (by0 + by1) / 2, zz, Math.PI / 4, 0, 0);
+        m.box('gloss', C.extGold, t, ty1 - ty0, len, x, (ty0 + ty1) / 2, cz);
+        m.box('gloss', C.extDark, t + 0.012, 0.07, len, x + s * 0.006, (ty0 + ty1) / 2, cz);
+        for (let z = cz - len / 2 + 0.5; z <= cz + len / 2 - 0.4; z += 0.9) m.box('gloss', C.extGold, t + 0.02, 0.10, 0.28, x + s * 0.012, (ty0 + ty1) / 2, z);
+      } else if (id === 'cafe'){
+        m.box('gloss', C.extBand, t, by1 - by0, len, x, (by0 + by1) / 2, cz);
+        m.box('gloss', C.extCream, t + 0.014, 0.035, len, x + s * 0.007, by1 - 0.035, cz);
+        m.box('gloss', C.extCream, t + 0.014, 0.035, len, x + s * 0.007, by0 + 0.035, cz);
+        m.box('gloss', C.extBand, t, ty1 - ty0, len, x, (ty0 + ty1) / 2, cz);
+        m.box('gloss', C.extCream, t + 0.014, 0.05, len, x + s * 0.007, ty1 - 0.04, cz);
+        // 어닝 (창 위로 바깥쪽으로 살짝 기울어 나온 크림/브라운 줄무늬 차양)
+        const az0 = Math.max(z0 + 0.3, -D.doorGap + 1.15), az1 = Math.min(z1 - 0.3, D.doorGap - 1.15);
+        let k = 0;
+        for (let z = az0; z < az1 - 0.2; z += 0.46, k++){
+          m.box('gloss', k % 2 ? C.extBand : C.extCream, 0.30, 0.06, 0.46, s * (W + 0.16), winY1 + 0.17, z + 0.23, 0, 0, -s * 0.34);
+        }
+        m.box('gloss', C.extBand, 0.05, 0.10, az1 - az0, s * (W + 0.30), winY1 + 0.07, (az0 + az1) / 2);
+      } else if (id === 'lounge'){
+        m.box('gloss', C.extBand, t, by1 - by0, len, x, (by0 + by1) / 2, cz);
+        m.box('gloss', C.extHi, t + 0.014, 0.05, len, x + s * 0.007, by1 - 0.04, cz);
+        m.box('gloss', C.extHi, t + 0.014, 0.035, len, x + s * 0.007, (by0 + by1) / 2 + 0.10, cz);
+        m.box('gloss', C.extHi, t, ty1 - ty0, len, x, (ty0 + ty1) / 2, cz);
+        m.box('gloss', C.extBand, t + 0.014, 0.06, len, x + s * 0.007, ty1 - 0.04, cz);
+        for (let z = cz - len / 2 + 0.6; z <= cz + len / 2 - 0.5; z += 1.1){ m.box('gloss', 0xffffff, t + 0.02, 0.05, 0.42, x + s * 0.012, (ty0 + ty1) / 2, z, 0, 0, 0.35); }
+      } else if (id === 'family'){
+        const cols = [C.pink, C.yellow, C.mint, C.blue], bh = (by1 - by0) / 4;
+        for (let k = 0; k < 4; k++) m.box('gloss', cols[k], t, bh + 0.004, len, x, by0 + bh * (k + 0.5), cz);
+        m.box('gloss', C.pink, t, ty1 - ty0, len, x, (ty0 + ty1) / 2, cz);
+        m.box('gloss', C.yellow, t + 0.014, 0.07, len, x + s * 0.007, ty1 - 0.05, cz);
+        for (let z = cz - len / 2 + 0.5; z <= cz + len / 2 - 0.4; z += 0.62){
+          const cc = [C.blue, C.mint, C.yellow, C.pink][Math.round(Math.abs(z) * 7) % 4];
+          m.box('gloss', cc, t + 0.02, 0.14, 0.14, x + s * 0.012, (ty0 + ty1) / 2, z, 0, 0, 0.785);
+        }
+      }
+      // 지붕 가장자리 포인트 라인
+      m.box('gloss', id === 'cafe' ? C.extCream : (id === 'lounge' ? C.extHi : (id === 'family' ? C.mint : C.extGold)), 0.10, 0.035, len, s * (W - 0.04), cfg.topY + 0.015, cz);
+    }
+    // 간판 메시 (양쪽 중앙) — 아래 밴드 위에 얹는다
+    const zs = D.zSpans[0], span = zs[1] - zs[0];
+    const sw = Math.min(D.signW, span - 0.5), sh = sw * 192 / 1024;
+    const sign = new THREE.Mesh(_spSignGeo(sw, sh), specialSignMat(id));
+    sign.position.set(s * (ox + t / 2 + 0.012), (by0 + by1) / 2, 0);
+    sign.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2;
+    sign.userData.disposable = true; sign.userData.specialCarSign = id;
+    car.add(sign); signN++;
+  }
+  return signN;
+}
+/* ---- 착석 승객 (병합 버킷 cabin — 드로우콜 0 증가) ---- */
+function spSeatPerson(m, o){
+  const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0), lift = o.lift || 0;
+  const P = (lx, ly, lz) => [o.x + lx * c + lz * s, o.y + ly + lift, o.z - lx * s + lz * c];
+  const B = (col, w, h, d, lx, ly, lz, rx, rz) => { const p = P(lx, ly, lz); m.box('cabin', col, w, h, d, p[0], p[1], p[2], rx || 0, o.yaw || 0, rz || 0); };
+  const skin = o.skin, jacket = o.jacket, pants = o.pants, hair = o.hair;
+  // 다리 (허벅지 → 무릎 → 정강이 → 신발)
+  for (const sx of [-0.10, 0.10]){
+    B(pants, 0.155, 0.15, 0.48, sx, 0.11, 0.21);
+    B(pants, 0.14, 0.44, 0.145, sx, -0.15, 0.44);
+    B(0x1c1e22, 0.15, 0.085, 0.26, sx, -0.385, 0.47);
+  }
+  // 골반 · 몸통 (재킷) · 어깨 · 팔
+  B(pants, 0.38, 0.20, 0.28, 0, 0.12, -0.04);
+  B(jacket, 0.42, 0.52, 0.27, 0, 0.44, -0.07);
+  B(jacket, 0.50, 0.13, 0.28, 0, 0.69, -0.07);
+  for (const sx of [-0.265, 0.265]){
+    B(jacket, 0.115, 0.44, 0.14, sx, 0.46, 0.03, -0.26, 0);
+    B(jacket, 0.105, 0.30, 0.12, sx * 0.95, 0.22, 0.22, -0.55, 0);
+    B(skin, 0.085, 0.09, 0.09, sx * 0.93, 0.13, 0.36);
+  }
+  // 목 · 머리(이목구비 없음) · 헤어/캡
+  B(skin, 0.10, 0.10, 0.10, 0, 0.80, -0.06);
+  const hp = P(0, 0.955, -0.05);
+  m.add(G_SPH_LOW, 'cabin', skin, new THREE.Matrix4().compose(new THREE.Vector3(hp[0], hp[1], hp[2]), new THREE.Quaternion(), new THREE.Vector3(0.132, 0.145, 0.137)));
+  const hstyle = o.hairStyle || 'short';
+  if (o.cap){
+    const cp = P(0, 1.075, -0.05);
+    m.cyl('cabin', o.cap, 0.142, 0.142, 0.09, 8, cp[0], cp[1], cp[2], 0, o.yaw || 0, 0);
+    B(o.cap, 0.24, 0.025, 0.16, 0, 1.035, 0.13);
+    B(hair, 0.24, 0.10, 0.10, 0, 0.99, -0.14);
+  } else {
+    const tp = P(0, 1.02, -0.075);
+    m.add(G_SPH_LOW, 'cabin', hair, new THREE.Matrix4().compose(new THREE.Vector3(tp[0], tp[1], tp[2]), new THREE.Quaternion(), new THREE.Vector3(0.140, 0.126, 0.140)));
+    if (hstyle === 'bob' || hstyle === 'long' || hstyle === 'ponytail'){
+      B(hair, 0.29, hstyle === 'long' ? 0.42 : 0.24, 0.10, 0, 0.86 - (hstyle === 'long' ? 0.06 : 0), -0.16);
+    }
+    if (hstyle === 'ponytail') B(hair, 0.11, 0.30, 0.12, 0, 0.90, -0.21, 0.25, 0);
+    if (hstyle === 'bun'){ const bp = P(0, 1.09, -0.15); m.add(G_SPH_LOW, 'cabin', hair, new THREE.Matrix4().compose(new THREE.Vector3(bp[0], bp[1], bp[2]), new THREE.Quaternion(), new THREE.Vector3(0.07, 0.07, 0.07))); }
+  }
+}
+/* 무작위 승객 한 명을 착석 시키기 */
+function spSeatRandom(m, o, rnd){
+  const pk = a => a[(rnd() * a.length) | 0];
+  const st = ['short','bob','long','short','ponytail','bun'][(rnd() * 6) | 0];
+  spSeatPerson(m, Object.assign({ skin: pk(SP_PAX.skins), jacket: pk(SP_PAX.jackets), pants: pk(SP_PAX.pants), hair: pk(SP_PAX.hairs),
+    hairStyle: st, cap: st === 'short' && rnd() < 0.22 ? pk(SP_PAX.caps) : 0 }, o));
+}
+/* ---- 특수 객차 실내 ---- */
+function addSpecialCarInterior(m, id, c){
+  if (id === 'first') spInteriorFirst(m, c);
+  else if (id === 'cafe') spInteriorCafe(m, c);
+  else if (id === 'lounge') spInteriorLounge(m, c);
+  else if (id === 'family') spInteriorFamily(m, c);
+  let seed = 3801 + (c.ci || 0) * 17;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  if (c.seatedFn) c.seatedFn(m, rnd);
+}
+function spInteriorFirst(m, c){
+  const C = SP_COL.first, f = c.floorY, si = c.si, zb = c.zSpan || 6.4, W = c.W;
+  m.box('cabin', C.carpet, 1.34, 0.022, zb * 2, 0, f + 0.013, 0);
+  for (const x of [-0.66, 0.66, 0]) m.box('cabin', x === 0 ? C.goldHi : C.gold, 0.035, 0.027, zb * 2, x, f + 0.016, 0);
+  for (const s of [-1, 1]){
+    m.box('cabin', C.wall, 0.05, (c.winY0 - f) - 0.12, zb * 2, s * (W - 0.155), (c.winY0 + f) / 2, 0);
+    m.box('cabin', C.gold, 0.06, 0.045, zb * 2, s * (W - 0.15), c.winY0 - 0.06, 0);
+    m.box('emit', C.light, 0.09, 0.045, zb * 2 - 0.4, s * (W - 0.26), c.topY - 0.09, 0);
+    m.box('cabin', C.gold, 0.05, 0.03, zb * 2 - 0.4, s * (W - 0.22), c.topY - 0.13, 0);
+    m.box('emit', C.lamp, 0.05, 0.03, zb * 2 - 1.2, s * 0.44, c.topY - 0.065, 0);
+  }
+  const step = (c.kind === 'mug') ? 1.56 : 1.50, n = Math.floor((zb - 0.5) / step), rows = [];
+  for (let i = -n; i <= n; i++) rows.push(i * step);
+  for (const s of [-1, 1]){
+    const x = s * (si - 0.45);
+    for (const z of rows){
+      m.box('cabin', C.leatherLo, 0.58, 0.30, 0.60, x, f + 0.24, z + 0.02);
+      m.box('cabin', C.leather, 0.72, 0.14, 0.74, x, f + 0.46, z + 0.02);
+      m.box('cabin', C.leatherHi, 0.64, 0.05, 0.64, x, f + 0.55, z + 0.02);
+      m.box('cabin', C.leather, 0.72, 0.94, 0.17, x, f + 0.96, z - 0.33, -0.20, 0, 0);
+      m.box('cabin', C.leatherHi, 0.54, 0.68, 0.06, x, f + 0.96, z - 0.245, -0.20, 0, 0);
+      m.box('cabin', C.cream, 0.48, 0.22, 0.13, x, f + 1.44, z - 0.42, -0.20, 0, 0);
+      m.box('cabin', C.gold, 0.74, 0.035, 0.06, x, f + 0.54, z - 0.36);
+      for (const ax of [-0.40, 0.40]){
+        m.box('cabin', C.leatherLo, 0.10, 0.20, 0.62, x + ax, f + 0.70, z + 0.02);
+        m.box('cabin', C.gold, 0.11, 0.03, 0.62, x + ax, f + 0.81, z + 0.02);
+      }
+      m.box('cabin', C.wood, 0.52, 0.09, 0.34, x, f + 0.30, z + 0.62, 0.10, 0, 0);
+      m.box('cabin', C.leatherLo, 0.46, 0.05, 0.28, x, f + 0.355, z + 0.62, 0.10, 0, 0);
+      m.box('cabin', C.wood, 0.46, 0.045, 0.40, x, f + 0.80, z + 0.40);
+      m.box('cabin', C.goldHi, 0.48, 0.02, 0.42, x, f + 0.825, z + 0.40);
+      m.cyl('cabin', C.cup, 0.045, 0.045, 0.09, 8, x + s * 0.10, f + 0.885, z + 0.42);
+      m.box('emit', C.lamp, 0.07, 0.05, 0.14, s * (W - 0.19), Math.min(f + 1.98, c.winY0 + 0.42), z - 0.1);
+      m.box('cabin', C.gold, 0.04, 0.09, 0.19, s * (W - 0.165), Math.min(f + 1.98, c.winY0 + 0.42), z - 0.1);
+    }
+  }
+  c.seatedFn = (mm, rnd) => {
+    const occ = [[-n + 1, 1], [Math.floor(-n / 2), -1], [0, 1], [Math.ceil(n / 2), -1], [n - 1, 1]];
+    for (const [ri, s] of occ){ if (ri < -n || ri > n) continue; spSeatRandom(mm, { x: s * (si - 0.45), y: f + 0.60, z: rows[ri + n], yaw: 0, lift: c.lift || 0 }, rnd); }
+  };
+}
+function spInteriorCafe(m, c){
+  const C = SP_COL.cafe, f = c.floorY, si = c.si, zb = c.zSpan || 6.4, W = c.W;
+  m.box('cabin', C.woodHi, 1.46, 0.02, zb * 2, 0, f + 0.012, 0);
+  for (let z = -zb + 0.9; z < zb; z += 1.5) m.box('cabin', C.cream, 1.40, 0.024, 0.06, 0, f + 0.014, z);
+  for (const s of [-1, 1]){
+    m.box('cabin', C.cream, 0.05, (c.winY0 - f) - 0.10, zb * 2, s * (W - 0.155), (c.winY0 + f) / 2, 0);
+    m.box('cabin', C.wood, 0.06, 0.07, zb * 2, s * (W - 0.15), c.winY0 - 0.045, 0);
+    m.box('emit', C.light, 0.07, 0.035, zb * 2 - 0.6, s * (W - 0.28), c.topY - 0.075, 0);
+  }
+  // 카운터 바 (+x 벽 쪽)
+  const bx = 0.90, bz0 = -5.3, bz1 = 4.7, bl = bz1 - bz0, bcz = (bz0 + bz1) / 2;
+  m.box('cabin', C.wood, 0.50, 0.90, bl, bx, f + 0.45, bcz);
+  m.box('cabin', C.cream, 0.05, 0.76, bl - 0.12, bx - 0.28, f + 0.47, bcz);
+  for (let k = 0; k < 9; k++) m.box('cabin', C.woodHi, 0.04, 0.76, 0.055, bx - 0.302, f + 0.47, bz0 + 0.38 + k * (bl - 0.76) / 8);
+  m.box('cabin', C.counter, 0.70, 0.08, bl + 0.28, bx - 0.02, f + 0.94, bcz);
+  m.box('cabin', C.chrome, 0.035, 0.045, bl, bx - 0.37, f + 0.955, bcz);
+  m.box('cabin', C.woodHi, 0.05, 0.05, bl - 0.5, bx - 0.35, f + 0.20, bcz);
+  // 에스프레소 머신
+  const ez = 1.55, ey = f + 0.985;
+  m.box('gloss', C.steel, 0.44, 0.38, 0.72, bx + 0.02, ey + 0.22, ez);
+  m.box('gloss', C.chrome, 0.46, 0.05, 0.74, bx + 0.02, ey + 0.435, ez);
+  m.box('gloss', C.black, 0.40, 0.14, 0.12, bx + 0.02, ey + 0.02, ez + 0.26);
+  m.box('metal', C.chrome, 0.30, 0.03, 0.56, bx - 0.24, ey + 0.012, ez);
+  for (const gz of [-0.18, 0.10]){
+    addCylTo(m, 'gloss', C.chrome, 0.055, 0.05, 10, bx - 0.22, ey + 0.17, ez + gz, 0, 0, Math.PI / 2);
+    m.box('cabin', C.wood, 0.11, 0.035, 0.05, bx - 0.33, ey + 0.15, ez + gz);
+  }
+  m.cyl('metal', C.chrome, 0.016, 0.016, 0.30, 6, bx - 0.26, ey + 0.12, ez - 0.34, 0, 0, 0.45);
+  m.box('emit', 0x53e07a, 0.02, 0.04, 0.04, bx - 0.212, ey + 0.335, ez - 0.30);
+  m.box('cabin', C.cup, 0.085, 0.11, 0.085, bx - 0.22, ey + 0.085, ez - 0.06);
+  m.box('cabin', C.cup, 0.075, 0.10, 0.075, bx - 0.22, ey + 0.09, ez + 0.19);
+  // 원두 그라인더
+  m.box('cabin', C.black, 0.26, 0.34, 0.26, bx, ey + 0.19, 0.55);
+  m.cyl('cabin', 0x7a5a3a, 0.11, 0.11, 0.18, 10, bx, ey + 0.45, 0.55);
+  m.box('cabin', C.chrome, 0.14, 0.05, 0.14, bx, ey + 0.36, 0.55);
+  // 페이스트리 진열대
+  m.box('cabin', C.cream, 0.46, 0.09, 0.92, bx, ey + 0.06, -1.3);
+  m.box('cabin', 0xdfe9ee, 0.42, 0.36, 0.86, bx, ey + 0.28, -1.3);
+  for (let k = 0; k < 3; k++) for (const sy of [0.16, 0.34]){
+    m.cyl('cabin', [0xd9a05a, 0xb8743c, 0xf2c1cf, 0xc98f4b][(k + (sy > 0.2 ? 1 : 0)) % 4], 0.075, 0.075, 0.055, 8, bx - 0.16, ey + sy, -1.6 + k * 0.3);
+  }
+  // 계산대
+  m.box('cabin', C.black, 0.26, 0.22, 0.32, bx - 0.02, ey + 0.13, 3.5);
+  m.box('emit', 0x9fe8ff, 0.03, 0.14, 0.24, bx - 0.16, ey + 0.30, 3.5, 0, 0, -0.35);
+  // 컵 스택
+  for (const cz of [-3.2, 3.95]) for (let k = 0; k < 3; k++) m.cyl('cabin', C.cup, 0.045, 0.045, 0.11, 8, bx - 0.05 + (k % 2) * 0.11, ey + 0.06 + k * 0.05, cz);
+  // 펜던트 조명 6기 (따뜻한 주황빛 전구)
+  const hy = Math.min(c.winY0 + 0.50, c.topY - 0.72);
+  for (const z of [-4.6, -2.76, -0.92, 0.92, 2.76, 4.6]){
+    const px = 0.56;
+    m.cyl('cabin', 0x2a2622, 0.014, 0.014, Math.max(0.1, c.topY - hy - 0.12), 6, px, (c.topY + hy + 0.12) / 2, z);
+    m.cyl('cabin', C.black, 0.08, 0.08, 0.04, 8, px, c.topY - 0.04, z);
+    m.cyl('cabin', C.shade, 0.155, 0.155, 0.13, 10, px, hy + 0.07, z);
+    m.sph('emit', C.light, 0.075, px, hy, z);
+    m.sph('emit', C.light, 0.045, px, hy - 0.02, z - 0.10);
+  }
+  // 바스툴 5개 (카운터 앞, +x 쪽 향함)
+  const stools = [-3.9, -2.0, -0.1, 1.8, 3.7];
+  for (const z of stools){
+    const sx = 0.30;
+    m.cyl('cabin', 0x8a4a34, 0.16, 0.16, 0.065, 10, sx, f + 0.66, z);
+    m.box('cabin', 0x8a4a34, 0.06, 0.22, 0.28, sx - 0.16, f + 0.86, z);
+    m.cyl('metal', C.chrome, 0.028, 0.028, 0.60, 8, sx, f + 0.34, z);
+    m.cyl('metal', C.chrome, 0.17, 0.17, 0.035, 12, sx, f + 0.03, z);
+    m.cyl('metal', C.chrome, 0.11, 0.11, 0.025, 10, sx, f + 0.24, z);
+  }
+  // 카페 테이블 4개 + 스툴 (창가 -x 쪽)
+  const tables = [-4.9, -1.9, 1.1, 4.1];
+  for (const z of tables){
+    const tx = -0.88;
+    m.cyl('cabin', C.woodHi, 0.30, 0.30, 0.045, 12, tx, f + 0.76, z);
+    m.cyl('metal', C.chrome, 0.035, 0.035, 0.70, 8, tx, f + 0.38, z);
+    m.cyl('metal', C.chrome, 0.20, 0.20, 0.035, 12, tx, f + 0.03, z);
+    m.cyl('cabin', C.cup, 0.045, 0.045, 0.09, 8, tx + 0.10, f + 0.83, z + 0.07);
+    m.cyl('cabin', C.coffee, 0.038, 0.038, 0.012, 8, tx + 0.10, f + 0.878, z + 0.07);
+    m.cyl('cabin', C.cup, 0.038, 0.038, 0.075, 8, tx - 0.12, f + 0.82, z - 0.10);
+    m.cyl('cabin', C.brick, 0.035, 0.045, 0.11, 8, tx, f + 0.84, z + 0.0);
+    m.sph('cabin', 0x4f8a5a, 0.06, tx, f + 0.93, z);
+    for (const d of [-0.42, 0.42]){
+      const stx = tx + 0.50;
+      m.cyl('cabin', 0x8a4a34, 0.145, 0.145, 0.06, 10, stx, f + 0.62, z + d);
+      m.cyl('metal', C.chrome, 0.026, 0.026, 0.56, 8, stx, f + 0.32, z + d);
+      m.cyl('metal', C.chrome, 0.15, 0.15, 0.03, 12, stx, f + 0.03, z + d);
+    }
+  }
+  c.seatedFn = (mm, rnd) => {
+    spSeatRandom(mm, { x: 0.30, y: f + 0.69, z: -2.0, yaw: Math.PI / 2, lift: c.lift || 0 }, rnd);
+    spSeatRandom(mm, { x: 0.30, y: f + 0.69, z: 1.8, yaw: Math.PI / 2, lift: c.lift || 0 }, rnd);
+    spSeatRandom(mm, { x: -0.38, y: f + 0.65, z: -1.48, yaw: -Math.PI / 2, lift: c.lift || 0 }, rnd);
+    spSeatRandom(mm, { x: -0.38, y: f + 0.65, z: 4.52, yaw: -Math.PI / 2, lift: c.lift || 0 }, rnd);
+  };
+}
+function spInteriorLounge(m, c){
+  const C = SP_COL.lounge, f = c.floorY, si = c.si, zb = c.zSpan || 6.4, W = c.W;
+  m.box('cabin', C.rug, 1.42, 0.022, zb * 2 - 0.4, 0, f + 0.013, 0);
+  for (const x of [-0.66, 0.66]) m.box('cabin', C.rugHi, 0.08, 0.027, zb * 2 - 0.5, x, f + 0.016, 0);
+  for (const s of [-1, 1]){
+    m.box('cabin', C.wood, 0.05, (c.winY0 - f) - 0.10, zb * 2, s * (W - 0.155), (c.winY0 + f) / 2, 0);
+    m.box('emit', C.led, 0.035, 0.04, zb * 2 - 0.5, s * (W - 0.19), c.winY0 - 0.07, 0);
+    m.box('emit', C.led, 0.07, 0.035, zb * 2 - 0.6, s * (W - 0.30), c.topY - 0.075, 0);
+    m.box('cabin', C.wood, 0.05, 0.04, zb * 2 - 0.5, s * (W - 0.235), c.winY0 - 0.11, 0);
+  }
+  // 마주 보는 라운지 소파 (양쪽 벽 · 두 bay)
+  for (const bz of [-3.9, 3.9]){
+    for (const s of [-1, 1]){
+      const sx = s * (si - 0.36);
+      m.box('cabin', C.sofa, 0.62, 0.26, 3.30, sx, f + 0.25, bz);
+      for (let k = -1; k <= 1; k++){
+        m.box('cabin', C.sofaHi, 0.58, 0.16, 1.00, sx, f + 0.46, bz + k * 1.06);
+        m.box('cabin', C.sofa, 0.16, 0.58, 1.00, sx + s * 0.28, f + 0.78, bz + k * 1.06, 0, 0, s * 0.10);
+      }
+      m.box('cabin', C.sofa, 0.66, 0.52, 0.14, sx, f + 0.54, bz - 1.63);
+      m.box('cabin', C.sofa, 0.66, 0.52, 0.14, sx, f + 0.54, bz + 1.63);
+      m.box('cabin', C.cushion, 0.16, 0.30, 0.34, sx - s * 0.06, f + 0.70, bz - 0.72, 0, 0, s * 0.22);
+      m.box('cabin', C.cushion, 0.16, 0.30, 0.34, sx - s * 0.06, f + 0.70, bz + 0.72, 0, 0, s * 0.22);
+      m.box('cabin', C.sofaHi, 0.16, 0.26, 0.30, sx - s * 0.06, f + 0.68, bz + 0.0, 0, 0, s * 0.22);
+    }
+    m.cyl('cabin', C.wood, 0.44, 0.44, 0.065, 12, 0, f + 0.45, bz);
+    m.cyl('cabin', C.wood, 0.07, 0.07, 0.42, 8, 0, f + 0.23, bz);
+    m.cyl('cabin', C.wood, 0.30, 0.30, 0.045, 12, 0, f + 0.03, bz);
+    m.cyl('cabin', 0xf8f6ef, 0.05, 0.05, 0.10, 8, 0.16, f + 0.53, bz + 0.12);
+    m.cyl('cabin', 0x4a2a16, 0.04, 0.04, 0.012, 8, 0.16, f + 0.585, bz + 0.12);
+    m.box('cabin', C.table, 0.26, 0.04, 0.34, -0.12, f + 0.49, bz - 0.08, 0, 0.3, 0);
+  }
+  // 키 큰 관엽 화분 (창문 너머로 잎이 보이게) + 행잉 플랜트
+  for (const s of [-1, 1]) for (const pz of [-6.55, -1.15, 1.15, 6.55]){
+    const px = s * (si - 0.24);
+    m.cyl('cabin', C.pot, 0.17, 0.13, 0.32, 10, px, f + 0.16, pz);
+    m.cyl('cabin', 0x5a4632, 0.045, 0.045, 1.25, 6, px, f + 0.92, pz);
+    m.sph('cabin', C.plant, 0.30, px - s * 0.06, f + 1.62, pz, 1, 1.05, 1);
+    m.sph('cabin', C.plant2, 0.22, px - s * 0.16, f + 1.45, pz + 0.16);
+    m.sph('cabin', C.plant, 0.20, px - s * 0.12, f + 1.82, pz - 0.14);
+    m.sph('cabin', C.plant2, 0.16, px - s * 0.20, f + 1.68, pz + 0.06);
+    m.cyl('cabin', 0x3a342e, 0.012, 0.012, 0.42, 5, px - s * 0.26, c.topY - 0.25, pz + 0.32);
+    m.sph('cabin', C.plant2, 0.16, px - s * 0.26, c.topY - 0.50, pz + 0.32, 1, 0.8, 1);
+    m.sph('cabin', C.plant, 0.11, px - s * 0.32, c.topY - 0.44, pz + 0.38);
+  }
+  c.seatedFn = (mm, rnd) => {
+    const so = [[1, -3.9, 0.0], [1, -3.9, 1.06], [-1, -3.9, -1.06], [1, 3.9, 1.06], [-1, 3.9, 0.0]];
+    for (const [s, bz, dz] of so) spSeatRandom(mm, { x: s * (si - 0.42), y: f + 0.53, z: bz + dz, yaw: -s * Math.PI / 2, lift: c.lift || 0 }, rnd);
+  };
+}
+function spInteriorFamily(m, c){
+  const C = SP_COL.family, f = c.floorY, si = c.si, zb = c.zSpan || 6.4, W = c.W;
+  let mi = 0;
+  for (let z = -zb + 0.9; z < zb - 0.4; z += 1.2, mi++){
+    m.box('cabin', [C.pink, C.yellow, C.mint, C.blue][mi % 4], 1.36, 0.022, 1.14, 0, f + 0.013, z);
+  }
+  for (const s of [-1, 1]){
+    m.box('cabin', C.white, 0.05, (c.winY0 - f) - 0.10, zb * 2, s * (W - 0.155), (c.winY0 + f) / 2, 0);
+    m.box('cabin', C.pink, 0.06, 0.075, zb * 2, s * (W - 0.15), c.winY0 - 0.05, 0);
+    m.box('cabin', C.blue, 0.06, 0.045, zb * 2, s * (W - 0.15), c.winY0 - 0.125, 0);
+  }
+  const bzs = [-4.45, 0, 4.45];
+  for (let bi = 0; bi < bzs.length; bi++) for (const s of [-1, 1]){
+    const tz = bzs[bi], tx = s * (si - 0.42);
+    const pc = [C.pink, C.blue, C.yellow][(bi + (s > 0 ? 1 : 0)) % 3];
+    m.box('cabin', C.white, 0.66, 0.06, 1.34, tx, f + 0.72, tz);
+    m.box('cabin', pc, 0.68, 0.03, 1.36, tx, f + 0.755, tz);
+    m.box('cabin', C.wood, 0.10, 0.68, 0.10, tx, f + 0.36, tz);
+    for (const d of [-1, 1]){
+      m.box('cabin', pc, 0.62, 0.14, 0.44, tx, f + 0.47, tz + d * 0.93);
+      m.box('cabin', C.white, 0.60, 0.48, 0.12, tx + s * 0.21, f + 0.79, tz + d * 1.18, 0, 0, s * 0.12);
+      m.box('cabin', pc, 0.60, 0.10, 0.13, tx + s * 0.22, f + 1.04, tz + d * 1.20, 0, 0, s * 0.12);
+    }
+    m.box('cabin', C.yellow, 0.15, 0.12, 0.15, tx - s * 0.08, f + 0.83, tz - 0.30);
+    m.box('cabin', C.mint, 0.13, 0.11, 0.13, tx + s * 0.06, f + 0.825, tz + 0.24);
+    m.box('cabin', C.purple, 0.11, 0.11, 0.11, tx + s * 0.06, f + 0.935, tz + 0.24);
+    m.cyl('cabin', C.white, 0.07, 0.07, 0.05, 8, tx - s * 0.10, f + 0.80, tz + 0.02);
+  }
+  for (const s of [-1, 1]){
+    const pz = s * 6.55;
+    m.box('cabin', C.pink, 0.34, 0.30, 0.34, -0.22, f + 0.17, pz);
+    m.box('cabin', C.blue, 0.26, 0.24, 0.26, -0.22, f + 0.44, pz);
+    m.box('cabin', C.yellow, 0.18, 0.18, 0.18, -0.22, f + 0.65, pz);
+    m.sph('cabin', C.mint, 0.26, 0.26, f + 0.27, pz);
+    m.sph('cabin', C.purple, 0.17, 0.36, f + 0.18, pz - 0.34);
+    m.sph('cabin', C.orange, 0.14, -0.34, f + 0.15, pz + 0.42);
+    m.box('cabin', C.white, 0.62, 0.04, 0.50, 0.05, f + 0.04, pz);
+  }
+  for (let k = -3; k <= 3; k++) for (const s of [-1, 1]){
+    m.sph('emit', [C.pink, C.yellow, C.mint, C.blue][(k + 4 + (s > 0 ? 1 : 0)) % 4], 0.11, s * 0.56, c.topY - 0.15, k * 1.12, 1, 0.72, 1);
+    m.box('cabin', [C.pink, C.blue, C.yellow, C.mint][(k + 4) % 4], 0.13, 0.17, 0.04, s * (W - 0.30), c.topY - 0.21, k * 1.12 + 0.34, 0, 0, 0.7);
+  }
+  c.seatedFn = (mm, rnd) => {
+    for (const [bi, s, d] of [[0, 1, -1], [1, -1, 1], [2, 1, 1], [1, 1, -1]])
+      spSeatRandom(mm, { x: s * (si - 0.42), y: f + 0.55, z: bzs[bi] + d * 0.93, yaw: d > 0 ? Math.PI : 0, lift: c.lift || 0 }, rnd);
+  };
+}
+/* 기본(일반실) 차량에도 착석 승객을 병합 — 창문 너머로 보이는 3D 승객 */
+function addAmbientSeated(m, kind, ci, c){
+  let seed = 7001 + ci * 131 + (kind === 'ktx' ? 17 : kind === 'mug' ? 31 : 7);
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  if (kind === 'metro'){
+    const segs = c.segments || [[-2.95, 2.95], [-7.0, -5.9], [5.9, 7.0]];
+    for (const s of [-1, 1]) for (const sg of segs){
+      const len = sg[1] - sg[0], n = Math.max(1, Math.round(len / 2.6));
+      for (let k = 0; k < n; k++){
+        if (rnd() < 0.55) continue;
+        const z = sg[0] + (k + 0.5) * len / n + (rnd() - 0.5) * 0.3;
+        spSeatRandom(m, { x: s * 1.04, y: 1.53, z, yaw: -s * Math.PI / 2, lift: 0 }, rnd);
+      }
+    }
+  } else if (kind === 'mug'){
+    const rows = [-5.85, -3.9, -1.95, 0, 1.95, 3.9, 5.85];
+    for (const rz of rows) for (const s of [-1, 1]) for (const d of [-0.34, 0.34]){
+      if (rnd() < 0.76) continue;
+      spSeatRandom(m, { x: s * 0.80, y: 1.49, z: rz + d, yaw: d > 0 ? 0 : Math.PI, lift: c.lift || 0 }, rnd);
+    }
+  } else if (kind === 'ktx'){
+    for (let k = 0; k < 9; k++){
+      const wz = -6.6 + k * 1.64; if (wz > 6.6) break;
+      for (const s of [-1, 1]){
+        if (rnd() < 0.82) continue;
+        spSeatRandom(m, { x: s * 0.82, y: 1.42, z: wz, yaw: 0, lift: c.lift || 0 }, rnd);
+      }
+    }
+  }
+}
+/* v3.8 차량 모델 정보 — 특수 객차 반영 상태(검증용) */
+function carModelInfo(model){
+  if (!model || !model.group) return null;
+  const out = { style: model.style || '', carId: model.specialCar ? model.specialCar.id : 'std',
+    special: model.specialCar ? { id: model.specialCar.id, ci: model.specialCar.ci, z: model.specialCar.z, signMeshes: model.specialCar.signMeshes, winCount: model.specialCar.winCount, winSpan: model.specialCar.winSpan, winH: model.specialCar.winH } : null,
+    signMeshes: 0, buckets: {}, bucketAvg: {} };
+  const acc = {};
+  model.group.traverse(o => {
+    if (!o.isMesh) return;
+    if (o.userData && o.userData.specialCarSign) out.signMeshes++;
+    const b = o.userData && o.userData.bucket, g = o.geometry;
+    if (g && g.attributes && g.attributes.color && b){
+      const col = g.attributes.color.array, n = g.attributes.position.count;
+      const a = acc[b] || (acc[b] = [0, 0, 0, 0]);
+      for (let i = 0; i < n; i++){ a[0] += col[i * 3]; a[1] += col[i * 3 + 1]; a[2] += col[i * 3 + 2]; }
+      a[3] += n;
+    }
+  });
+  for (const b in acc){ const a = acc[b]; out.buckets[b] = a[3]; out.bucketAvg[b] = [a[0] / a[3], a[1] / a[3], a[2] / a[3]].map(x => Math.round(x * 1000) / 1000); }
   return out;
 }
 
@@ -637,6 +1341,7 @@ function buildMetroConsist(kindKey, st, opts){
   const winW = 1.72;
   const winZs = [-2.4, 0, 2.4];
   const doorGeo = new THREE.BoxGeometry(0.05, 2.0, 0.74);
+  let specInfo = null;
 
   for (let ci = 0; ci < nCars; ci++){
     const car = new THREE.Group();
@@ -644,18 +1349,30 @@ function buildMetroConsist(kindKey, st, opts){
     group.add(car);
     const m = new Merger();
     const isFront = ci === 0, isRear = ci === nCars - 1;
+    const spec = specialCarFor(COS, 'metro', ci, nCars);
+    const isLounge = spec === 'lounge';
+    const WY0 = isLounge ? 2.05 : 2.15, WY1 = isLounge ? 3.10 : 3.01;
+    const carWins = isLounge ? [{ z:-6.95, w:2.6 }, { z:-1.72, w:3.3 }, { z:1.72, w:3.3 }, { z:6.95, w:2.6 }]
+                             : winZs.map(z => ({ z, w: winW })).concat([{ z:-6.95, w:1.72 }, { z:6.95, w:1.72 }]);
+    const wallSegs = (() => { const out = []; for (const seg of [[-3.74, 3.74], [-8.8, -5.26], [5.26, 8.8]]){
+      const inSeg = carWins.filter(o => o.z - o.w/2 >= seg[0] - 0.01 && o.z + o.w/2 <= seg[1] + 0.01).sort((a, b) => a.z - b.z);
+      if (!inSeg.length){ out.push([seg[0], seg[1]]); continue; }
+      let cur = seg[0];
+      for (const o of inSeg){ const a = o.z - o.w/2, b = o.z + o.w/2; if (a - cur > 0.03) out.push([cur, a]); cur = b; }
+      if (seg[1] - cur > 0.03) out.push([cur, seg[1]]);
+    } return out; })();
 
     // ---------- 측면 벽 (스킨 텍스처 + 문 개구부) ----------
     for (const s of [-1, 1]){
       const wx = s * (W - 0.04);
       // v3.3: 창 개구부를 진짜로 뚫어(아래·위 띠 + 기둥) 유리 너머로 객실 내부가 보이게
-      const WY0 = 2.15, WY1 = 3.01;
+      // v3.8: 전망 라운지 칸은 창을 더 넓고 높게(파노라마 통창) 뚫는다
       for (const seg of [[-3.74, 3.74], [-8.8, -5.26], [5.26, 8.8]]){
         m.skinBox('skin', st.body, 0.08, WY0 - floorY, seg[1] - seg[0], wx, (WY0 + floorY) / 2, (seg[0] + seg[1]) / 2, 0,0,0, 0.5);
         m.skinBox('skin', st.body, 0.08, topY - WY1, seg[1] - seg[0], wx, (WY1 + topY) / 2, (seg[0] + seg[1]) / 2, 0,0,0, 0.5);
       }
-      for (const pl of [[-3.74, -3.26], [-1.54, -0.86], [0.86, 1.54], [3.26, 3.74], [-8.8, -7.81], [-6.09, -5.26], [5.26, 6.09], [7.81, 8.8]]){
-        m.skinBox('skin', st.body, 0.08, WY1 - WY0, pl[1] - pl[0], wx, 2.58, (pl[0] + pl[1]) / 2, 0,0,0, 0.5);
+      for (const pl of wallSegs){
+        m.skinBox('skin', st.body, 0.08, WY1 - WY0, pl[1] - pl[0], wx, (WY0 + WY1) / 2, (pl[0] + pl[1]) / 2, 0,0,0, 0.5);
       }
       m.skinBox('skin', st.body, 0.08, topY - doorTop, 1.52, wx, (topY + doorTop) / 2, -doorZ, 0,0,0, 0.5);
       m.skinBox('skin', st.body, 0.08, topY - doorTop, 1.52, wx, (topY + doorTop) / 2, doorZ, 0,0,0, 0.5);
@@ -686,8 +1403,7 @@ function buildMetroConsist(kindKey, st, opts){
         m.box('metal', 0xc6ccd1, 0.062, 0.04, ww + 0.16, gx, wy - hh/2 - 0.085, wz);
         m.box('gloss', 0x20262b, 0.02, 0.03, ww * 0.5, gx + s * 0.01, wy + 0.2, wz);   // 상부 환기창 프레임
       };
-      for (const wz of winZs) addWin(wz, winW);
-      addWin(-6.95, 1.72); addWin(6.95, 1.72);
+      for (const o of carWins) addWin(o.z, o.w, WY1 - WY0, (WY0 + WY1) / 2);
       // 2줄 띠 (리버리)
       const sx = s * (W + 0.026);
       for (const seg of [[-8.8, -5.26], [-3.74, 3.74], [5.26, 8.8]]){
@@ -729,20 +1445,25 @@ function buildMetroConsist(kindKey, st, opts){
       m.box('cabin', LITC ? LITC.floor : 0x77828a, 2.5, 0.05, iLen, 0, 1.09, iCz);                       // 객실 바닥
       m.box('cabin', LITC ? LITC.ceil : 0xe2e9ee, 2.5, 0.05, iLen, 0, 3.88, iCz);                       // 천장
       for (const s of [-1, 1]){
-        m.box('cabin', LITC ? LITC.wall : 0xd6dde2, 0.03, 1.0, iLen - 0.05, s * (W - 0.10), 1.60, iCz);  // 창 아래 내벽
-        m.box('cabin', LITC ? LITC.wall : 0xd6dde2, 0.03, 0.78, iLen - 0.05, s * (W - 0.10), 3.47, iCz); // 창 위 내벽
+        const lb = isLounge ? Math.max(0.2, WY0 - 1.12) : 1.0, lt = isLounge ? Math.max(0.2, 3.84 - WY1) : 0.78;
+        m.box('cabin', LITC ? LITC.wall : 0xd6dde2, 0.03, lb, iLen - 0.05, s * (W - 0.10), isLounge ? (1.12 + WY0) / 2 : 1.60, iCz);  // 창 아래 내벽
+        m.box('cabin', LITC ? LITC.wall : 0xd6dde2, 0.03, lt, iLen - 0.05, s * (W - 0.10), isLounge ? (3.84 + WY1) / 2 : 3.47, iCz); // 창 위 내벽
       }
       // 천장 형광등 스트립 (양쪽 + 중앙)
-      for (const lx of [-0.62, 0.62]) m.box('emit', LITC ? LITC.emitA : 0xfffbe8, 0.22, 0.04, iLen - 2.2, lx, 3.84, iCz);
-      m.box('emit', LITC ? LITC.emitB : 0xfff4d8, 0.14, 0.03, iLen - 2.2, 0, 3.85, iCz);
+      if (!spec){
+        for (const lx of [-0.62, 0.62]) m.box('emit', LITC ? LITC.emitA : 0xfffbe8, 0.22, 0.04, iLen - 2.2, lx, 3.84, iCz);
+        m.box('emit', LITC ? LITC.emitB : 0xfff4d8, 0.14, 0.03, iLen - 2.2, 0, 3.85, iCz);
+      }
       if (iFront){
         // 운전실 뒤 격벽 (통로문)
         m.box('cabin', 0xdfe5e9, 2.5, 2.8, 0.08, 0, 2.5, -2.72);
         m.box('cabin', 0x8d979d, 0.8, 1.95, 0.05, 0, 2.05, -2.67);
         m.box('matte', 0x1c2226, 0.92, 0.08, 0.1, 0, 3.03, -2.67);
       }
-      // 롱시트 (양쪽, 문 앞 공간 비움)
-      for (const s of [-1, 1]){
+      // 롱시트 (양쪽, 문 앞 공간 비움) — v3.8: 특수 객차 칸은 전용 실내로 통째로 교체
+      if (spec){
+        addSpecialCarInterior(m, spec, { kind:'metro', W, L, floorY: 1.12, topY: 3.84, winY0: WY0, winY1: WY1, winZs: carWins.map(o => o.z), si: W - 0.14, zSpan: 6.5, ci, nCars });
+      } else for (const s of [-1, 1]){
         const segs = iFront ? [[-7.3, -3.5]] : [[-2.95, 2.95], [-7.0, -5.9], [5.9, 7.0]];
         for (const seg of segs){
           const len = seg[1] - seg[0], cz = (seg[1] + seg[0]) / 2;
@@ -765,9 +1486,10 @@ function buildMetroConsist(kindKey, st, opts){
         }
       }
       // 단말기/손잡이 기둥
-      for (const pz of (iFront ? [-6.1] : [-6.1, 6.1])) m.cyl('metal', 0xd2d8dc, 0.028, 0.028, 2.72, 8, 0, 2.46, pz);
+      if (!spec) for (const pz of (iFront ? [-6.1] : [-6.1, 6.1])) m.cyl('metal', 0xd2d8dc, 0.028, 0.028, 2.72, 8, 0, 2.46, pz);
+      if (!spec) addAmbientSeated(m, 'metro', ci, { floorY: 1.12, segments: iFront ? [[-7.3, -3.5]] : [[-2.95, 2.95], [-7.0, -5.9], [5.9, 7.0]] });
       // v3.7 객실 소품 (미니 테이블·카페 컵 / 천장 LED 무드등 / 화분·커튼)
-      addCabinPropsToMerger(m, COS, { kind:'metro', W, L, floorY, topY, winZs: winZs.concat([-6.95, 6.95]), winY: 2.58, winH: 0.86, cabinZ: iFront ? [-8.35, -2.95] : [-8.35, 8.35], ci, nCars });
+      addCabinPropsToMerger(m, COS, { kind:'metro', W, L, floorY, topY, winZs: carWins.map(o => o.z), winY: (WY0 + WY1) / 2, winH: WY1 - WY0, cabinZ: iFront ? [-8.35, -2.95] : [-8.35, 8.35], ci, nCars });
     }
 
     // ---------- 대차 · 바퀴 ----------
@@ -830,7 +1552,10 @@ function buildMetroConsist(kindKey, st, opts){
     if (isRear){
       m.box('metal', st.body, 2.7, 3.05, 0.14, 0, 2.56, -L - 0.02);
     }
+    let spSigns = 0;
+    if (spec) spSigns = addSpecialCarExterior(m, car, spec, { kind:'metro', W, L, floorY, topY, winY0: WY0, winY1: WY1, ci, nCars });
     m.build(car, mats);
+    if (spec){ specInfo = { id: spec, ci, z: -(ci + 0.5) * TRAIN_CAR_LEN, signMeshes: spSigns, winCount: carWins.length, winSpan: +Math.max(...carWins.map(o => o.w)).toFixed(2), winH: +(WY1 - WY0).toFixed(2) }; }
     // v3.7 꾸미기: 객실 소품 메시(행선지 전광판) + 외관 포인트 장식
     addCabinPropMeshes(car, COS, { topY, L, boardZs: isFront ? [[-2.78, Math.PI], [-8.42, 0]] : [[-8.42, 0], [8.42, Math.PI]] }, ledMat);
     addCarTrim(car, COS, { kind:'metro', W, L, roofTop, topY, floorY, ci, nCars, spoilerZ: isFront ? 4.3 : null });
@@ -943,7 +1668,7 @@ function buildMetroConsist(kindKey, st, opts){
   // 접지 그림자 (전 차량 병합 1 드로우콜)
   addTrainShadows(group, nCars, 4.6, 20.5);
 
-  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex], doorOffsets, style: 'metro' };
+  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex], doorOffsets, style: 'metro', specialCar: specInfo };
 }
 
 /* ============================================================
@@ -1173,6 +1898,7 @@ function buildMugConsist(kindKey, st, opts){
   }
 
   /* ---------- 1..n-1번 칸: 무궁화호 객차 (양끝에만 출입문 · 6창 · 파랑/빨강 리버리) ---------- */
+  let specInfo = null;
   for (let ci = 1; ci < nCars; ci++){
     const car = new THREE.Group();
     car.position.z = -(ci + 0.5) * TRAIN_CAR_LEN;
@@ -1181,15 +1907,22 @@ function buildMugConsist(kindKey, st, opts){
     const L = 8.8, W = 1.45, floorY = 0.86, topY = 3.72, roofY0 = 3.70, roofRise = 0.34, roofTop = roofY0 + roofRise;
     const endZ = L - 1.15;            // 양끝 출입문 중심
     const doorW = 0.76;
+    const spec = specialCarFor(COS, 'mug', ci, nCars);
+    const isLounge = spec === 'lounge';
+    const WY0 = isLounge ? 2.42 : 2.5, WY1 = isLounge ? 3.36 : 3.3, zHalf = endZ - doorW / 2;
+    const mugWZs = isLounge ? [-4.15, 0, 4.15] : [-6.05, -3.65, -1.25, 1.25, 3.65, 6.05];
+    const mugWinW = isLounge ? 3.85 : 1.6;
+    const mugWins = mugWZs.map(z => ({ z, w: mugWinW }));
+    const mugWallSegs = (() => { const out = []; let cur = -zHalf; for (const o of mugWins){ const a = o.z - o.w/2, b = o.z + o.w/2; if (a - cur > 0.03) out.push([cur, a]); cur = b; } if (zHalf - cur > 0.03) out.push([cur, zHalf]); return out; })();
 
     for (const s of [-1, 1]){
       const wx = s * (W - 0.045);
       // v3.3: 창 개구부를 진짜로 뚫어(아래·위 띠 + 기둥) 유리 너머로 객실 내부가 보이게
-      const WY0 = 2.5, WY1 = 3.3, zHalf = endZ - doorW / 2;
+      // v3.8: 전망 라운지 칸은 파노라마 넓은 창
       m.skinBox('skin', st.body, 0.09, WY0 - floorY, zHalf * 2, wx, (WY0 + floorY) / 2, 0, 0,0,0, 0.5);
       m.skinBox('skin', st.body, 0.09, topY - WY1, zHalf * 2, wx, (WY1 + topY) / 2, 0, 0,0,0, 0.5);
-      for (const pl of [[-7.27, -6.85], [-5.25, -4.45], [-2.85, -2.05], [-0.45, 0.45], [2.05, 2.85], [4.45, 5.25], [6.85, 7.27]]){
-        m.skinBox('skin', st.body, 0.09, WY1 - WY0, pl[1] - pl[0], wx, 2.9, (pl[0] + pl[1]) / 2, 0,0,0, 0.5);
+      for (const pl of mugWallSegs){
+        m.skinBox('skin', st.body, 0.09, WY1 - WY0, pl[1] - pl[0], wx, (WY0 + WY1) / 2, (pl[0] + pl[1]) / 2, 0,0,0, 0.5);
       }
       for (const ez of [-endZ, endZ]){
         m.skinBox('skin', st.body, 0.09, topY - 3.0, doorW + 0.04, wx, (topY + 3.0) / 2, ez, 0,0,0, 0.5);
@@ -1204,16 +1937,16 @@ function buildMugConsist(kindKey, st, opts){
       m.box('gloss', 0xf7f9fa, 0.056, 0.045, L * 2 - 0.1, sx, 2.165, 0);
       m.box('gloss', BLUE, 0.05, 0.1, L * 2 - 0.1, sx, 1.02, 0);
       m.box('matte', DARK, 0.1, 0.3, L * 2 - 0.1, s * (W - 0.16), 0.62, 0);
-      // 여객용 창문 6개 (투시 유리 — 내부가 보임)
-      const wZs = [-6.05, -3.65, -1.25, 1.25, 3.65, 6.05];
-      for (const wz of wZs){
-        m.box('glass', 0xffffff, 0.02, 0.8, 1.6, s * (W - 0.008), 2.9, wz);
-        m.box('matte', 0x182026, 0.055, 0.1, 1.8, sx, 2.46, wz);
-        m.box('matte', 0x182026, 0.055, 0.1, 1.8, sx, 3.34, wz);
-        m.box('matte', 0x182026, 0.056, 0.98, 0.1, sx, 2.9, wz - 0.85);
-        m.box('matte', 0x182026, 0.056, 0.98, 0.1, sx, 2.9, wz + 0.85);
-        m.box('metal', 0xc9d0d5, 0.062, 0.045, 1.82, sx, 2.4, wz);
-        m.box('gloss', 0x27333d, 0.03, 0.11, 0.9, sx + s * 0.006, 3.27, wz);
+      // 여객용 창문 6개 (투시 유리 — 내부가 보임) · 전망 라운지 칸은 넓은 통창 3개
+      for (const o of mugWins){
+        const wz = o.z, ww = o.w, wh = WY1 - WY0, wyc = (WY0 + WY1) / 2;
+        m.box('glass', 0xffffff, 0.02, wh, ww, s * (W - 0.008), wyc, wz);
+        m.box('matte', 0x182026, 0.055, 0.1, ww + 0.20, sx, WY0 - 0.04, wz);
+        m.box('matte', 0x182026, 0.055, 0.1, ww + 0.20, sx, WY1 + 0.04, wz);
+        m.box('matte', 0x182026, 0.056, wh + 0.18, 0.1, sx, wyc, wz - ww / 2 - 0.05);
+        m.box('matte', 0x182026, 0.056, wh + 0.18, 0.1, sx, wyc, wz + ww / 2 + 0.05);
+        m.box('metal', 0xc9d0d5, 0.062, 0.045, ww + 0.22, sx, WY0 - 0.10, wz);
+        m.box('gloss', 0x27333d, 0.03, 0.11, Math.min(0.9, ww * 0.5), sx + s * 0.006, WY1 - 0.03, wz);
       }
       // 양끝 출입문 프레임 · 계단 · 손잡이
       for (const ez of [-endZ, endZ]){
@@ -1246,11 +1979,18 @@ function buildMugConsist(kindKey, st, opts){
     m.box('cabin', LITC ? LITC.floor : 0x77828a, 2.56, 0.05, L * 2 - 0.2, 0, floorY + 0.03, 0);
     m.box('cabin', LITC ? LITC.ceil : 0xe6ecf0, 2.56, 0.05, L * 2 - 0.2, 0, topY - 0.14, 0);
     for (const s of [-1, 1]){
-      m.box('cabin', LITC ? LITC.wall : 0xd9dfe3, 0.03, 0.78, L * 2 - 0.2, s * (W - 0.11), 1.42, 0);
-      m.box('cabin', LITC ? LITC.wall : 0xd9dfe3, 0.03, 0.55, L * 2 - 0.2, s * (W - 0.11), 3.52, 0);
+      if (isLounge){
+        m.box('cabin', LITC ? LITC.wall : 0xd9dfe3, 0.03, Math.max(0.15, WY0 - 1.03), L * 2 - 0.2, s * (W - 0.11), (1.03 + WY0) / 2, 0);
+        m.box('cabin', LITC ? LITC.wall : 0xd9dfe3, 0.03, Math.max(0.15, 3.58 - WY1), L * 2 - 0.2, s * (W - 0.11), (3.58 + WY1) / 2, 0);
+      } else {
+        m.box('cabin', LITC ? LITC.wall : 0xd9dfe3, 0.03, 0.78, L * 2 - 0.2, s * (W - 0.11), 1.42, 0);
+        m.box('cabin', LITC ? LITC.wall : 0xd9dfe3, 0.03, 0.55, L * 2 - 0.2, s * (W - 0.11), 3.52, 0);
+      }
     }
-    for (const lx of [-0.55, 0.55]) m.box('emit', LITC ? LITC.emitA : 0xfffbe8, 0.2, 0.04, L * 1.7, lx, topY - 0.18, 0);
-    for (let row = -3; row <= 3; row++){
+    if (!spec) for (const lx of [-0.55, 0.55]) m.box('emit', LITC ? LITC.emitA : 0xfffbe8, 0.2, 0.04, L * 1.7, lx, topY - 0.18, 0);
+    if (spec){
+      addSpecialCarInterior(m, spec, { kind:'mug', W, L, floorY: 0.90, topY: 3.56, winY0: WY0, winY1: WY1, winZs: mugWZs, si: W - 0.15, zSpan: 6.4, lift: 0.18, ci, nCars });
+    } else for (let row = -3; row <= 3; row++){
       const rz = row * 1.95;
       if (Math.abs(rz) > 6.4) continue;
       for (const s of [-1, 1]){
@@ -1264,8 +2004,9 @@ function buildMugConsist(kindKey, st, opts){
       }
       m.box('cabin', 0x6d777d, 0.36, 0.06, 0.9, 0, 1.1, rz);
     }
+    if (!spec) addAmbientSeated(m, 'mug', ci, { floorY: 0.90, lift: 0.18 });
     // v3.7 객실 소품
-    addCabinPropsToMerger(m, COS, { kind:'mug', W, L, floorY, topY, winZs: [-6.05, -3.65, -1.25, 1.25, 3.65, 6.05], winY: 2.9, winH: 0.8, cabinZ: [-8.3, 8.3], ci, nCars });
+    addCabinPropsToMerger(m, COS, { kind:'mug', W, L, floorY, topY, winZs: mugWZs, winY: (WY0 + WY1) / 2, winH: WY1 - WY0, cabinZ: [-8.3, 8.3], ci, nCars });
     for (const ez of [-7.4, 7.4]){
       m.box('cabin', 0xb9c3c9, 0.9, 2.4, 0.08, 0, 2.1, ez - Math.sign(ez) * 0.4);
       m.box('cabin', 0x5c666c, 0.62, 1.95, 0.04, 0, 2.05, ez - Math.sign(ez) * 0.34);
@@ -1306,7 +2047,10 @@ function buildMugConsist(kindKey, st, opts){
       plate.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; plate.userData.disposable = true;
       car.add(plate);
     }
+    let spSigns = 0;
+    if (spec) spSigns = addSpecialCarExterior(m, car, spec, { kind:'mug', W, L, floorY, topY, winY0: WY0, winY1: WY1, ci, nCars });
     m.build(car, mats);
+    if (spec){ specInfo = { id: spec, ci, z: -(ci + 0.5) * TRAIN_CAR_LEN, signMeshes: spSigns, winCount: mugWins.length, winSpan: +mugWinW.toFixed(2), winH: +(WY1 - WY0).toFixed(2) }; }
     // v3.7 꾸미기: 객실 소품 메시 + 외관 포인트 장식 (스포일러는 EL8200 기관차에만)
     addCabinPropMeshes(car, COS, { topY, L, boardZs: [[-8.42, 0], [8.42, Math.PI]] }, ledMat);
     addCarTrim(car, COS, { kind:'mug', W, L, roofTop, topY, floorY, ci, nCars, spoilerZ: null });
@@ -1331,7 +2075,7 @@ function buildMugConsist(kindKey, st, opts){
 
   addTrainShadows(group, nCars, 4.7, 20.2);
   group.add(frontDetails);
-  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex].concat(T._extra || []), doorOffsets, style: 'mug' };
+  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex].concat(T._extra || []), doorOffsets, style: 'mug', specialCar: specInfo };
 }
 /* 작은 헬퍼: 부호에 따라 위치 보정 (문 바깥 패널 중심) */
 function s0sign(ez, v){ return ez > 0 ? v : -v; }
@@ -1367,6 +2111,8 @@ const ZZX_NOSE = {
   domeD: 0, domeStart: 1, loftTop: 4.18,
   joinTop: 4.18, joinBot: 0.68, joinRx: 1.38, joinYc: 3.8618
 };
+/* v3.8 ZZX-01 대차 위치 — 앞 동력차 대차를 v3.7(+10.2)보다 0.8m 뒤(+9.4)로: 노즈 곡면 아래 자연스러운 비례 (뒤 동력차는 대칭 -9.4) */
+const ZZX_BOGIE = { front: 9.4, rear: -6.0, tail: -9.4, tailOther: 6.0, v37Front: 10.2, shift: 0.8 };
 function ktxSmooth(t){ t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 function ktxNoseRakeW(s){ return ktxSmooth(clamp(s / 0.7, 0, 1)); }
 /* v3.7 — 하나의 연속된 S자/물방울 프로파일 (s=0 차체 연결부 → s=1 코끝) */
@@ -1405,9 +2151,11 @@ const KTX_FACE = (() => { const f = ktxNoseProfile(1); const tipZ = f.z - ZZX_NO
 /* TGV 앞유리·마스크·헤드라이트 배치 (정면 투영 좌표 x,y · 텍스처·검증 공용) */
 const KTX_TGV = {
   proj: { rx: 1.38, yc: 2.44, ry: 1.80 },            // 정면 데칼 좌표계: x∈[-1.38,1.38], y∈[0.64,4.24]
-  windshield: { yBot: 2.52, yTop: 3.56, halfWB: 0.98, halfWT: 0.875 },
-  mask: { yBot: 2.44, yTop: 3.64, halfWB: 1.06, halfWT: 0.955 },
-  headlights: [{ x0: 0.60, y0: 1.56, x1: 1.045, y1: 1.80 }],
+  // v3.8 — 앞유리 폭·높이·모서리 곡률을 좌우 균형 있게 재조정 (더 넓고 매끈한 랩어라운드)
+  windshield: { yBot: 2.495, yTop: 3.585, halfWB: 1.03, halfWT: 0.905 },
+  mask: { yBot: 2.405, yTop: 3.665, halfWB: 1.115, halfWT: 0.985 },
+  headlights: [{ x0: 0.59, y0: 1.545, x1: 1.062, y1: 1.805 }],
+  drl: { x0: 0.615, x1: 1.048, y: 1.648, lift: 0.142 },     // v3.8 주간주행등(DRL) — 메인 LED 바 위 아이브로우 라인(어두운 간격 확보)
   ledCenter: { x: 0.80, y: 1.685 },
   number01: { y: 1.97 },
   couplerHatch: { yBot: 1.02, yTop: 1.38, halfWB: 0.42, halfWT: 0.32 },
@@ -1491,8 +2239,11 @@ function makeKtxNoseTexture(variant, liveryId){
     for (let py = 0; py < H; py++){
       const v = 1 - (py + 0.5) / H;
       const rowOff = py * W * 4;
-      const beltFade = v > 0.68 ? 1 - ktxSmooth((v - 0.68) / 0.18) : 1;   // 벨트라인·스트라이프는 앞둥근 부분에서 부드럽게 사라짐
-      const fadeV = (v > 0.50 && v < 0.74) ? 1 - ktxSmooth((v - 0.50) / 0.24) : (v >= 0.74 ? 0 : 1);   // 속도선은 더 앞에서 페이드
+      // v3.8 — 벨트(로즈·골드·로즈)는 흐리게 페이드되지 않고 코끝 한 점으로 매끄럽게 모인다(폭이 줄며 선명하게 합류)
+      const beltT = ktxSmooth(clamp((v - 0.60) / 0.40, 0, 1));
+      const beltG = 1 - beltT;
+      const beltFade = 1;
+      const fadeV = (v > 0.46 && v < 0.72) ? 1 - ktxSmooth((v - 0.46) / 0.26) : (v >= 0.72 ? 0 : 1);   // 속도선은 더 앞에서 페이드
       for (let px = 0; px < W; px++){
         const th = ((px + 0.5) / W - 0.5) * tau;
         const pC = ktxNoseSurface(th, v);
@@ -1509,8 +2260,13 @@ function makeKtxNoseTexture(variant, liveryId){
           r += (TH.bodyMid[0] - r) * 0.16; gg += (TH.bodyMid[1] - gg) * 0.16; b += (TH.bodyMid[2] - b) * 0.16;
         }
         const blend = (lo, hi, R, G, B, f) => { const cvg = cov(lo, hi) * (f === undefined ? 1 : f); if (cvg > 0.001){ r += (R - r) * cvg; gg += (G - gg) * cvg; b += (B - b) * cvg; } };
-        if (y < 1.0) blend(0.905, 0.935, TH.rose[0], TH.rose[1], TH.rose[2], beltFade);
-        if (beltFade > 0.001 && y > 1.02 && y < 1.34){ blend(1.10, 1.26, TH.gold[0], TH.gold[1], TH.gold[2], beltFade); blend(1.225, 1.245, TH.goldHi[0], TH.goldHi[1], TH.goldHi[2], beltFade); blend(1.287, 1.323, TH.rose[0], TH.rose[1], TH.rose[2], beltFade); }
+        if (beltG > 0.002){
+          const cvs = (c0, half, col, a) => { const c2 = c0 + (1.16 - c0) * beltT, h2 = half * beltG; blend(c2 - h2, c2 + h2, col[0], col[1], col[2], a === undefined ? 1 : a); };
+          cvs(0.920, 0.016, TH.rose);
+          cvs(1.180, 0.082, TH.gold);
+          cvs(1.235, 0.010, TH.goldHi);
+          cvs(1.305, 0.018, TH.rose);
+        }
         if (fadeV > 0.001 && y > 1.98 && y < 2.24){
           blend(2.100, 2.165, TH.rose[0], TH.rose[1], TH.rose[2], fadeV);
           blend(2.045, 2.073, TH.gold[0], TH.gold[1], TH.gold[2], fadeV);
@@ -1562,84 +2318,118 @@ function drawKtxFaceDecal(g, W, H){
     };
     const circ = (x, y, r) => { const q = PX(x, y); g.beginPath(); g.ellipse(q[0], q[1], r * RX, r * RY, 0, 0, 6.283); };
 
-    // 0) 운전실 사이드 글라스 (마스크 양옆으로 감싸는 랩어라운드) — 차콜 + 유리 반사
+    // 0) 운전실 사이드 글라스 (마스크 양옆으로 감싸는 랩어라운드) — v3.8 매끈한 곡률 + 실버 트림
     for (const s of [-1, 1]){
       const q = (pts) => pts.map(p => [s * p[0], p[1]]);
       g.save(); g.shadowColor = 'rgba(24,30,46,0.72)'; g.shadowBlur = 5;
-      rp(q([[0.965, 2.96], [1.21, 3.04], [1.165, 3.34], [0.95, 3.56]]), 26); g.fillStyle = ZZX_DARK_HEX; g.fill(); g.restore();
-      rp(q([[1.005, 3.01], [1.16, 3.07], [1.135, 3.31], [0.99, 3.48]]), 18);
+      rp(q([[0.975, 2.95], [1.215, 3.035], [1.170, 3.345], [0.955, 3.575]]), 30); g.fillStyle = ZZX_DARK_HEX; g.fill(); g.restore();
+      rp(q([[1.012, 3.005], [1.168, 3.068], [1.140, 3.315], [0.995, 3.492]]), 20);
       const wg = g.createLinearGradient(PX(s * 1.18, 3.05)[0], PX(s * 1.18, 3.05)[1], PX(s * 1.0, 3.5)[0], PX(s * 1.0, 3.5)[1]);
-      wg.addColorStop(0, '#16222f'); wg.addColorStop(0.6, '#243447'); wg.addColorStop(1, '#31465c');
+      wg.addColorStop(0, '#16222f'); wg.addColorStop(0.55, '#243447'); wg.addColorStop(1, '#34495f');
       g.fillStyle = wg; g.fill();
-      g.fillStyle = 'rgba(208,226,244,0.14)'; pathPts(q([[1.06, 3.03], [1.13, 3.05], [1.10, 3.34], [1.035, 3.50]])); g.fill();
+      g.fillStyle = 'rgba(208,226,244,0.16)'; pathPts(q([[1.062, 3.03], [1.128, 3.052], [1.098, 3.33], [1.036, 3.49]])); g.fill();
+      g.fillStyle = 'rgba(214,232,246,0.10)'; pathPts(q([[1.115, 3.20], [1.150, 3.21], [1.128, 3.315], [1.095, 3.42]])); g.fill();
+      g.strokeStyle = 'rgba(214,226,238,0.34)'; g.lineWidth = 2; g.beginPath(); { const a = PX(s * 1.20, 3.04), b = PX(s * 1.16, 3.34); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
     }
 
-    // 1) 앞유리 마스크 베젤 — 얇고 매끈한 딥 미드나잇 차콜 (페더 경계로 스티커 느낌 제거)
+    // 1) 앞유리 마스크 베젤 — 매끈한 딥 미드나잇 차콜 + 상단 소프트 하이라이트 + 내부 베벨
     { const m = KTX_TGV.mask;
-      g.save(); g.shadowColor = 'rgba(24,30,46,0.82)'; g.shadowBlur = 6;
-      rp([[-m.halfWB, m.yBot], [m.halfWB, m.yBot], [m.halfWT, m.yTop], [-m.halfWT, m.yTop]], 48);
-      g.fillStyle = ZZX_DARK_HEX; g.fill(); g.restore();
-      const bg = g.createLinearGradient(0, PX(0, m.yTop)[1], 0, PX(0, m.yBot)[1]);
-      bg.addColorStop(0, 'rgba(150,170,205,0.24)'); bg.addColorStop(0.32, 'rgba(70,84,110,0.08)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
-      rp([[-m.halfWB, m.yBot], [m.halfWB, m.yBot], [m.halfWT, m.yTop], [-m.halfWT, m.yTop]], 48); g.fillStyle = bg; g.fill(); }
+      g.save(); g.shadowColor = 'rgba(24,30,46,0.82)'; g.shadowBlur = 7;
+      rp([[-m.halfWB, m.yBot], [m.halfWB, m.yBot], [m.halfWT, m.yTop], [-m.halfWT, m.yTop]], 54);
+      const mbg = g.createLinearGradient(0, PX(0, m.yTop)[1], 0, PX(0, m.yBot)[1]);
+      mbg.addColorStop(0, '#252c3d'); mbg.addColorStop(0.18, ZZX_DARK_HEX); mbg.addColorStop(0.85, '#171c2b'); mbg.addColorStop(1, '#10141f');
+      g.fillStyle = mbg; g.fill(); g.restore();
+      // 상단 엣지 하이라이트(유리 반사가 베젤 위를 스치는 느낌)
+      g.strokeStyle = 'rgba(196,214,236,0.34)'; g.lineWidth = 2.4;
+      g.beginPath(); { const a = PX(-m.halfWT * 0.86, m.yTop - 0.012), b = PX(0, m.yTop + 0.004), c = PX(m.halfWT * 0.86, m.yTop - 0.012); g.moveTo(a[0], a[1]); g.quadraticCurveTo(b[0], b[1], c[0], c[1]); } g.stroke();
+      // 내부 베벨(어두운 홈 + 얇은 밝은 림)
+      g.strokeStyle = 'rgba(6,9,15,0.62)'; g.lineWidth = 5;
+      rp([[-m.halfWB + 0.026, m.yBot + 0.024], [m.halfWB - 0.026, m.yBot + 0.024], [m.halfWT - 0.024, m.yTop - 0.026], [-m.halfWT + 0.024, m.yTop - 0.026]], 46); g.stroke();
+      g.strokeStyle = 'rgba(150,168,196,0.22)'; g.lineWidth = 1.6;
+      rp([[-m.halfWB + 0.040, m.yBot + 0.038], [m.halfWB - 0.040, m.yBot + 0.038], [m.halfWT - 0.036, m.yTop - 0.040], [-m.halfWT + 0.036, m.yTop - 0.040]], 42); g.stroke();
+    }
 
-    // 2) 파노라마 앞유리 글래스
+    // 2) 파노라마 앞유리 글래스 — 깊이감 있는 그라데이션 + 반사 밴드 + 대시보드/운전실 실루엣 + 와이퍼
     { const w = KTX_TGV.windshield;
-      rp([[-w.halfWB - 0.014, w.yBot - 0.014], [w.halfWB + 0.014, w.yBot - 0.014], [w.halfWT + 0.014, w.yTop + 0.014], [-w.halfWT - 0.014, w.yTop + 0.014]], 37);
-      g.fillStyle = '#05080d'; g.fill();                                    // 고무 씰 (얇게)
-      rp([[-w.halfWB, w.yBot], [w.halfWB, w.yBot], [w.halfWT, w.yTop], [-w.halfWT, w.yTop]], 33);
-      const gg = g.createLinearGradient(PX(-0.95, 3.56)[0], PX(-0.95, 3.56)[1], PX(0.90, 2.52)[0], PX(0.90, 2.52)[1]);
-      gg.addColorStop(0, '#0b1119'); gg.addColorStop(0.28, '#131e2a'); gg.addColorStop(0.58, '#1b2a39'); gg.addColorStop(0.84, '#223547'); gg.addColorStop(1, '#2a4157');
+      const glassPath = (inset) => rp([[-w.halfWB + inset, w.yBot + inset], [w.halfWB - inset, w.yBot + inset], [w.halfWT - inset, w.yTop - inset], [-w.halfWT + inset, w.yTop - inset]], 36 - inset * 900);
+      glassPath(-0.016); g.fillStyle = '#04070c'; g.fill();                         // 고무 씰
+      glassPath(0);
+      const gg = g.createLinearGradient(PX(-0.98, w.yTop)[0], PX(-0.98, w.yTop)[1], PX(0.92, w.yBot)[0], PX(0.92, w.yBot)[1]);
+      gg.addColorStop(0, '#0a0f17'); gg.addColorStop(0.24, '#101a26'); gg.addColorStop(0.52, '#172634'); gg.addColorStop(0.78, '#203446'); gg.addColorStop(1, '#2a4259');
       g.fillStyle = gg; g.fill();
-      g.save(); rp([[-w.halfWB, w.yBot], [w.halfWB, w.yBot], [w.halfWT, w.yTop], [-w.halfWT, w.yTop]], 33); g.clip();
-      // 하늘 반사 (부드러운 사선 밴드 — 낮은 대비)
-      g.fillStyle = 'rgba(214,230,246,0.15)'; pathPts([[-0.99, 2.50], [-0.52, 3.60], [-0.33, 3.60], [-0.80, 2.50]]); g.fill();
-      g.fillStyle = 'rgba(214,230,246,0.075)'; pathPts([[-0.44, 2.50], [0.03, 3.60], [0.19, 3.60], [-0.28, 2.50]]); g.fill();
+      g.save(); glassPath(0); g.clip();
+      // 유리 상단 그늘(루프가 드리우는 깊이감)
+      const topSh = g.createLinearGradient(0, PX(0, w.yTop)[1], 0, PX(0, w.yTop - 0.45)[1]);
+      topSh.addColorStop(0, 'rgba(3,5,9,0.62)'); topSh.addColorStop(1, 'rgba(3,5,9,0)');
+      g.fillStyle = topSh; g.fillRect(0, PX(0, w.yTop)[1], W, PX(0, w.yTop - 0.45)[1] - PX(0, w.yTop)[1]);
+      // 하늘 반사 (부드러운 사선 밴드 2겹 + 얇은 하이라이트)
+      g.fillStyle = 'rgba(214,230,246,0.16)'; pathPts([[-1.00, 2.46], [-0.55, 3.64], [-0.35, 3.64], [-0.80, 2.46]]); g.fill();
+      g.fillStyle = 'rgba(214,230,246,0.085)'; pathPts([[-0.46, 2.46], [0.00, 3.64], [0.17, 3.64], [-0.29, 2.46]]); g.fill();
+      g.fillStyle = 'rgba(230,242,252,0.10)'; pathPts([[0.44, 2.46], [0.78, 3.30], [0.85, 3.30], [0.52, 2.46]]); g.fill();
+      g.strokeStyle = 'rgba(226,240,252,0.22)'; g.lineWidth = 2.2; g.beginPath(); { const a = PX(-0.86, 2.52), b = PX(-0.38, 3.62); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
       // 선바이저 띠 (얇게)
-      g.fillStyle = 'rgba(6,10,16,0.40)'; g.fillRect(0, PX(0, 3.60)[1], W, PX(0, 3.50)[1] - PX(0, 3.60)[1]);
+      g.fillStyle = 'rgba(6,10,16,0.42)'; g.fillRect(0, PX(0, w.yTop + 0.04)[1], W, PX(0, w.yTop - 0.09)[1] - PX(0, w.yTop + 0.04)[1]);
       // 대시보드 실루엣
-      g.fillStyle = 'rgba(8,12,18,0.52)';
-      g.beginPath(); g.moveTo(PX(-1.0, 2.52)[0], PX(0, 2.52)[1]);
-      for (let i = 0; i <= 30; i++){ const x = -1.0 + 2.0 * i / 30; const y = 2.86 + 0.06 * Math.cos(x * 1.3); const q = PX(x, y); g.lineTo(q[0], q[1]); }
-      g.lineTo(PX(1.0, 2.52)[0], PX(0, 2.52)[1]); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(8,12,18,0.54)';
+      g.beginPath(); g.moveTo(PX(-1.05, w.yBot - 0.05)[0], PX(0, w.yBot - 0.05)[1]);
+      for (let i = 0; i <= 30; i++){ const x = -1.05 + 2.1 * i / 30; const y = 2.86 + 0.06 * Math.cos(x * 1.3); const q = PX(x, y); g.lineTo(q[0], q[1]); }
+      g.lineTo(PX(1.05, w.yBot - 0.05)[0], PX(0, w.yBot - 0.05)[1]); g.closePath(); g.fill();
       // TCMS 잔광 · 스티어링 · 운전사 실루엣 (저채도·저대비)
-      g.fillStyle = 'rgba(120,190,225,0.25)'; rp([[0.22, 2.70], [0.46, 2.70], [0.46, 2.79], [0.22, 2.79]], 5); g.fill();
+      g.fillStyle = 'rgba(120,190,225,0.26)'; rp([[0.22, 2.70], [0.46, 2.70], [0.46, 2.79], [0.22, 2.79]], 5); g.fill();
       g.strokeStyle = 'rgba(6,9,14,0.62)'; g.lineWidth = 0.026 * RX; circ(-0.44, 2.78, 0.125); g.stroke();
       g.fillStyle = 'rgba(6,9,14,0.68)'; circ(-0.44, 2.80, 0.085); g.fill();
       g.beginPath(); { const q = PX(-0.44, 2.70); g.ellipse(q[0], q[1], 0.19 * RX, 0.16 * RY, 0, Math.PI, 0); } g.fill();
       g.fillStyle = 'rgba(8,12,18,0.30)'; rp([[0.34, 3.08], [0.56, 3.08], [0.56, 3.20], [0.34, 3.20]], 9); g.fill();
       g.fillStyle = 'rgba(8,12,18,0.22)'; rp([[0.30, 2.80], [0.60, 2.80], [0.60, 3.04], [0.30, 3.04]], 11); g.fill();
       // 유리 상단 곡선 하이라이트
-      g.strokeStyle = 'rgba(210,226,242,0.15)'; g.lineWidth = 2; g.beginPath();
-      for (let i = 0; i <= 30; i++){ const x = -0.92 + 1.84 * i / 30; const y = 3.50 - 0.05 * Math.pow(x / 0.92, 2); const q = PX(x, y); if (i === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]); } g.stroke();
+      g.strokeStyle = 'rgba(210,226,242,0.20)'; g.lineWidth = 2.2; g.beginPath();
+      for (let i = 0; i <= 30; i++){ const x = -0.94 + 1.88 * i / 30; const y = w.yTop - 0.075 - 0.05 * Math.pow(x / 0.94, 2); const q = PX(x, y); if (i === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]); } g.stroke();
       // 파킹 와이퍼 2개 (하단에 비스듬히 눕도록)
       for (const s of [-1, 1]){
-        const a = PX(s * 0.88, 2.545), b = PX(s * 0.10, 2.72);
+        const a = PX(s * 0.90, w.yBot + 0.03), b = PX(s * 0.10, w.yBot + 0.205);
         const dx = b[0] - a[0], dy = b[1] - a[1];
         g.lineCap = 'round';
-        g.strokeStyle = 'rgba(5,8,12,0.84)'; g.lineWidth = 0.018 * RX; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
-        g.strokeStyle = 'rgba(150,166,184,0.22)'; g.lineWidth = 0.005 * RX; g.beginPath(); g.moveTo(a[0] + dx * 0.28, a[1] + dy * 0.28 - 2); g.lineTo(b[0], b[1] - 2); g.stroke();
-        g.fillStyle = 'rgba(5,8,12,0.9)'; circ(s * 0.88, 2.545, 0.03); g.fill();
+        g.strokeStyle = 'rgba(5,8,12,0.86)'; g.lineWidth = 0.018 * RX; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        g.strokeStyle = 'rgba(150,166,184,0.26)'; g.lineWidth = 0.005 * RX; g.beginPath(); g.moveTo(a[0] + dx * 0.28, a[1] + dy * 0.28 - 2); g.lineTo(b[0], b[1] - 2); g.stroke();
+        g.fillStyle = 'rgba(5,8,12,0.92)'; circ(s * 0.90, w.yBot + 0.03, 0.032); g.fill();
+        g.fillStyle = 'rgba(160,176,194,0.30)'; circ(s * 0.90, w.yBot + 0.03, 0.012); g.fill();
       }
       g.restore();
-      // 유리 테두리 반사 (얇게)
-      g.strokeStyle = 'rgba(222,234,246,0.24)'; g.lineWidth = 1.6;
-      rp([[-w.halfWB + 0.008, w.yBot + 0.008], [w.halfWB - 0.008, w.yBot + 0.008], [w.halfWT - 0.008, w.yTop - 0.008], [-w.halfWT + 0.008, w.yTop - 0.008]], 32); g.stroke();
+      // 유리 테두리 반사 (위·옆은 밝게, 아래는 어둡게 — 유리 두께감)
+      g.strokeStyle = 'rgba(226,238,250,0.30)'; g.lineWidth = 1.8; glassPath(0.010); g.stroke();
+      g.strokeStyle = 'rgba(2,4,8,0.36)'; g.lineWidth = 2.4; g.beginPath(); { const a = PX(-w.halfWB + 0.05, w.yBot + 0.006), b = PX(w.halfWB - 0.05, w.yBot + 0.006); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
     }
 
-    // 3) 헤드라이트 — 차체 표면에 파고든 슬림 일체형 LED 하우징 2등
+    // 3) 헤드라이트 — v3.8 일체형 LED 하우징 + 트윈 프로젝터 + 주간주행등(DRL) 아이브로우
     for (const s of [-1, 1]){
       const q = (pts) => pts.map(p => [s * p[0], p[1]]);
-      g.save(); g.shadowColor = 'rgba(10,14,22,0.72)'; g.shadowBlur = 5;
-      rp(q([[0.585, 1.545], [0.600, 1.665], [1.055, 1.805], [1.040, 1.685]]), 11); g.fillStyle = '#131926'; g.fill(); g.restore();
-      const lg = g.createLinearGradient(PX(s * 0.63, 1.62)[0], PX(s * 0.63, 1.62)[1], PX(s * 1.02, 1.75)[0], PX(s * 1.02, 1.75)[1]);
-      lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#e6f5ff'); lg.addColorStop(1, '#a6d7ee');
-      rp(q([[0.625, 1.585], [0.633, 1.648], [1.018, 1.768], [1.010, 1.705]]), 8); g.fillStyle = lg; g.fill();
-      const lx = s * 0.885, ly = 1.70;
-      const pg = g.createRadialGradient(PX(lx - 0.01, ly + 0.015)[0], PX(lx, ly)[1], 1, PX(lx, ly)[0], PX(lx, ly)[1], 0.045 * RX);
-      pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.55, '#d4eefc'); pg.addColorStop(1, '#6fa8c6');
-      g.fillStyle = pg; circ(lx, ly, 0.040); g.fill();
-      g.strokeStyle = ZZX_ROSE_HEX; g.lineWidth = 2.4; g.beginPath(); { const a = PX(s * 0.63, 1.560), b = PX(s * 1.045, 1.690); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+      const h = KTX_TGV.headlights[0], d = KTX_TGV.drl;
+      // 하우징 (차콜 + 소프트 섀도)
+      g.save(); g.shadowColor = 'rgba(10,14,22,0.78)'; g.shadowBlur = 6;
+      rp(q([[h.x0 - 0.02, h.y0], [h.x0 - 0.005, h.y0 + 0.125], [h.x1, h.y1 + 0.03], [h.x1 - 0.02, h.y1 - 0.115]]), 13); g.fillStyle = '#111726'; g.fill(); g.restore();
+      // 하우징 내부 메탈 림
+      rp(q([[h.x0 + 0.012, h.y0 + 0.014], [h.x0 + 0.024, h.y0 + 0.112], [h.x1 - 0.028, h.y1 + 0.018], [h.x1 - 0.036, h.y1 - 0.100]]), 10); g.fillStyle = '#232c3e'; g.fill();
+      // 메인 LED 라이트 바 (v3.8: 슬림한 하단 바 — 위쪽 DRL 아이브로우와 또렷하게 분리)
+      const lg = g.createLinearGradient(PX(s * 0.65, 1.60)[0], PX(s * 0.65, 1.60)[1], PX(s * 1.03, 1.73)[0], PX(s * 1.03, 1.73)[1]);
+      lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.38, '#eef9ff'); lg.addColorStop(0.72, '#c4e8fa'); lg.addColorStop(1, '#8fc6e4');
+      rp(q([[h.x0 + 0.035, h.y0 + 0.023], [h.x0 + 0.041, h.y0 + 0.077], [h.x1 - 0.046, h.y1 - 0.105], [h.x1 - 0.054, h.y1 - 0.051]]), 8); g.fillStyle = lg; g.fill();
+      // 트윈 프로젝터 렌즈 2구 (은은한 발광 링 + 밝은 코어)
+      for (const [px2, py2, rr] of [[h.x0 + 0.13, h.y0 + 0.068, 0.032], [h.x1 - 0.13, h.y1 - 0.108, 0.030]]){
+        const pg = g.createRadialGradient(PX(s * (px2 - 0.008), py2 + 0.012)[0], PX(s * px2, py2)[1], 1, PX(s * px2, py2)[0], PX(s * px2, py2)[1], rr * RX * 1.5);
+        pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.45, '#dff3ff'); pg.addColorStop(0.8, '#8dc2df'); pg.addColorStop(1, 'rgba(70,110,140,0)');
+        g.fillStyle = pg; circ(s * px2, py2, rr * 1.5); g.fill();
+        g.fillStyle = '#ffffff'; circ(s * px2, py2, rr * 0.62); g.fill();
+      }
+      // 주간주행등(DRL) — 하우징 위를 따라 흐르는 아이스 화이트 아이브로우 라인 + 끝단 틱
+      g.save(); g.shadowColor = 'rgba(180,232,255,0.85)'; g.shadowBlur = 8; g.lineCap = 'round';
+      g.strokeStyle = '#f2fbff'; g.lineWidth = 4.6;
+      g.beginPath(); { const a = PX(s * d.x0, d.y), c1 = PX(s * (d.x0 + d.x1) * 0.5, d.y + d.lift * 0.50), b = PX(s * d.x1, d.y + d.lift); g.moveTo(a[0], a[1]); g.quadraticCurveTo(c1[0], c1[1], b[0], b[1]); } g.stroke();
+      g.lineWidth = 5.0; g.beginPath(); { const a = PX(s * d.x1, d.y + d.lift), b = PX(s * (d.x1 - 0.016), d.y + d.lift - 0.050); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+      g.restore();
+      // 로즈 포인트 언더라인 (리버리 시그니처)
+      g.strokeStyle = ZZX_ROSE_HEX; g.lineWidth = 2.8; g.lineCap = 'round'; g.beginPath(); { const a = PX(s * (h.x0 + 0.045), h.y0 - 0.012), b = PX(s * (h.x1 - 0.025), h.y1 - 0.138); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+      // 골드 마이크로 도트
+      g.fillStyle = ZZX_GOLD_HEX; circ(s * (h.x0 + 0.02), h.y0 - 0.035, 0.013); g.fill();
     }
 
     // 4) 차번 '01' — 작고 절제된 차콜 레터링 + 골드 언더라인
@@ -1772,29 +2562,30 @@ function buildKtxConsist(kindKey, st, opts){
     m.box('matte', 0x1a1f23, 2.46, 0.30, 0.10, 0, 0.80, z + sgn * 0.02);
   };
   /* ---------- 측면 창문 있는 벽: 창 개구부(진짜 구멍) + 유리 + 검은 고무 몰딩 ---------- */
-  const addWindowedWall = (m, s, zoneA, zoneB, winCenters, winW) => {
+  const addWindowedWall = (m, s, zoneA, zoneB, winCenters, winW, wy0, wy1) => {
+    wy0 = (wy0 === undefined) ? WIN.y0 : wy0; wy1 = (wy1 === undefined) ? WIN.y1 : wy1;
     const wx = s * (W - 0.045);
     const len = zoneB - zoneA, cz = (zoneA + zoneB) / 2;
     // 창 아래 벽 · 창 위 벽
-    m.skinBox('skin', st.body, 0.09, WIN.y0 - floorY, len, wx, (WIN.y0 + floorY) / 2, cz, 0,0,0, 0.5);
-    m.skinBox('skin', st.body, 0.09, topY - WIN.y1, len, wx, (WIN.y1 + topY) / 2, cz, 0,0,0, 0.5);
+    m.skinBox('skin', st.body, 0.09, wy0 - floorY, len, wx, (wy0 + floorY) / 2, cz, 0,0,0, 0.5);
+    m.skinBox('skin', st.body, 0.09, topY - wy1, len, wx, (wy1 + topY) / 2, cz, 0,0,0, 0.5);
     // 기둥 (창과 창 사이)
     let cursor = zoneA;
     for (const wc of winCenters){
       const a = wc - winW / 2, b = wc + winW / 2;
-      if (a - cursor > 0.04) m.skinBox('skin', st.body, 0.09, WIN.y1 - WIN.y0, a - cursor, wx, (WIN.y0 + WIN.y1) / 2, (cursor + a) / 2, 0,0,0, 0.5);
+      if (a - cursor > 0.04) m.skinBox('skin', st.body, 0.09, wy1 - wy0, a - cursor, wx, (wy0 + wy1) / 2, (cursor + a) / 2, 0,0,0, 0.5);
       // 고무 몰딩 프레임 (사방)
       const fx = s * (W - 0.004);
-      m.box('matte', 0x14191d, 0.035, WIN.y1 - WIN.y0, 0.045, fx, (WIN.y0 + WIN.y1) / 2, a - 0.022);
-      m.box('matte', 0x14191d, 0.035, WIN.y1 - WIN.y0, 0.045, fx, (WIN.y0 + WIN.y1) / 2, b + 0.022);
-      m.box('matte', 0x14191d, 0.035, 0.045, winW + 0.09, fx, WIN.y1 + 0.022, wc);
-      m.box('matte', 0x14191d, 0.035, 0.045, winW + 0.09, fx, WIN.y0 - 0.022, wc);
-      m.box('metal', 0xb3bac0, 0.03, 0.02, winW + 0.09, fx, WIN.y1 + 0.048, wc);     // 은색 상단 트림
+      m.box('matte', 0x14191d, 0.035, wy1 - wy0, 0.045, fx, (wy0 + wy1) / 2, a - 0.022);
+      m.box('matte', 0x14191d, 0.035, wy1 - wy0, 0.045, fx, (wy0 + wy1) / 2, b + 0.022);
+      m.box('matte', 0x14191d, 0.035, 0.045, winW + 0.09, fx, wy1 + 0.022, wc);
+      m.box('matte', 0x14191d, 0.035, 0.045, winW + 0.09, fx, wy0 - 0.022, wc);
+      m.box('metal', 0xb3bac0, 0.03, 0.02, winW + 0.09, fx, wy1 + 0.048, wc);     // 은색 상단 트림
       // 유리 (투명 — 내부가 보임)
-      m.box('glass', 0xffffff, 0.014, WIN.y1 - WIN.y0, winW, s * (W - 0.012), (WIN.y0 + WIN.y1) / 2, wc);
+      m.box('glass', 0xffffff, 0.014, wy1 - wy0, winW, s * (W - 0.012), (wy0 + wy1) / 2, wc);
       cursor = b;
     }
-    if (zoneB - cursor > 0.04) m.skinBox('skin', st.body, 0.09, WIN.y1 - WIN.y0, zoneB - cursor, wx, (WIN.y0 + WIN.y1) / 2, (cursor + zoneB) / 2, 0,0,0, 0.5);
+    if (zoneB - cursor > 0.04) m.skinBox('skin', st.body, 0.09, wy1 - wy0, zoneB - cursor, wx, (wy0 + wy1) / 2, (cursor + zoneB) / 2, 0,0,0, 0.5);
   };
   const winCentersIn = (zA, zB, n, winW) => {
     const gap = (zB - zA - n * winW) / (n + 1);
@@ -1883,18 +2674,14 @@ function buildKtxConsist(kindKey, st, opts){
         m.box('cabin', SEATC ? SEATC.head : 0x8a6a48, 0.40, 0.10, 0.10, s * 0.80, 2.06, wz - 0.30);    // 헤드레스트
         if (SEATC) m.box('cabin', SEATC.head, 0.44, 0.66, 0.08, s * 0.80, 2.30, wz - 0.33);           // 하이백 셸(창문 너머로 보임)
       }
-      // 손님 실루엣 몇 명 (머리 + 어깨)
-      const paxCols = [0x4a5a70, 0x7a5a4a, 0x3d6a5a, 0x6a5a7a], paxZ = [-5.0, -2.1, 1.0, 3.9];
-      for (let pi = 0; pi < 4; pi++){
-        m.box('cabin', paxCols[pi], 0.42, 0.52, 0.30, s * 0.80, 1.72, paxZ[pi]);
-        m.sph('cabin', 0x2b2f36, 0.115, s * 0.80, 2.06, paxZ[pi]);
-      }
     }
+    // v3.8 파워카 승객실 — 고퀄리티 착석 승객 (머리·헤어·어깨·팔·다리 각도·옷 색 바리에이션)
+    addAmbientSeated(m, 'ktx', 0, { floorY: 1.05, lift: 0.10 });
     m.box('cabin', LITC ? LITC.wall : 0xdfe5e9, 2.5, 2.6, 0.08, 0, 2.3, -2.72);
     m.box('cabin', 0x8d979d, 0.75, 1.9, 0.05, 0, 1.95, -2.67);
     m.box('cabin', LITC ? LITC.wall : 0xdfe5e9, 2.5, 2.9, 0.08, 0, 2.3, 8.2);
-    // v3.7 앞 대차를 노즈 아래(차체 중심 +9.8m)로 전진 — 뒤 대차는 동력차 뒤끝(-6.0)으로
-    for (const bz of [10.2, -6.0]) addBogie(m, { bz, axles: [bz - 1.05, bz + 1.05], r: 0.43, frameCol: 0x24292d });
+    // v3.8 앞 대차를 v3.7(+10.2)보다 0.8m 뒤로(+9.4) — 노즈 물방울 곡면 아래 자연스러운 비례, 레일 접지 유지
+    for (const bz of [ZZX_BOGIE.front, -6.0]) addBogie(m, { bz, axles: [bz - 1.05, bz + 1.05], r: 0.43, frameCol: 0x24292d });
     m.box('matte', 0x2c3237, 1.9, 0.42, 2.4, 0, 0.62, 0.8);
     for (const ux of [-0.98, 0.98]) for (let k = 0; k < 6; k++) m.box('metal', 0x4b535a, 0.03, 0.36, 0.1, ux, 0.62, -0.2 + k * 0.4);
     addCylTo(m, 'metal', 0x6a7278, 0.12, 1.5, 10, 0.5, 0.5, 2.4, Math.PI / 2, 0, 0);
@@ -1929,17 +2716,22 @@ function buildKtxConsist(kindKey, st, opts){
   }
 
   /* ---------- 1..n-1번 칸: 고속 객차 (흰 몸체 + 창문 띠 + 양끝 파란 수직 띠) ---------- */
+  let specInfo = null;
   for (let ci = 1; ci < nCars; ci++){
     const car = new THREE.Group();
     car.position.z = -(ci + 0.5) * TRAIN_CAR_LEN;
     group.add(car);
     const m = new Merger();
     const isLast = ci === nCars - 1;
+    const spec = specialCarFor(COS, 'ktx', ci, nCars);
+    const isLounge = spec === 'lounge';
+    const WY0 = isLounge ? 2.22 : WIN.y0, WY1 = isLounge ? 3.08 : WIN.y1;
+    const wins = isLounge ? winCentersIn(-6.82, 6.82, 3, 3.30) : winCentersIn(-6.82, 6.82, 6, 1.42);
+    const kWinW = isLounge ? 3.30 : 1.42;
     for (const s of [-1, 1]){
       const sx = s * (W + 0.024);
-      // 흰색 중앙 벽 (창문 개구부): z -6.82 .. 6.82
-      const wins = winCentersIn(-6.82, 6.82, 6, 1.42);
-      addWindowedWall(m, s, -6.82, 6.82, wins, 1.42);
+      // 흰색 중앙 벽 (창문 개구부): z -6.82 .. 6.82  (v3.8 전망 라운지 칸은 파노라마 넓은 통창)
+      addWindowedWall(m, s, -6.82, 6.82, wins, kWinW, WY0, WY1);
       // 양끝: 문 위/뒤 흰 스킨 + 미드나잇 차콜 & 로즈 핑크 투톤 수직 도어 밴드 (문 + 차량 끝까지)
       for (const ez of [-endZ, endZ]){
         m.skinBox('skin', st.body, 0.09, topY - doorTop, doorW + 0.04, s * (W - 0.045), (topY + doorTop) / 2, ez, 0,0,0, 0.5);
@@ -1965,11 +2757,10 @@ function buildKtxConsist(kindKey, st, opts){
     m.box('cabin', LITC ? LITC.floor : 0x8a9299, 2.5, 0.05, L * 2 - 0.3, 0, 1.02, 0);
     m.box('cabin', LITC ? LITC.ceil : 0xe8edf1, 2.5, 0.05, L * 2 - 0.3, 0, 3.62, 0);
     for (const lx of [-0.55, 0.55]) m.box('emit', LITC ? LITC.emitA : 0xfff4dc, 0.22, 0.04, L * 1.75, lx, 3.57, 0);
-    const wins = winCentersIn(-6.82, 6.82, 6, 1.42);
     for (const s of [-1, 1]){
-      m.box('cabin', LITC ? LITC.wall : 0xdde3e8, 0.04, WIN.y0 - 1.02, L * 2 - 0.4, s * (W - 0.14), (WIN.y0 + 1.02) / 2, 0);
-      m.box('cabin', LITC ? LITC.wall : 0xdde3e8, 0.04, 3.58 - WIN.y1, L * 2 - 0.4, s * (W - 0.14), (WIN.y1 + 3.58) / 2, 0);
-      for (let k = 0; k < 9; k++){
+      m.box('cabin', LITC ? LITC.wall : 0xdde3e8, 0.04, Math.max(0.15, WY0 - 1.02), L * 2 - 0.4, s * (W - 0.14), (WY0 + 1.02) / 2, 0);
+      m.box('cabin', LITC ? LITC.wall : 0xdde3e8, 0.04, Math.max(0.15, 3.58 - WY1), L * 2 - 0.4, s * (W - 0.14), (WY1 + 3.58) / 2, 0);
+      if (!spec) for (let k = 0; k < 9; k++){
         const wz = -6.6 + k * 1.64;
         if (wz > 6.6) break;
         m.box('cabin', SEATC ? SEATC.cushion : 0x36406a, 0.56, 0.13, 0.56, s * 0.80, 1.36, wz);
@@ -1977,13 +2768,12 @@ function buildKtxConsist(kindKey, st, opts){
         m.box('cabin', SEATC ? SEATC.head : 0x8a6a48, 0.40, 0.10, 0.10, s * 0.80, 2.06, wz - 0.30);
         if (SEATC) m.box('cabin', SEATC.head, 0.44, 0.66, 0.08, s * 0.80, 2.30, wz - 0.33);
       }
-      for (const [pz, cs] of [[-4.2, 0x4a5a70], [-0.9, 0x7a5a4a], [2.6, 0x3d6a5a], [5.4, 0x6a5a7a]]){
-        m.box('cabin', cs, 0.42, 0.52, 0.30, s * 0.80, 1.72, pz);
-        m.sph('cabin', 0x2b2f36, 0.115, s * 0.80, 2.06, pz);
-      }
     }
-    // v3.7 뒤 동력차(마지막 칸)는 앞 동력차와 대칭: 뒤쪽 대차를 노즈 아래(-9.8)로 전진
-    const bogZs = isLast ? [-10.2, 6.0] : [6.0, -6.0];
+    if (spec){
+      addSpecialCarInterior(m, spec, { kind:'ktx', W, L, floorY: 1.05, topY: 3.60, winY0: WY0, winY1: WY1, winZs: wins, si: W - 0.14, zSpan: 6.5, lift: 0.10, ci, nCars });
+    } else addAmbientSeated(m, 'ktx', ci, { floorY: 1.05, lift: 0.10 });
+    // v3.8 뒤 동력차(마지막 칸)는 앞 동력차와 대칭: 뒤쪽 대차를 노즈 아래(-9.4)로 (앞 대차 +9.4 와 대칭)
+    const bogZs = isLast ? [-ZZX_BOGIE.front, 6.0] : [6.0, -6.0];
     for (const bz of bogZs) addBogie(m, { bz, axles: [bz - 1.05, bz + 1.05], r: 0.43, frameCol: 0x24292d });
     m.box('matte', 0x2c3237, 1.9, 0.42, 2.4, 0, 0.62, 0);
     for (const ux of [-0.98, 0.98]) for (let k = 0; k < 5; k++) m.box('metal', 0x4b535a, 0.03, 0.36, 0.1, ux, 0.62, -1.0 + k * 0.5);
@@ -1991,9 +2781,11 @@ function buildKtxConsist(kindKey, st, opts){
     if (!isLast) addEndWall(m, -L + 0.06, -1);
     addEndWall(m, L - 0.06, 1);
     // v3.7 객실 소품 (객차)
-    addCabinPropsToMerger(m, COS, { kind:'ktx', W, L, floorY, topY, winZs: wins, winY: 2.70, winH: 0.60, cabinZ: [-8.3, 8.3], ci, nCars });
-
+    addCabinPropsToMerger(m, COS, { kind:'ktx', W, L, floorY, topY, winZs: wins, winY: (WY0 + WY1) / 2, winH: WY1 - WY0, cabinZ: [-8.3, 8.3], ci, nCars });
+    let spSigns = 0;
+    if (spec) spSigns = addSpecialCarExterior(m, car, spec, { kind:'ktx', W, L, floorY, topY, winY0: WY0, winY1: WY1, ci, nCars });
     m.build(car, mats);
+    if (spec){ specInfo = { id: spec, ci, z: -(ci + 0.5) * TRAIN_CAR_LEN, signMeshes: spSigns, winCount: wins.length, winSpan: +kWinW.toFixed(2), winH: +(WY1 - WY0).toFixed(2) }; }
     // v3.7 꾸미기: 객실 소품 메시 + 외관 포인트 장식 (뒤 동력차에도 스포일러 대칭)
     addCabinPropMeshes(car, COS, { topY, L, boardZs: [[-8.42, 0], [8.42, Math.PI]] }, ledMat);
     addCarTrim(car, COS, { kind:'ktx', W, L, roofTop, topY, floorY, ci, nCars, spoilerZ: isLast ? -3.9 : null });
@@ -2066,11 +2858,17 @@ function buildKtxConsist(kindKey, st, opts){
     singleShell: true, faceCap: false, len: ZZX_NOSE.len, tipY: ZZX_NOSE.tipY, tipZ: +(KTX_FACE.tipZ - ZZX_NOSE.base).toFixed(3),
     topY: ZZX_NOSE.topY, botY: ZZX_NOSE.botY, chinY: ZZX_NOSE.chinY, rx: ZZX_NOSE.rx, rake: ZZX_NOSE.rake,
     mesh: _ktxNoseMeshInfo, texSize: 1024, headlights: 2, wipers: KTX_TGV.wipers,
-    frontBogieZ: 10.2, rearBogieZ: -6.0, tailBogieZ: -10.2, tailBogieXtra: 6.0,
+    frontBogieZ: ZZX_BOGIE.front, rearBogieZ: ZZX_BOGIE.rear, tailBogieZ: ZZX_BOGIE.tail, tailBogieXtra: ZZX_BOGIE.tailOther,
     nCars: nCars, doorLeaves: doors.length, gangwayRibs: GW.ribs * (nCars - 1),
     livery: 'zzx-rose-charcoal', brand: 'ZZX-01', frontNum: '01'
   };
-  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex], doorOffsets, style: 'ktx', lightGlows, v33, v35, v37 };
+  const v38 = {
+    nose: 'tgv-droplet-v38', base: 'tgv-droplet-v37', faceRefined: true, beltTaper: true, texSize: 1024,
+    windshield: KTX_TGV.windshield, mask: KTX_TGV.mask, drl: KTX_TGV.drl, headlights: KTX_TGV.headlights, ledCenter: KTX_TGV.ledCenter,
+    bogie: { front: ZZX_BOGIE.front, rear: ZZX_BOGIE.rear, tail: ZZX_BOGIE.tail, tailOther: ZZX_BOGIE.tailOther, v37Front: ZZX_BOGIE.v37Front, shift: ZZX_BOGIE.shift },
+    specialCar: specInfo ? specInfo.id : 'std'
+  };
+  return { group, frontDetails, doors, doorMat, length: nCars * TRAIN_CAR_LEN, kind: kindKey, nCars, textures: [T.ledTex, T.frontLedTex], doorOffsets, style: 'ktx', lightGlows, v33, v35, v37, v38, specialCar: specInfo };
 }
 
 /* ============================================================
