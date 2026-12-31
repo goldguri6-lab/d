@@ -1,6 +1,61 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- GA4 play-time measurement (Zzindo Games) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-TSGNR1ZEGZ"></script>
+<script>
+(function () {
+  var GA_ID = 'G-TSGNR1ZEGZ';
+  var GAME_ID = 'one-more-dungeon';
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { window.dataLayer.push(arguments); }
+  gtag('js', new Date());
+  gtag('config', GA_ID, { game_id: GAME_ID, cookie_flags: 'SameSite=None;Secure' });
+  gtag('event', 'game_open', { game_id: GAME_ID });
+  try {
+    var MAX_MS = 3600000; /* 60-minute cap */
+    var elapsed = 0;
+    var last = Date.now();
+    var visible = document.visibilityState === 'visible';
+    var lastEndSec = -1;
+    var hbTimer = null;
+    function accrue() {
+      var now = Date.now();
+      if (visible) elapsed += Math.max(0, now - last);
+      last = now;
+      if (elapsed > MAX_MS) elapsed = MAX_MS;
+    }
+    function secs() { return Math.round(elapsed / 1000); }
+    function beat() {
+      accrue();
+      var s = secs();
+      if (document.visibilityState !== 'visible' || s <= 0) return;
+      gtag('event', 'game_heartbeat', { game_id: GAME_ID, elapsed_sec: s });
+      if (elapsed >= MAX_MS && hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+    }
+    function endSession() {
+      accrue();
+      var s = secs();
+      if (s <= 0 || s === lastEndSec) return;
+      lastEndSec = s;
+      gtag('event', 'game_session_end', { game_id: GAME_ID, elapsed_sec: s, transport_type: 'beacon' });
+    }
+    hbTimer = setInterval(beat, 30000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        endSession();
+        visible = false;
+      } else if (document.visibilityState === 'visible') {
+        visible = true;
+        last = Date.now();
+        lastEndSec = -1;
+      }
+    });
+    window.addEventListener('pagehide', endSession);
+  } catch (e) {}
+})();
+</script>
+
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#070912">
