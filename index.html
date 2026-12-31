@@ -3225,6 +3225,216 @@
       visibility: hidden;
       pointer-events: none;
     }
+
+    /* ===== 스포트라이트 튜토리얼 (부산 메트로 3D v3.6 방식) =====
+       화면 전체를 어두운 반투명 막으로 덮고, 지금 눌러야 할 컨트롤 하나만
+       환하게 뚫린 구멍(spotlight)으로 보여 준다. */
+    #tutSpot {
+      position: absolute;
+      inset: 0;
+      z-index: 9;
+      pointer-events: none;
+      overflow: hidden;
+      display: none;
+    }
+
+    #tutSpot.on { display: block; }
+
+    #tutSpotHole {
+      position: absolute;
+      border-radius: 18px;
+      box-shadow: 0 0 0 9999px rgba(2, 4, 10, 0.8);
+      transition: left 0.2s ease, top 0.2s ease, width 0.2s ease, height 0.2s ease;
+    }
+
+    #tutSpotRing {
+      position: absolute;
+      border-radius: 18px;
+      border: 2px solid #ffe1c2;
+      box-shadow: 0 0 0 0 rgba(255, 150, 90, 0.9), 0 0 20px 4px rgba(255, 150, 90, 0.7), inset 0 0 14px rgba(255, 150, 90, 0.4);
+      animation: tutSpotPulse 1.1s ease-in-out infinite;
+      transition: left 0.2s ease, top 0.2s ease, width 0.2s ease, height 0.2s ease;
+    }
+
+    @keyframes tutSpotPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 150, 90, 0.9), 0 0 16px 2px rgba(255, 150, 90, 0.55), inset 0 0 10px rgba(255, 150, 90, 0.3); }
+      50% { box-shadow: 0 0 0 8px rgba(255, 150, 90, 0), 0 0 28px 6px rgba(255, 150, 90, 0.8), inset 0 0 16px rgba(255, 170, 110, 0.5); }
+    }
+
+    #tutSpot.done #tutSpotRing {
+      border-color: #b9ffdb;
+      animation: none;
+      box-shadow: 0 0 0 0 rgba(120, 255, 185, 0.85), 0 0 26px 5px rgba(120, 255, 185, 0.75), inset 0 0 16px rgba(120, 255, 185, 0.45);
+    }
+
+    #tutSpot.done #tutSpotCall::after { content: " \2713"; color: #9dffc8; }
+
+    /* 데스크톱(키보드·마우스) 단계에서 비추는 가상 키캡 */
+    #tutSpotKey {
+      position: absolute;
+      left: 50%;
+      top: 60%;
+      transform: translate(-50%, -50%);
+      padding: 14px 26px;
+      border-radius: 16px;
+      font-weight: 900;
+      font-size: clamp(20px, 4.4vw, 34px);
+      letter-spacing: 0.1em;
+      color: #ffe9d2;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+      white-space: nowrap;
+      display: none;
+    }
+
+    #tutSpotKey.on { display: block; }
+
+    /* 시점 돌리기 단계에서 비추는 화면 중앙 드래그 영역 */
+    #tutSpotZone {
+      position: absolute;
+      left: 50%;
+      top: 42%;
+      transform: translate(-50%, -50%);
+      width: min(64vw, 560px);
+      height: min(30vh, 240px);
+      border-radius: 22px;
+      display: none;
+    }
+
+    #tutSpotZone.on { display: block; }
+
+    #tutSpotTip {
+      position: absolute;
+      max-width: min(300px, calc(100vw - 24px));
+      padding: 10px 14px 11px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 190, 130, 0.78);
+      background: linear-gradient(180deg, rgba(46, 23, 12, 0.97), rgba(14, 8, 6, 0.97));
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 120, 60, 0.28);
+      color: #fff;
+      pointer-events: auto;
+      text-align: center;
+    }
+
+    #tutSpot.done #tutSpotTip { border-color: rgba(120, 255, 185, 0.8); }
+
+    .tutTipTop {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    #tutSpotCount {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: #ffd0a6;
+    }
+
+    #tutSpotBar {
+      flex: 0 1 110px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    #tutSpotBarFill {
+      display: block;
+      height: 100%;
+      width: 20%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #ff8a5c, #ffd08a);
+      transition: width 0.25s ease;
+    }
+
+    #tutSpotCall {
+      font-size: clamp(18px, 4.4vw, 24px);
+      font-weight: 900;
+      line-height: 1.12;
+      color: #ffe1c2;
+      text-shadow: 0 0 14px rgba(255, 140, 80, 0.5);
+    }
+
+    #tutSpotDesc {
+      margin-top: 4px;
+      font-size: 12px;
+      line-height: 1.35;
+      color: rgba(255, 240, 228, 0.94);
+      white-space: normal;
+    }
+
+    .tutTipBtns {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    #tutSpotSkip,
+    #tutSpotDone {
+      min-height: 26px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      pointer-events: auto;
+      touch-action: manipulation;
+    }
+
+    #tutSpotSkip {
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      background: rgba(255, 255, 255, 0.1);
+      color: #f2e8df;
+    }
+
+    #tutSpotSkip:hover { border-color: rgba(255, 255, 255, 0.6); }
+
+    #tutSpotDone {
+      border: 1px solid rgba(255, 190, 120, 0.7);
+      background: linear-gradient(180deg, rgba(255, 150, 90, 0.5), rgba(255, 120, 60, 0.28));
+      color: #fff3e2;
+    }
+
+    #tutSpotDone[hidden] { display: none; }
+
+    #tutSpotArrow {
+      position: absolute;
+      width: 0;
+      height: 0;
+      filter: drop-shadow(0 0 6px rgba(255, 150, 90, 0.85));
+    }
+
+    #tutSpotArrow.down {
+      border-left: 10px solid transparent;
+      border-right: 10px solid transparent;
+      border-top: 13px solid #ffc9a0;
+      animation: tutSpotDown 0.7s ease-in-out infinite;
+    }
+
+    #tutSpotArrow.up {
+      border-left: 10px solid transparent;
+      border-right: 10px solid transparent;
+      border-bottom: 13px solid #ffc9a0;
+      animation: tutSpotUp 0.7s ease-in-out infinite;
+    }
+
+    @keyframes tutSpotDown {
+      0%, 100% { transform: translateY(-3px); }
+      50% { transform: translateY(3px); }
+    }
+
+    @keyframes tutSpotUp {
+      0%, 100% { transform: translateY(3px); }
+      50% { transform: translateY(-3px); }
+    }
+
+    #tutSpot.done #tutSpotArrow.down { border-top-color: #b9ffdb; }
+    #tutSpot.done #tutSpotArrow.up { border-bottom-color: #b9ffdb; }
   </style>
 </head>
 <body class="menu-open">
@@ -3421,6 +3631,22 @@ Once you start, click the screen to lock the mouse, then walk up to the NPC for 
       </div>
       <div id="tutorialBody">Click the screen and the fight begins.
 Move with WASD and click to attack.</div>
+    </div>
+    <div id="tutSpot" aria-hidden="true">
+      <div id="tutSpotHole"></div>
+      <div id="tutSpotZone"></div>
+      <div id="tutSpotKey"></div>
+      <div id="tutSpotRing"></div>
+      <div id="tutSpotTip" role="status" aria-live="polite">
+        <div class="tutTipTop"><span id="tutSpotCount">1 / 5</span><span id="tutSpotBar"><i id="tutSpotBarFill"></i></span></div>
+        <div id="tutSpotCall">Move!</div>
+        <div id="tutSpotDesc">Push the left joystick to move.</div>
+        <div class="tutTipBtns">
+          <button id="tutSpotDone" type="button" hidden>DONE</button>
+          <button id="tutSpotSkip" type="button">SKIP</button>
+        </div>
+      </div>
+      <div id="tutSpotArrow" class="down"></div>
     </div>
     <div id="topLeft">
       <div class="hudHead">
@@ -4393,8 +4619,10 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
       crosshair.style.opacity = TEMPORARY_2D_MODE ? "0" : "1";
       document.body.classList.remove("menu-open");
       startScreen.classList.add("hidden");
-      if (!startInteractiveTutorial()) {
+      // 매번 새 판 시작(START) 때마다 저장된 완료 기록과 무관하게 1단계 스포트라이트 튜토리얼을 다시 시작한다.
+      if (!startInteractiveTutorial(true)) {
         tutorialPanel.classList.add("hidden");
+        hideTutorialSpotlight();
       }
       showCenterText(TEMPORARY_2D_MODE ? "임시 2D 모드 시작" : "화면 클릭으로 전투 시작", 1400);
     }
@@ -5903,6 +6131,12 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
       if (event.code === "Escape") {
         event.preventDefault();
         if (PVP.active) return;
+        // 스포트라이트 튜토리얼 중에는 ESC 가 스탯 패널을 열지 않고 마우스 고정 해제만 하도록 둔다
+        // (고정이 풀린 뒤 SKIP·DONE 버튼을 바로 누를 수 있게).
+        if (isInteractiveTutorialRunning()) {
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          return;
+        }
         toggleStatUpgradePanel();
         return;
       }
@@ -12224,32 +12458,42 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
       {
         id: "move",
         title: "1단계 · 이동하기",
+        callout: ["이동!", "Move!"],
         pc: "W A S D 키를 눌러 안전 광장을 걸어 보세요.",
-        touch: "왼쪽 조이스틱을 밀어 이동해 보세요."
+        touch: "왼쪽 조이스틱을 밀어 이동해 보세요.",
+        spot: { touch: { sel: "#touchStick", radius: "50%" }, pc: { key: "W A S D" } }
       },
       {
         id: "look",
         title: "2단계 · 시점 돌리기",
+        callout: ["시점!", "Look!"],
         pc: "화면을 클릭해 마우스를 고정한 뒤 마우스를 움직여 시점을 돌려 보세요.",
-        touch: "화면을 드래그해 시점을 돌려 보세요."
+        touch: "화면을 드래그해 시점을 돌려 보세요.",
+        spot: { touch: { zone: true }, pc: { zone: true } }
       },
       {
         id: "attack",
         title: "3단계 · 기본 공격",
+        callout: ["공격!", "Attack!"],
         pc: "좌클릭으로 기본 공격을 한 번 사용해 보세요.",
-        touch: "오른쪽 공격 버튼을 눌러 기본 공격을 사용해 보세요."
+        touch: "오른쪽 공격 버튼을 눌러 기본 공격을 사용해 보세요.",
+        spot: { touch: { sel: "#touchAttack", radius: "50%" }, pc: { key: "LEFT CLICK" } }
       },
       {
         id: "skill",
         title: "4단계 · 주술 스킬",
+        callout: ["스킬!", "Skill!"],
         pc: "숫자키 1~5 중 하나를 눌러 스킬을 발동해 보세요.",
-        touch: "오른쪽 스킬 1~5 버튼 중 하나를 눌러 보세요."
+        touch: "오른쪽 스킬 1~5 버튼 중 하나를 눌러 보세요.",
+        spot: { touch: { sel: "#touchSkills", radius: "16px" }, pc: { key: "1 2 3 4 5" } }
       },
       {
         id: "quest",
         title: "5단계 · 퀘스트 시작하기",
+        callout: ["퀘스트!", "Quest!"],
         pc: "Q로 퀘스트 안내를 켜고, NPC 앞에서 E를 눌러 대화하세요.",
-        touch: "NPC에게 다가가 '대화' 버튼을 누르세요."
+        touch: "NPC에게 다가가 '대화' 버튼을 누르세요.",
+        spot: { touch: { sel: "#touchInteract", radius: "50%" }, pc: { key: "Q / E" } }
       }
     ];
 
@@ -12363,12 +12607,14 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
       interactiveTutorial.stepDone = false;
       interactiveTutorial.completing = true;
       markInteractiveTutorialDone();
+      hideTutorialSpotlight();
       tutorialPanel.classList.add("tut-interactive");
       tutorialPanel.classList.remove("hidden", "tut-step-done");
       renderInteractiveTutorial();
       showCenterText("튜토리얼 완료!", 1600);
       interactiveTutorial.hideTimer = window.setTimeout(() => {
         interactiveTutorial.completing = false;
+        hideTutorialSpotlight();
         tutorialPanel.classList.add("hidden");
         tutorialPanel.classList.remove("tut-interactive", "tut-step-done");
       }, 2800);
@@ -12379,6 +12625,7 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
       interactiveTutorial.active = false;
       interactiveTutorial.stepDone = false;
       interactiveTutorial.completing = false;
+      hideTutorialSpotlight();
       tutorialPanel.classList.add("hidden");
       tutorialPanel.classList.remove("tut-interactive", "tut-step-done");
     }
@@ -12431,45 +12678,206 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
 
     function renderInteractiveTutorial() {
       if (!interactiveTutorial.active && !interactiveTutorial.completing) return;
-      tutorialTitle.textContent = T("인터랙티브 튜토리얼");
       if (interactiveTutorial.completing) {
+        // 완료 카드: 스포트라이트를 끄고 기존 완료 패널을 잠깐 보여 준다.
+        hideTutorialSpotlight();
+        tutorialTitle.textContent = T("인터랙티브 튜토리얼");
         tutorialBody.innerHTML =
           '<div class="tutCompleteBody">' +
             '<span class="tutDoneCheck">✓</span>' +
             '<div class="tutStepTitle">' + T("튜토리얼 완료!") + "</div>" +
             '<div class="tutStepDesc">' + T("이제 NPC에게 다가가 퀘스트를 시작하고, 스킬 1~5로 주령을 토벌해 보세요.") + "</div>" +
           "</div>";
+        tutorialPanel.classList.remove("hidden");
         return;
       }
-      const total = INTERACTIVE_TUTORIAL_STEPS.length;
+      // 진행 중에는 큰 패널 대신, 지금 눌러야 할 컨트롤 하나만 비추는 스포트라이트 말풍선을 쓴다.
+      tutorialPanel.classList.add("hidden");
+      renderTutorialSpotlight();
+    }
+
+    /* =========================================================================
+       스포트라이트 튜토리얼 (부산 메트로 3D v3.6 방식)
+       - 화면 전체를 어두운 반투명 막으로 덮고, 지금 눌러야 할 버튼(또는 조이스틱) 하나만
+         환하게 뚫린 구멍으로 보여 준다. (box-shadow 9999px 로 구멍을 뚫는다)
+       - 그 컨트롤 + 이동 조이스틱 + 화면(캔버스) + SKIP/DONE 버튼에만 입력이 통과하고,
+         나머지 버튼은 capture 단계에서 막아 실수로 눌리지 않는다.
+       ========================================================================= */
+    const tutorialSpot = {
+      root: document.getElementById("tutSpot"),
+      hole: document.getElementById("tutSpotHole"),
+      ring: document.getElementById("tutSpotRing"),
+      zone: document.getElementById("tutSpotZone"),
+      key: document.getElementById("tutSpotKey"),
+      tip: document.getElementById("tutSpotTip"),
+      arrow: document.getElementById("tutSpotArrow"),
+      count: document.getElementById("tutSpotCount"),
+      bar: document.getElementById("tutSpotBarFill"),
+      call: document.getElementById("tutSpotCall"),
+      desc: document.getElementById("tutSpotDesc"),
+      doneBtn: document.getElementById("tutSpotDone"),
+      skipBtn: document.getElementById("tutSpotSkip"),
+      targetEl: null,
+      shown: false
+    };
+
+    function tutorialSpotSpec(step) {
+      if (!step || !step.spot) return null;
+      return TOUCH_MODE ? step.spot.touch : step.spot.pc;
+    }
+
+    // 현재 단계가 비출 대상(실제 DOM 컨트롤 또는 가상 키캡·드래그 영역)을 돌려준다.
+    function resolveTutorialSpotTarget(step) {
+      const spec = tutorialSpotSpec(step);
+      if (!spec) return null;
+      if (spec.sel) {
+        const el = document.querySelector(spec.sel);
+        return el ? { el, radius: spec.radius || "18px" } : null;
+      }
+      if (spec.key) {
+        tutorialSpot.key.textContent = spec.key;
+        tutorialSpot.key.classList.add("on");
+        return { el: tutorialSpot.key, radius: "16px" };
+      }
+      if (spec.zone) {
+        tutorialSpot.zone.classList.add("on");
+        return { el: tutorialSpot.zone, radius: "22px" };
+      }
+      return null;
+    }
+
+    function hideTutorialSpotlight() {
+      if (!tutorialSpot.root) return;
+      tutorialSpot.shown = false;
+      tutorialSpot.targetEl = null;
+      tutorialSpot.root.classList.remove("on", "done");
+      tutorialSpot.root.setAttribute("aria-hidden", "true");
+      tutorialSpot.key.classList.remove("on");
+      tutorialSpot.zone.classList.remove("on");
+    }
+
+    function updateTutorialSpotlight() {
+      if (!interactiveTutorial.active || !tutorialSpot.shown) return;
       const step = INTERACTIVE_TUTORIAL_STEPS[interactiveTutorial.stepIndex];
-      if (!step) return;
+      const target = resolveTutorialSpotTarget(step);
+      if (!target || !target.el) return;
+      tutorialSpot.targetEl = target.el;
+      const r = target.el.getBoundingClientRect();
+      const vw = window.innerWidth, vh = window.innerHeight;
+      if (r.width < 2 || r.height < 2 || r.right <= 0 || r.bottom <= 0 || r.left >= vw || r.top >= vh) {
+        // 대상이 숨겨졌거나 화면 밖이면(패널 열림 등) 구멍만 잠시 감춘다.
+        tutorialSpot.hole.style.opacity = "0";
+        tutorialSpot.ring.style.opacity = "0";
+        return;
+      }
+      tutorialSpot.hole.style.opacity = "";
+      tutorialSpot.ring.style.opacity = "";
+      const pad = 6;
+      const x = Math.round(r.left - pad), y = Math.round(r.top - pad);
+      const w = Math.round(r.width + pad * 2), h = Math.round(r.height + pad * 2);
+      for (const el of [tutorialSpot.hole, tutorialSpot.ring]) {
+        el.style.left = x + "px";
+        el.style.top = y + "px";
+        el.style.width = w + "px";
+        el.style.height = h + "px";
+        el.style.borderRadius = target.radius;
+      }
+      // 말풍선: 구멍 위에 자리가 있으면 위(화살표 ↓), 없으면 아래(화살표 ↑)
+      const tip = tutorialSpot.tip, ar = tutorialSpot.arrow;
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      const cx = Math.max(30, Math.min(vw - 30, r.left + r.width / 2));
+      const tx = Math.max(8, Math.min(vw - tw - 8, r.left + r.width / 2 - tw / 2));
+      let ty;
+      if (y - th - 30 >= 8) {
+        ty = y - th - 30;
+        ar.className = "down";
+        ar.style.top = (y - 21) + "px";
+      } else if (y + h + 30 + th <= vh - 8) {
+        ty = y + h + 30;
+        ar.className = "up";
+        ar.style.top = (y + h + 7) + "px";
+      } else {
+        ty = Math.max(8, y - th - 14);
+        ar.className = "down";
+        ar.style.top = Math.max(8, y - 21) + "px";
+      }
+      ar.style.left = Math.round(Math.max(14, Math.min(vw - 34, cx - 10))) + "px";
+      tip.style.left = Math.round(tx) + "px";
+      tip.style.top = Math.round(ty) + "px";
+      tutorialSpot.root.dataset.step = String(interactiveTutorial.stepIndex + 1);
+      tutorialSpot.root.dataset.target = (tutorialSpotSpec(step) || {}).sel || "virtual";
+      tutorialSpot.root.dataset.rect = [x, y, w, h].join(",");
+    }
+
+    function renderTutorialSpotlight() {
+      const step = INTERACTIVE_TUTORIAL_STEPS[interactiveTutorial.stepIndex];
+      if (!step) { hideTutorialSpotlight(); return; }
+      const total = INTERACTIVE_TUTORIAL_STEPS.length;
       const done = interactiveTutorial.stepDone;
       const progress = Math.round(((interactiveTutorial.stepIndex + (done ? 1 : 0)) / total) * 100);
-      const desc = TOUCH_MODE ? step.touch : step.pc;
-      let html = "";
-      html += '<div class="tutStepTop"><span class="tutStepCount">' + (interactiveTutorial.stepIndex + 1) + " / " + total + "</span>";
-      if (done) {
-        html += '<span class="tutDoneBadge"><span class="tutDoneCheck">✓</span>' + T("완료!") + "</span>";
-      }
-      html += "</div>";
-      html += '<div class="tutProgress"><span class="tutProgressFill" style="width:' + progress + '%"></span></div>';
-      html += '<div class="tutStepTitle">' + T(step.title) + "</div>";
-      html += '<div class="tutStepDesc">' + T(desc) + "</div>";
-      if (!done) {
-        html += '<div class="tutStepActions">';
-        if (step.id === "quest") {
-          html += '<button id="tutorialDoneBtn" class="tutBtn primary" type="button">' + T("완료") + "</button>";
-        }
-        html += '<button id="tutorialSkipBtn" class="tutBtn" type="button">' + T("건너뛰기") + "</button>";
-        html += "</div>";
-      }
-      tutorialBody.innerHTML = html;
-      const skipButton = document.getElementById("tutorialSkipBtn");
-      if (skipButton) skipButton.onclick = () => skipInteractiveTutorial();
-      const doneButton = document.getElementById("tutorialDoneBtn");
-      if (doneButton) doneButton.onclick = () => finishInteractiveTutorial();
+      tutorialSpot.count.textContent = (interactiveTutorial.stepIndex + 1) + " / " + total;
+      tutorialSpot.bar.style.width = progress + "%";
+      tutorialSpot.call.textContent = Array.isArray(step.callout) ? L(step.callout[0], step.callout[1]) : "";
+      tutorialSpot.desc.textContent = T(TOUCH_MODE ? step.touch : step.pc);
+      tutorialSpot.doneBtn.hidden = !(step.id === "quest" && !done);
+      tutorialSpot.doneBtn.textContent = L("완료", "DONE");
+      tutorialSpot.skipBtn.textContent = L("건너뛰기", "SKIP");
+      tutorialSpot.root.classList.toggle("done", done);
+      tutorialSpot.root.classList.add("on");
+      tutorialSpot.root.setAttribute("aria-hidden", "false");
+      tutorialSpot.shown = true;
+      tutorialSpot.targetEl = null;
+      tutorialSpot.key.classList.remove("on");
+      tutorialSpot.zone.classList.remove("on");
+      updateTutorialSpotlight();
+      window.requestAnimationFrame(() => {
+        try { updateTutorialSpotlight(); } catch (error) { /* ignore */ }
+      });
     }
+
+    if (tutorialSpot.skipBtn) {
+      tutorialSpot.skipBtn.addEventListener("click", () => skipInteractiveTutorial());
+    }
+    if (tutorialSpot.doneBtn) {
+      tutorialSpot.doneBtn.addEventListener("click", () => finishInteractiveTutorial());
+    }
+
+    // 튜토리얼 중에는 비추는 컨트롤 · 이동 조이스틱 · 화면(캔버스) · SKIP/DONE · 컷신 스킵에만 입력을 통과시킨다.
+    function isTutorialInputAllowed(event) {
+      if (!interactiveTutorial.active) return true;
+      const target = event.target;
+      if (!target || !target.closest) return true;
+      if (target === renderer.domElement) return true;
+      if (target.closest("#tutSpot")) return true;
+      if (target.closest("#touchStick")) return true;
+      if (target.closest("#cutsceneLayer")) return true;
+      if (target.closest("#statUpgradePanel, #characterPanel, #inventoryPanel, #shopPanel, #questChoicePanel")) return true;
+      const spotTarget = tutorialSpot.targetEl;
+      if (spotTarget && (target === spotTarget || (spotTarget.contains && spotTarget.contains(target)))) return true;
+      return false;
+    }
+
+    ["pointerdown", "mousedown", "touchstart", "click"].forEach((type) => {
+      window.addEventListener(
+        type,
+        (event) => {
+          if (isTutorialInputAllowed(event)) return;
+          event.stopPropagation();
+          if (event.cancelable) event.preventDefault();
+        },
+        true
+      );
+    });
+
+    // 레이아웃(회전·리사이즈·패널 열림)이 바뀌어도 구멍 위치를 계속 맞춘다.
+    window.setInterval(() => {
+      if (interactiveTutorial.active && tutorialSpot.shown) updateTutorialSpotlight();
+    }, 250);
+
+    document.addEventListener("bfa:langchange", () => {
+      if (isInteractiveTutorialRunning()) renderInteractiveTutorial();
+    });
+
 
     function respawnPlayer() {
       state.isDead = false;
@@ -15037,7 +15445,25 @@ On mobile you can also open this with the 'Stats' button at the bottom right.</d
           stepId: (INTERACTIVE_TUTORIAL_STEPS[interactiveTutorial.stepIndex] || {}).id || "",
           stepDone: interactiveTutorial.stepDone,
           done: isInteractiveTutorialDone()
-        })
+        }),
+        spot: () => {
+          const root = document.getElementById("tutSpot");
+          if (!root || !root.classList.contains("on")) return { shown: false, active: interactiveTutorial.active };
+          const hole = tutorialSpot.hole.getBoundingClientRect();
+          const tip = tutorialSpot.tip.getBoundingClientRect();
+          return {
+            shown: true,
+            step: interactiveTutorial.stepIndex + 1,
+            target: root.dataset.target || "",
+            rect: [Math.round(hole.left), Math.round(hole.top), Math.round(hole.width), Math.round(hole.height)],
+            callout: tutorialSpot.call.textContent,
+            tip: tutorialSpot.desc.textContent,
+            tipRect: [Math.round(tip.left), Math.round(tip.top), Math.round(tip.width), Math.round(tip.height)],
+            skipLabel: tutorialSpot.skipBtn.textContent,
+            doneVisible: !tutorialSpot.doneBtn.hidden,
+            stepDone: interactiveTutorial.stepDone
+          };
+        }
       },
       triggerCutscene: () => startSukunaUnlockCutscene(),
       advanceCutscene: (seconds) => {
