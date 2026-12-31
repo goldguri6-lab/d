@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<!-- GA4 play-time measurement (Zzindo Games) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-TSGNR1ZEGZ"></script>
+<script>
+(function () {
+  var GA_ID = 'G-TSGNR1ZEGZ';
+  var GAME_ID = 'strike-launch';
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { window.dataLayer.push(arguments); }
+  gtag('js', new Date());
+  gtag('config', GA_ID, { game_id: GAME_ID, cookie_flags: 'SameSite=None;Secure' });
+  gtag('event', 'game_open', { game_id: GAME_ID });
+  try {
+    var MAX_MS = 3600000; /* 60-minute cap */
+    var elapsed = 0;
+    var last = Date.now();
+    var visible = document.visibilityState === 'visible';
+    var lastEndSec = -1;
+    var hbTimer = null;
+    function accrue() {
+      var now = Date.now();
+      if (visible) elapsed += Math.max(0, now - last);
+      last = now;
+      if (elapsed > MAX_MS) elapsed = MAX_MS;
+    }
+    function secs() { return Math.round(elapsed / 1000); }
+    function beat() {
+      accrue();
+      var s = secs();
+      if (document.visibilityState !== 'visible' || s <= 0) return;
+      gtag('event', 'game_heartbeat', { game_id: GAME_ID, elapsed_sec: s });
+      if (elapsed >= MAX_MS && hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+    }
+    function endSession() {
+      accrue();
+      var s = secs();
+      if (s <= 0 || s === lastEndSec) return;
+      lastEndSec = s;
+      gtag('event', 'game_session_end', { game_id: GAME_ID, elapsed_sec: s, transport_type: 'beacon' });
+    }
+    hbTimer = setInterval(beat, 30000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        endSession();
+        visible = false;
+      } else if (document.visibilityState === 'visible') {
+        visible = true;
+        last = Date.now();
+        lastEndSec = -1;
+      }
+    });
+    window.addEventListener('pagehide', endSession);
+  } catch (e) {}
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050914">
+<title>스타이크:출시 — STRIKE:LAUNCH</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div id="vignette"></div>
+
+  <!-- ================= 격납고 / 타이틀 ================= -->
+  <section id="screen-hangar" class="screen">
+    <header class="hg-top">
+      <div class="hg-logo">
+        <div class="hg-logo-en">STRIKE <i>:</i> LAUNCH</div>
+        <h1>스타이크<span>:</span>출시</h1>
+        <p>3D MECHA ACTION IN OUTER SPACE</p>
+      </div>
+      <div class="hg-top-right">
+        <div class="credit-chip">보급 크레딧 <b id="hCredits">0</b> C</div>
+        <div class="owned-chip">보유 기체 <b id="hOwned">6</b> / 36</div>
+      </div>
+    </header>
+    <aside class="hg-left glass">
+      <div class="panel-title">HANGAR <span class="pt-sub">기체 격납고 · 36 UNITS</span></div>
+      <div class="tabs" id="unitTabs"></div>
+      <div class="unit-list" id="unitList"></div>
+    </aside>
+    <aside class="hg-right glass" id="unitDetail"></aside>
+    <div class="hg-actions">
+      <button id="btnGacha" class="btn gold">✦ 보급 / 뽑기</button>
+      <button id="btnMissions" class="btn">임무 선택</button>
+      <button id="btnSettings" class="btn ghost">⚙ 설정</button>
+    </div>
+    <div class="hg-hint">기체 카드를 눌러 3D 격납고에서 확인 · 화면 드래그로 회전</div>
+  </section>
+
+  <!-- ================= 임무 선택 ================= -->
+  <section id="screen-missions" class="screen hide">
+    <div class="ms-panel glass">
+      <div class="ms-head">
+        <button id="btnMsBack" class="btn tiny">← 격납고</button>
+        <h2>임무 선택 <small>MISSION SELECT</small></h2>
+        <div class="credit-chip">크레딧 <b id="mCredits">0</b> C</div>
+      </div>
+      <div class="ms-list" id="missionList"></div>
+    </div>
+    <div class="ms-detail glass" id="missionDetail"></div>
+    <div class="ms-unitbadge" id="msUnitBadge"></div>
+  </section>
+
+  <!-- ================= 보급 / 뽑기 (가챠) ================= -->
+  <section id="screen-gacha" class="screen hide">
+    <div id="gachaIdle">
+      <div class="gacha-banner glass">
+        <div class="gb-sub">SUPPLY CATAPULT · NEWTYPE GACHA</div>
+        <h2>보급 사출 게이트</h2>
+        <p class="gb-desc">사출 게이트가 열리고 무작위 기체가 강하합니다.<br>미션 보상 크레딧으로 <b>1회 / 10연 뽑기</b>에 도전하세요!</p>
+        <div class="rate-row" id="rateRow"></div>
+        <div class="gacha-owned">보유 기체 <b id="gOwned">6</b> / 36 &nbsp;·&nbsp; 보급 크레딧 <b id="gCredits">0</b> C</div>
+        <div class="gacha-btns">
+          <button id="btnPull1" class="btn gold">1회 뽑기 <small>150 C</small></button>
+          <button id="btnPull10" class="btn gold big">10연 뽑기 <small>1,350 C · SR 이상 1기 확정</small></button>
+        </div>
+        <button id="btnGachaBack" class="btn ghost tiny">← 격납고로</button>
+      </div>
+    </div>
+    <div id="gachaCine" class="hide">
+      <div id="gcFlash"></div>
+      <div id="gcRarityFrame"></div>
+      <div id="gcSpeedLines"></div>
+      <div id="gcCutin"><div id="gcCutinMain"></div><div id="gcCutinSub"></div></div>
+      <div id="gcRarityText"></div>
+      <button id="gcSkip" class="btn tiny ghost">SKIP ▶▶</button>
+      <div id="gcCard" class="glass hide">
+        <div class="gcc-top"><span id="gcRarity" class="rar big">R</span><span id="gcTag" class="tag">NEW</span></div>
+        <div id="gcCode" class="gcc-code">ST-01</div>
+        <div id="gcName" class="gcc-name">스타이크</div>
+        <div id="gcCls" class="gcc-cls">어썰트 · ASSAULT</div>
+        <div id="gcStats" class="gcc-stats"></div>
+        <button id="gcOk" class="btn gold">확인</button>
+      </div>
+    </div>
+    <div id="gachaResult" class="hide">
+      <div class="gr-head"><h2 id="grTitle">10연 뽑기 결과</h2><div id="grSummary"></div></div>
+      <div id="grGrid"></div>
+      <div id="grDetail" class="glass hide"></div>
+      <div class="gr-btns">
+        <button id="grBack" class="btn primary">확인</button>
+        <button id="grAgain" class="btn gold">10연 한 번 더 <small>1,350 C</small></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 전투 HUD ================= -->
+  <section id="hud" class="hide">
+    <div class="hud-tl glass-hud">
+      <div class="hud-unit">
+        <span id="hudRarity" class="rar">R</span>
+        <span id="hudUnitName">ST-01 스타이크</span>
+        <span id="hudUnitCls">어썰트</span>
+      </div>
+      <div class="bar-row"><span class="lbl">HP</span><div class="bar hp"><i id="hudHpFill"></i></div><span id="hudHpText" class="val">0</span></div>
+      <div class="bar-row"><span class="lbl">EN</span><div class="bar en"><i id="hudEnFill"></i></div><span id="hudEnText" class="val">0</span></div>
+      <div class="hud-mission">
+        <div id="hudMissionName">MISSION</div>
+        <div id="hudObjective">목표</div>
+        <div class="bar thin"><i id="hudObjFill"></i></div>
+      </div>
+    </div>
+
+    <div class="hud-tr">
+      <div class="radar-wrap glass-hud">
+        <canvas id="radar" width="150" height="150"></canvas>
+        <div class="radar-label">RADAR</div>
+      </div>
+      <div class="hud-tr-btns">
+        <button id="btnView" class="hud-mini"><span class="mini-top">◉ 시점</span><b id="viewLabel">머리 위</b></button>
+        <button id="btnSettingsHud" class="hud-mini"><span class="mini-top">⚙ 설정</span><b>CONSOLE</b></button>
+      </div>
+    </div>
+
+    <div id="cutin" class="hide"><div id="cutinMain"></div><div id="cutinSub"></div></div>
+    <div id="toast" class="hide"><b id="toastTitle"></b><span id="toastSub"></span></div>
+    <div id="flyBanner" class="hide">FLY MODE <b id="flyBannerTime">8.0</b>s</div>
+    <div id="hudDmgFlash"></div>
+    <div id="enemyLabels"></div>
+    <div id="popups"></div>
+
+    <div id="joyZone">
+      <div id="joyBase"><div id="joyRing"></div><div id="joyKnob"></div></div>
+      <div class="joy-lbl">MOVE</div>
+    </div>
+
+    <div id="padRight">
+      <div class="skills-row">
+        <button class="skill-slot" id="sk1"><span class="sk-ic">⚔</span><span class="sk-name">스킬 1</span><span class="sk-en">20</span><i class="sk-cd" id="skCd1"></i><b class="sk-key">1</b></button>
+        <button class="skill-slot" id="sk2"><span class="sk-ic">✦</span><span class="sk-name">스킬 2</span><span class="sk-en">30</span><i class="sk-cd" id="skCd2"></i><b class="sk-key">2</b></button>
+        <button class="skill-slot" id="sk3"><span class="sk-ic">◈</span><span class="sk-name">스킬 3</span><span class="sk-en">35</span><i class="sk-cd" id="skCd3"></i><b class="sk-key">3</b></button>
+      </div>
+      <div class="pad-main">
+        <div class="pad-col">
+          <button id="btnGuard" class="ctl small"><span>🛡</span><small>실드</small></button>
+          <button id="btnDash" class="ctl small"><span>⚡</span><small>대시</small></button>
+        </div>
+        <button id="btnFly" class="ctl fly"><i id="flyRing"></i><b id="flyText">FLY 8.0s</b><small>플라이</small></button>
+        <button id="btnAtk" class="ctl atk"><span>공격</span><small>빔 라이플 / 사벨</small></button>
+      </div>
+      <div class="fly-alt hide" id="flyAlt">
+        <button id="btnUp" class="ctl tiny">▲ 상승</button>
+        <button id="btnDown" class="ctl tiny">▼ 하강</button>
+      </div>
+    </div>
+    <div id="hudHint">WASD 이동 · 드래그 시점 · Space 플라이 · 1/2/3 스킬 · V 시점 · Shift 대시 · 우클릭 실드</div>
+  </section>
+
+  <!-- ================= 설정 모달 ================= -->
+  <div id="modalSettings" class="modal hide">
+    <div class="modal-card glass">
+      <div class="modal-head"><span class="mh-ic">⚙</span><h2>파일럿 콘솔 <small>SYSTEM SETTINGS</small></h2><button id="setClose" class="btn tiny ghost">닫기 ✕</button></div>
+      <div class="set-grid">
+        <div class="set-row"><label>마스터 볼륨 <b id="setMasterVal">80%</b></label><input id="setMaster" type="range" min="0" max="100" value="80"></div>
+        <div class="set-row"><label>SFX 볼륨 <b id="setSfxVal">85%</b></label><input id="setSfx" type="range" min="0" max="100" value="85"></div>
+        <div class="set-row"><label>BGM 볼륨 <b id="setBgmVal">35%</b></label><input id="setBgm" type="range" min="0" max="100" value="35"></div>
+        <div class="set-row"><label>그래픽 품질</label>
+          <div class="seg" id="setQuality"><button data-v="high">높음</button><button data-v="medium">중간</button><button data-v="low">낮음</button></div>
+        </div>
+        <div class="set-row"><label>시점 기본값</label>
+          <div class="seg" id="setView"><button data-v="overhead">머리 위</button><button data-v="shoulder">어깨 위</button></div>
+        </div>
+        <div class="set-row"><label>1인칭 조종석 시점 사용 <small>(시점 버튼 3단계 순환)</small></label>
+          <div class="seg" id="setCockpit"><button data-v="off">사용 안 함</button><button data-v="on">사용</button></div>
+        </div>
+        <div class="set-row"><label>조작 민감도 <b id="setSensVal">1.0×</b></label><input id="setSens" type="range" min="50" max="200" value="100"></div>
+        <div class="set-row"><label>화면 흔들림</label>
+          <div class="seg" id="setShake"><button data-v="on">켬</button><button data-v="off">끔</button></div>
+        </div>
+      </div>
+      <div class="set-help">
+        <div><b>PC</b> WASD 이동 · 마우스 드래그 시점 · 좌클릭 공격(홀드 발칸) · 우클릭 실드 · Space 플라이(8초) · Q/E 상승·하강 · Shift 대시 · 1/2/3 스킬 · V 시점</div>
+        <div><b>모바일</b> 왼쪽 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 공격/스킬/플라이/대시/실드 · 플라이 중 ▲▼ 상승·하강</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 미션 결과 모달 ================= -->
+  <div id="modalResult" class="modal hide">
+    <div class="modal-card glass result-card">
+      <div id="resBadge" class="res-badge">MISSION COMPLETE</div>
+      <h2 id="resTitle">임무 완료</h2>
+      <div id="resMission" class="res-mission">제1구역 소행성 정찰</div>
+      <div class="res-stats">
+        <div><small>소요 시간</small><b id="resTime">0초</b></div>
+        <div><small>격파 수</small><b id="resKills">0</b></div>
+        <div><small>획득 크레딧</small><b id="resCredits" class="gold">+0 C</b></div>
+      </div>
+      <div class="res-btns">
+        <button id="resRetry" class="btn">재도전</button>
+        <button id="resNext" class="btn gold">다음 임무 ▶</button>
+        <button id="resHangar" class="btn primary">격납고로</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="boot">
+    <div class="boot-inner">
+      <div class="boot-en">STRIKE : LAUNCH</div>
+      <h1>스타이크<span>:</span>출시</h1>
+      <p id="bootMsg">시스템 부팅 중...</p>
+    </div>
+  </div>
+  <div id="rotateHint" class="hide">가로 화면에 최적화되어 있습니다</div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/units.js"></script>
+<script src="js/missions.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/mech3d.js"></script>
+<script src="js/env3d.js"></script>
+<script src="js/gacha.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
