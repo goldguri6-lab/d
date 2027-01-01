@@ -30,7 +30,7 @@
   MF.buildCar = function (liveryIdx) {
     const lv = MF.LIVERIES[liveryIdx];
     const group = new T.Group();
-    const parts = { paint: [], accent: [], carbon: [], black: [], metal: [], helmet: [], visor: [] };
+    const parts = { paint: [], accent: [], carbon: [], black: [], metal: [], helmet: [], visor: [], airbox: [], halo: [] };
     const B = (key, w, h, d, x, y, z, rx, ry, rz, sx, sy, sz) => {
       parts[key].push({ geo: new T.BoxGeometry(w, h, d), matrix: mat4(x, y, z, rx, ry, rz, sx, sy, sz) });
     };
@@ -58,8 +58,8 @@
     }
     // engine cover (tapering to the rear)
     CYL('paint', 0.225, 0.07, 2.05, 14, 0, 0.46, -0.95, Math.PI / 2, 0, 0, 1.16, 1, 1.0);
-    // airbox
-    CYL('paint', 0.13, 0.05, 0.58, 12, 0, 0.83, 0.32, Math.PI / 2, 0, 0, 1.0, 1, 0.92);
+    // airbox (separate mesh so the cockpit T-Cam can hide it)
+    CYL('airbox', 0.13, 0.05, 0.58, 12, 0, 0.83, 0.32, Math.PI / 2, 0, 0, 1.0, 1, 0.92);
     // front wing endplates, upper flap
     for (const sx of [1, -1]) {
       B('paint', 0.035, 0.36, 0.66, sx * 0.965, 0.20, 2.60);
@@ -88,12 +88,12 @@
       B('carbon', 0.035, 0.17, 0.12, sx * 0.13, 0.24, 2.55);        // wing pillars
       B('carbon', 0.025, 0.09, 1.0, sx * 0.26, 0.67, 1.15, 0.10, 0, 0); // nose top spine
     }
-    // halo ring + front strut
+    // halo ring + front strut (separate mesh so the cockpit T-Cam can hide it)
     {
       const tor = new T.TorusGeometry(0.335, 0.034, 8, 28, Math.PI * 1.12);
-      parts.carbon.push({ geo: tor, matrix: mat4(0, 0.885, 0.30, -Math.PI / 2, Math.PI, 0, 1, 1, 1) });
-      parts.carbon.push(rod(0, 0.885, 0.635, 0, 0.62, 0.76, 0.032));
-      parts.carbon.push(rod(0, 0.885, 0.30, 0, 0.88, -0.03, 0.03));
+      parts.halo.push({ geo: tor, matrix: mat4(0, 0.885, 0.30, -Math.PI / 2, Math.PI, 0, 1, 1, 1) });
+      parts.halo.push(rod(0, 0.885, 0.635, 0, 0.62, 0.76, 0.032));
+      parts.halo.push(rod(0, 0.885, 0.30, 0, 0.88, -0.03, 0.03));
     }
     // rear wing: main plane, DRS flap, beam wing, pylon
     B('carbon', 1.02, 0.036, 0.52, 0, 1.03, -2.44, 0.17);
@@ -149,7 +149,9 @@
       black: new T.MeshStandardMaterial({ color: 0x08090b, roughness: 0.82, metalness: 0.1 }),
       metal: new T.MeshStandardMaterial({ color: 0xbfc6cf, metalness: 0.92, roughness: 0.28, envMapIntensity: 1.2 }),
       helmet: new T.MeshPhysicalMaterial({ color: lv.helmet, metalness: 0.2, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.2 }),
-      visor: new T.MeshPhysicalMaterial({ color: 0x07080a, metalness: 0.6, roughness: 0.06, clearcoat: 1.0, envMapIntensity: 1.5 })
+      visor: new T.MeshPhysicalMaterial({ color: 0x07080a, metalness: 0.6, roughness: 0.06, clearcoat: 1.0, envMapIntensity: 1.5 }),
+      halo: new T.MeshPhysicalMaterial({ map: TEX.carbon, bumpMap: TEX.carbon, bumpScale: 0.35, color: 0xffffff, metalness: 0.45, roughness: 0.36, clearcoat: 0.75, clearcoatRoughness: 0.16, envMapIntensity: 1.0 }),
+      airbox: new T.MeshPhysicalMaterial({ color: lv.paint, metalness: 0.35, roughness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.25 })
     };
     const raw = {
       paint: new T.MeshLambertMaterial({ color: lv.paint }),
@@ -158,17 +160,63 @@
       black: new T.MeshLambertMaterial({ color: 0x121316 }),
       metal: new T.MeshLambertMaterial({ color: 0x9aa0a8 }),
       helmet: new T.MeshLambertMaterial({ color: lv.helmet }),
-      visor: new T.MeshLambertMaterial({ color: 0x0a0a0c })
+      visor: new T.MeshLambertMaterial({ color: 0x0a0a0c }),
+      halo: new T.MeshLambertMaterial({ color: 0x26282d }),
+      airbox: new T.MeshLambertMaterial({ color: lv.paint })
     };
     const reg = MF.matReg;
+    let helmetMesh = null, visorMesh = null, haloMesh = null, airboxMesh = null;
     for (const key of Object.keys(parts)) {
       if (!parts[key].length) continue;
       const geo = MF.mergeParts(parts[key]);
       const m = new T.Mesh(geo, fx[key]);
       m.castShadow = true; m.layers.enable(1);
       group.add(m);
+      if (key === 'helmet') helmetMesh = m;
+      if (key === 'visor') visorMesh = m;
+      if (key === 'halo') haloMesh = m;
+      if (key === 'airbox') airboxMesh = m;
       reg.push({ mesh: m, fx: fx[key], raw: raw[key] });
     }
+
+    /* ---------- cockpit steering wheel (turns with steering input) ---------- */
+    const swRoot = new T.Group();
+    swRoot.position.set(0, 0.74, 0.70); swRoot.rotation.x = -0.35;
+    const swSpin = new T.Group(); swRoot.add(swSpin);
+    {
+      const rimG = new T.TorusGeometry(0.104, 0.019, 8, 26); rimG.scale(1.14, 0.84, 1);
+      const rim = new T.Mesh(rimG, fx.carbon); rim.layers.enable(1); rim.castShadow = false;
+      swSpin.add(rim); reg.push({ mesh: rim, fx: fx.carbon, raw: raw.carbon });
+      const sp1 = new T.Mesh(new T.BoxGeometry(0.18, 0.028, 0.026), fx.metal); sp1.layers.enable(1); swSpin.add(sp1); reg.push({ mesh: sp1, fx: fx.metal, raw: raw.metal });
+      const sp2 = new T.Mesh(new T.BoxGeometry(0.030, 0.09, 0.026), fx.metal); sp2.position.y = -0.028; sp2.layers.enable(1); swSpin.add(sp2); reg.push({ mesh: sp2, fx: fx.metal, raw: raw.metal });
+      const hubB = new T.Mesh(new T.BoxGeometry(0.068, 0.050, 0.034), fx.accent); hubB.layers.enable(1); swSpin.add(hubB); reg.push({ mesh: hubB, fx: fx.accent, raw: raw.accent });
+      // bright top-centre marker so wheel rotation is unmistakable in T-Cam
+      const mkFx = new T.MeshBasicMaterial({ color: 0xffe14a });
+      const mkRaw = new T.MeshLambertMaterial({ color: 0xd9c23a });
+      const mk = new T.Mesh(new T.BoxGeometry(0.036, 0.052, 0.032), mkFx); mk.position.set(0, 0.075, 0.012); mk.layers.enable(1);
+      swSpin.add(mk); reg.push({ mesh: mk, fx: mkFx, raw: mkRaw });
+      // small dash screen
+      const scFx = new T.MeshBasicMaterial({ color: new T.Color(0.10, 0.55, 0.42) });
+      const scRaw = new T.MeshLambertMaterial({ color: 0x1e5a4c });
+      const sc = new T.Mesh(new T.BoxGeometry(0.075, 0.038, 0.008), scFx); sc.position.set(0, -0.010, 0.024); sc.layers.enable(1);
+      swSpin.add(sc); reg.push({ mesh: sc, fx: scFx, raw: scRaw });
+    }
+    group.add(swRoot);
+
+    /* ---------- exhaust flame / ERS glow (boost) ---------- */
+    const flameMatA = new T.MeshBasicMaterial({ color: new T.Color(2.8, 1.15, 0.32), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const flameMatB = new T.MeshBasicMaterial({ color: new T.Color(0.45, 1.50, 3.20), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const flameGroup = new T.Group();
+    flameGroup.position.set(0, 0.42, -2.70); flameGroup.visible = false;
+    {
+      const cA = new T.ConeGeometry(0.135, 1.05, 12, 1, true); cA.rotateX(-Math.PI / 2); cA.translate(0, 0, -0.525);
+      const cB = new T.ConeGeometry(0.072, 0.68, 10, 1, true); cB.rotateX(-Math.PI / 2); cB.translate(0, 0, -0.34);
+      const mA = new T.Mesh(cA, flameMatA), mB = new T.Mesh(cB, flameMatB);
+      mA.layers.enable(1); mB.layers.enable(1);
+      flameGroup.add(mA, mB);
+      const orb = new T.Mesh(new T.SphereGeometry(0.10, 10, 8), flameMatB); orb.position.set(0, 0, 0.02); orb.layers.enable(1); flameGroup.add(orb);
+    }
+    group.add(flameGroup);
 
     /* ---------- rain light (flashing red LED) ---------- */
     const rainMat = new T.MeshBasicMaterial({ color: new T.Color(0.22, 0.02, 0.02) });
@@ -191,30 +239,43 @@
       { x: -0.82, z: -1.72, r: 0.37, w: 0.43, front: false, name: 'RL' },
       { x: 0.82, z: -1.72, r: 0.37, w: 0.43, front: false, name: 'RR' }
     ];
+    const cmpFx = new T.MeshBasicMaterial({ color: 0xff2e1e });
+    const cmpRaw = new T.MeshLambertMaterial({ color: 0xd62818 });
+    const markFx = new T.MeshBasicMaterial({ color: 0xffe14a });
+    const markRaw = new T.MeshLambertMaterial({ color: 0xd9c23a });
     for (const wd of wheelDefs) {
-      const hub = new T.Group(); hub.position.set(wd.x, wd.r, wd.z);
-      const spin = new T.Group(); hub.add(spin);
+      // steering pivot (rotation.y) -> spin hub (rotation.x) -> tire / rim / sidewall
+      const pivot = new T.Group(); pivot.position.set(wd.x, wd.r, wd.z);
+      const hub = new T.Group(); pivot.add(hub);
       const tg = new T.CylinderGeometry(wd.r, wd.r, wd.w, 28, 1, false); tg.rotateZ(Math.PI / 2);
-      // round the shoulders slightly with scaled bulge rings? keep cylinder with 28 segs
       const tire = new T.Mesh(tg, tireFx); tire.castShadow = true; tire.layers.enable(1);
-      spin.add(tire); reg.push({ mesh: tire, fx: tireFx, raw: tireRaw });
+      hub.add(tire); reg.push({ mesh: tire, fx: tireFx, raw: tireRaw });
       const side = wd.x > 0 ? 1 : -1;
       // rim discs (outer + inner)
       const rgO = new T.CircleGeometry(wd.r * 0.68, 24); rgO.rotateY(side > 0 ? Math.PI / 2 : -Math.PI / 2);
       const rimO = new T.Mesh(rgO, rimFx); rimO.position.x = side * (wd.w / 2 + 0.006); rimO.layers.enable(1);
-      spin.add(rimO); reg.push({ mesh: rimO, fx: rimFx, raw: rimRaw });
+      hub.add(rimO); reg.push({ mesh: rimO, fx: rimFx, raw: rimRaw });
       const rgI = new T.CircleGeometry(wd.r * 0.66, 20); rgI.rotateY(side > 0 ? -Math.PI / 2 : Math.PI / 2);
       const rimI = new T.Mesh(rgI, rimFx); rimI.position.x = -side * (wd.w / 2 + 0.004); rimI.layers.enable(1);
-      spin.add(rimI); reg.push({ mesh: rimI, fx: rimFx, raw: rimRaw });
+      hub.add(rimI); reg.push({ mesh: rimI, fx: rimFx, raw: rimRaw });
       // glowing brake ring overlay
       const bg = new T.RingGeometry(wd.r * 0.30, wd.r * 0.66, 24); bg.rotateY(side > 0 ? Math.PI / 2 : -Math.PI / 2);
       const brake = new T.Mesh(bg, brakeMat); brake.position.x = side * (wd.w / 2 + 0.012); brake.renderOrder = 3;
-      spin.add(brake);
-      group.add(hub);
-      wheels.push(spin);
-      if (wd.front) steer.push(hub);
+      hub.add(brake);
+      // bright Pirelli-style compound sidewall ring (open arc so rotation is obvious)
+      const rg = new T.RingGeometry(wd.r * 0.77, wd.r * 0.955, 30, 1, 0.25, Math.PI * 1.42);
+      rg.rotateY(side > 0 ? Math.PI / 2 : -Math.PI / 2);
+      const ring = new T.Mesh(rg, cmpFx); ring.position.x = side * (wd.w / 2 + 0.011); ring.layers.enable(1);
+      hub.add(ring); reg.push({ mesh: ring, fx: cmpFx, raw: cmpRaw });
+      // rotating yellow marker tick on the sidewall
+      const mk = new T.Mesh(new T.BoxGeometry(0.014, 0.05, 0.06), markFx);
+      mk.position.set(side * (wd.w / 2 + 0.013), 0.0, wd.r * 0.86); mk.layers.enable(1);
+      hub.add(mk); reg.push({ mesh: mk, fx: markFx, raw: markRaw });
+      group.add(pivot);
+      wheels.push(hub);
+      if (wd.front) steer.push(pivot);
     }
 
-    return { group, wheels, steer, rainMat, brakeMat, livery: lv, reg };
+    return { group, wheels, steer, steerWheel: swSpin, flame: { group: flameGroup, matA: flameMatA, matB: flameMatB }, helmetMesh, visorMesh, haloMesh, airboxMesh, rainMat, brakeMat, livery: lv, reg };
   };
 })();

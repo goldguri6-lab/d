@@ -1,5 +1,7 @@
 /* =========================================================================
    MONACO F1 — main game: state machine, spline physics, AI, cameras, HUD
+   v2 overhaul: fixed steering direction, crisp physics, snappy countdown,
+   visible wheel steering/spin, ERS flame, slipstream, broadcast HUD, callouts
    ========================================================================= */
 (function () {
   const T = THREE;
@@ -15,6 +17,15 @@
   const CAM_MODES = ['chase', 'tcam', 'bumper'];
   const CAM_LABELS = { chase: 'CHASE', tcam: 'T-CAM', bumper: 'BUMPER' };
 
+  /* top speed envelope (m/s): 335 km/h flat out, 350 with ERS, 355 with ERS + slipstream */
+  const VMAX_BASE = 93.2, VMAX_DRAFT = 96.2, VMAX_ERS = 97.6, VMAX_ERS_DRAFT = 99.0;
+  const MAX_STEER_VIS = 0.42;   // rad — front wheel steering pivot
+  const WHEEL_R = 0.36;
+
+  /* countdown: 1-2-3-4-5 fast F1 lights -> GO! (~3.2 s total) */
+  const CD_START = 0.12, CD_STEP = 0.30;
+  const RPM_SEGS = 15;
+
   /* ---------- globals ---------- */
   let renderer, scene, camera, sky, reflector, post, envMap, fog, sun, hemi, tunnelLights = [];
   let TK, world;
@@ -24,10 +35,13 @@
   let fxOn = true, camMode = 'chase', modalPaused = false, simPaused = false;
   let camFree = null;
   let camShake = 0, hitCD = 0, tunnelFx = 0;
-  let cdT = 0, lightsLit = -1, cdHold = 2.0, finishRevealT = 0, resultsShown = false;
-  let lapToastT = 0, bigMsgT = 0;
+  let cdT = 0, lightsLit = -1, cdHold = 1.55, finishRevealT = 0, resultsShown = false;
+  let lapToastT = 0, bigMsgT = 0, calloutT = 0, calloutCD = 0, posCD = 0;
   let playerLiveryIdx = 0;
   let curPos = 6;
+  let autoThrottle = false, quality = 'high';
+  let boostFx = 0, draftFx = 0;
+  let renderDirty = true;   // when the simulation is frozen (test harness), only redraw on demand
   const R = [];
   const PLAYER_IDX = 5;
   const tmpCol = new T.Color();
@@ -44,6 +58,12 @@
 
   /* audio */
   const audio = MF.Audio();
+
+  /* rpm led elements */
+  let rpmSegs = [], rpmLedsEl = null;
+
+  /* wet lens droplet overlay */
+  const lens = { el: null, g: null, drops: [], W: 0, H: 0 };
 
   /* ================================================================== */
   async function boot() {
@@ -98,7 +118,7 @@
       await step(82, 'F1 머신 6대 조립 (카본·클리어코트·타이어·레인라이트)…');
       spray = MF.PointPool(scene, 2600, { color: 0x96a9c2 });
       spray.mat.uniforms.uNear0.value = 1.6; spray.mat.uniforms.uNear1.value = 6.2;
-      sparks = MF.PointPool(scene, 300, { color: 0xffb347, additive: true, soft: false });
+      sparks = MF.PointPool(scene, 320, { color: 0xffb347, additive: true, soft: false });
       rain = MF.Rain(scene, 1800);
 
       const aiLiveries = [1, 2, 3, 4, 5, 6].filter(x => x !== playerLiveryIdx).slice(0, 5);
@@ -112,6 +132,7 @@
       placeOnGrid();
       toTitle(true);
       setFX(true);
+      setTeamColor(playerLiveryIdx);
 
       await step(100, 'READY');
       $('boot').classList.add('out');
@@ -135,14 +156,15 @@
       idx, isPlayer, liveryIdx, model,
       prog: 0, dist: 0, lat: 0, latVel: 0, speed: 0,
       steerInput: 0, steerVis: 0, steerVisT: 0,
-      throttle: 0, brake: 0, ers: 1, boost: false, gear: 1, rpm: 4200,
+      throttle: 0, brake: 0, ers: 1, boost: false, draft: 0, gear: 1, rpm: 4200,
       laps: 0, lapStartTime: 0, lastLap: null, bestLap: null,
       finished: false, finishTime: null,
-      scrape: 0, emitAcc: 0, wheelRot: 0, brakeOp: 0,
+      scrape: 0, emitAcc: 0, wheelRot: 0, wheelTotal: 0, brakeOp: 0, flameK: 0, wall: 0, emberAcc: 0,
+      secIdx: -1, secStart: 0, secBest: {},
       ai: isPlayer ? null : {
         name: AI_NAMES[idx] || ('AI ' + (idx + 1)),
         lane: lanes[idx],
-        skill: 0.875 + (4 - idx) * 0.013 + (Math.random() - 0.5) * 0.008,
+        skill: 0.895 + (4 - idx) * 0.012 + (Math.random() - 0.5) * 0.008,
         phase: idx * 1.37, freq: 0.22 + idx * 0.03, react: 0
       }
     };
@@ -155,12 +177,13 @@
       r.prog = -(TK.startDist - g.dist); // negative distance behind the start line
       r.dist = TK.wrap(TK.startDist + r.prog);
       r.lat = g.lat; r.latVel = 0; r.speed = 0; r.steerInput = 0; r.steerVis = 0; r.steerVisT = 0;
-      r.throttle = 0; r.brake = 0; r.ers = 1; r.boost = false; r.gear = 1; r.rpm = 4200;
+      r.throttle = 0; r.brake = 0; r.ers = 1; r.boost = false; r.draft = 0; r.gear = 1; r.rpm = 4200;
       r.laps = 0; r.lapStartTime = 0; r.lastLap = null; r.bestLap = null;
-      r.finished = false; r.finishTime = null; r.scrape = 0; r.emitAcc = 0; r.wheelRot = 0; r.brakeOp = 0;
+      r.finished = false; r.finishTime = null; r.scrape = 0; r.emitAcc = 0; r.wheelRot = 0; r.wheelTotal = 0; r.brakeOp = 0;
+      r.flameK = 0; r.wall = 0; r.emberAcc = 0; r.secIdx = -1; r.secStart = 0; r.secBest = {};
       if (r.ai) r.ai.react = 0.04 + Math.random() * 0.26;
     }
-    raceTime = 0; curPos = 6; camShake = 0; hitCD = 0;
+    raceTime = 0; curPos = 6; camShake = 0; hitCD = 0; boostFx = 0; draftFx = 0; posCD = 0; calloutCD = 0;
     if (spray) spray.clear();
     if (sparks) sparks.clear();
     syncAllCars(0);
@@ -177,16 +200,20 @@
     $('lights').classList.add('hide');
     $('bigMsg').classList.add('hide');
     $('lapToast').classList.add('hide');
+    hideCallout();
+    if ($('draftBadge')) $('draftBadge').classList.add('hide');
     document.body.classList.remove('racing');
     if ($('touch')) $('touch').classList.add('hide');
     if (MF.world && MF.world.startLightMats) setStartLightsDOM(0, false), setStartLights3D(0);
+    if (lens.g) lens.g.clearRect(0, 0, lens.W, lens.H);
     camSnap = true;
+    renderDirty = true;
   }
 
   function startRace() {
     placeOnGrid();
     state = 'countdown';
-    cdT = 0; lightsLit = -1; cdHold = 1.9 + Math.random() * 0.9; resultsShown = false; finishRevealT = 0;
+    cdT = 0; lightsLit = -1; cdHold = 1.50 + Math.random() * 0.25; resultsShown = false; finishRevealT = 0;
     camMode = camMode === 'free' ? 'chase' : camMode;
     camFree = null; camSnap = true;
     $('title').classList.add('hide');
@@ -196,12 +223,17 @@
     $('lights').classList.remove('hide');
     $('lights').classList.remove('out');
     $('lightsMsg').textContent = '';
+    if ($('holdMsg')) $('holdMsg').classList.remove('hide');
     $('bigMsg').classList.add('hide');
     $('lapToast').classList.add('hide');
+    hideCallout();
+    if ($('draftBadge')) $('draftBadge').classList.add('hide');
     setStartLightsDOM(0, false); setStartLights3D(0);
+    if ($('btnPause')) $('btnPause').classList.remove('on');
     document.body.classList.add('racing');
     if (isMobile()) $('touch').classList.remove('hide');
     modalPaused = false; simPaused = false;
+    renderDirty = true;
   }
 
   const isMobile = () => document.body.classList.contains('mobile');
@@ -221,37 +253,80 @@
   }
   function updateCountdown(dt) {
     cdT += dt;
-    const lit = clamp(Math.floor((cdT - 0.5) / 0.78) + 1, 0, 5);
-    if (cdT < 0.5) { if (lightsLit !== 0) { lightsLit = 0; setStartLightsDOM(0); setStartLights3D(0); } }
+    const p = R[PLAYER_IDX];
+    // controls are LIVE on the grid: rev with ▲/GAS, turn the steering wheel / front wheels while waiting
+    const inp = dbg.autopilot ? { throttle: 1, brake: 0, steer: 0, ers: false } : readPlayerInput();
+    p.throttle = inp.throttle; p.brake = inp.brake;
+    p.steerInput += (inp.steer - p.steerInput) * Math.min(1, 12 * dt);
+    p.steerVis = p.steerInput;
+    p.rpm += ((inp.throttle ? 12600 : 5200) - p.rpm) * Math.min(1, dt * 6.0);
+    p.gear = 1;
+    updateCarVisual(p, dt);
+
+    const lit = clamp(Math.floor((cdT - CD_START) / CD_STEP) + 1, 0, 5);
+    if (cdT < CD_START) { if (lightsLit !== 0) { lightsLit = 0; setStartLightsDOM(0); setStartLights3D(0); } }
     else if (lit !== lightsLit && lit <= 5) {
       lightsLit = lit; setStartLightsDOM(lit); setStartLights3D(lit);
-      audio.beep(440 + lit * 40, 0.16, 0.11);
+      audio.beep(440 + lit * 46, 0.13, 0.11);
     }
-    if (lightsLit >= 5 && cdT > 0.5 + 5 * 0.78 + cdHold) lightsOut();
+    if (lightsLit >= 5 && cdT > CD_START + 5 * CD_STEP + cdHold) lightsOut();
   }
   function lightsOut() {
     setStartLightsDOM(0); setStartLights3D(0);
     $('lights').classList.add('out');
+    if ($('holdMsg')) $('holdMsg').classList.add('hide');
     audio.beep(980, 0.5, 0.16);
-    showBigMsg('LIGHTS OUT AND AWAY WE GO!', 2.0);
+    showBigMsg('LIGHTS OUT!', 1.4);
     state = 'racing'; raceTime = 0;
-    for (const r of R) { r.lapStartTime = 0; }
+    for (const r of R) { r.lapStartTime = 0; r.secIdx = -1; r.secStart = 0; }
     setTimeout(() => { if (state === 'racing') $('lights').classList.add('hide'); }, 1200);
   }
   function showBigMsg(txt, t) { const el = $('bigMsg'); el.textContent = txt; el.style.opacity = 1; el.classList.remove('hide'); bigMsgT = t; }
   function showLapToast(html, t) { const el = $('lapToast'); el.innerHTML = html; el.classList.remove('hide'); lapToastT = t; }
 
+  /* ---------- animated callouts (OVERTAKE / FASTEST LAP / SECTOR PURPLE / FINAL LAP) ---------- */
+  function showCallout(kind, main, sub, t) {
+    if (calloutCD > 0 && calloutT > 0 && t < calloutT) return;
+    const el = $('callout'); if (!el) return;
+    const m = $('calloutMain'), s = $('calloutSub');
+    if (m) m.textContent = main;
+    if (s) s.textContent = sub || '';
+    el.className = 'callout ' + kind;
+    // restart CSS animation
+    void el.offsetWidth;
+    el.classList.add('show');
+    calloutT = t || 1.6; calloutCD = 0.55;
+  }
+  function hideCallout() { calloutT = 0; const el = $('callout'); if (el) el.className = 'callout hide'; }
+
   /* ================================================================== */
-  /*  SIMULATION                                                        */
+  /*  INPUT                                                             */
   /* ================================================================== */
+  const BLOCK_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1 };
+  function normCode(e) {
+    if (e.code) return e.code;
+    const k = e.key; if (!k) return '';
+    if (k === ' ' || k === 'Spacebar') return 'Space';
+    if (k === 'Shift') return 'ShiftLeft';
+    if (k === 'Up') return 'ArrowUp';
+    if (k === 'Down') return 'ArrowDown';
+    if (k === 'Left') return 'ArrowLeft';
+    if (k === 'Right') return 'ArrowRight';
+    if (k.length === 1) return 'Key' + k.toUpperCase();
+    return k;
+  }
+
   function readPlayerInput() {
-    const up = keys.KeyW || keys.ArrowUp, down = keys.KeyS || keys.ArrowDown;
-    const right = keys.KeyD || keys.ArrowRight, left = keys.KeyA || keys.ArrowLeft;
+    const up = keys.KeyW || keys.ArrowUp;
+    const down = keys.KeyS || keys.ArrowDown;
+    const left = keys.KeyA || keys.ArrowLeft;      // +1 = LEFT
+    const right = keys.KeyD || keys.ArrowRight;    // -1 = RIGHT
     const ers = keys.ShiftLeft || keys.ShiftRight || keys.Space;
+    const gas = up || touch.gas || (autoThrottle && !down && !touch.brake);
     return {
-      throttle: (up || touch.gas) ? 1 : 0,
+      throttle: (gas && !down && !touch.brake) ? 1 : 0,
       brake: (down || touch.brake) ? 1 : 0,
-      steer: ((right || touch.right) ? 1 : 0) - ((left || touch.left) ? 1 : 0),
+      steer: ((left || touch.left) ? 1 : 0) - ((right || touch.right) ? 1 : 0),
       ers: !!(ers || touch.ers)
     };
   }
@@ -261,38 +336,40 @@
     if (raceTime < (ai.react || 0)) return { thr: 0, brk: 0, latVel: 0 };
     const v = r.speed, dist = r.dist;
     let vT = 92.5 * ai.skill;
-    const look = 8 + v * 1.45;
-    for (let k = 0; k < 8; k++) {
-      const dl = (k / 7) * look;
+    const look = 10 + v * 1.5;
+    for (let k = 0; k < 9; k++) {
+      const dl = (k / 8) * look;
       const kap = Math.abs(TK.curvAt(dist + dl));
-      const vc = Math.sqrt((17.9 * ai.skill) / Math.max(kap, 1e-4));
-      const va = Math.sqrt(vc * vc + 2 * 30 * dl);
+      const vc = Math.sqrt((26.0 * ai.skill) / Math.max(kap, 1e-4));
+      const va = Math.sqrt(vc * vc + 2 * 32 * dl);
       if (va < vT) vT = va;
     }
     if (r.idx !== PLAYER_IDX) {
       const gap = R[PLAYER_IDX].prog - r.prog;
-      if (gap > 80) vT *= 1.05; else if (gap < -120) vT *= 0.95;
+      // tight pack: rivals push hard when behind, ease slightly when far ahead
+      if (gap > 25) vT *= 1.07; else if (gap > 8) vT *= 1.03; else if (gap < -60) vT *= 0.93; else if (gap < -25) vT *= 0.97;
+      if (r.draft) vT = Math.min(vT * 1.02, VMAX_DRAFT * ai.skill);
     }
-    let laneTarget = ai.lane + Math.sin(realTime * ai.freq + ai.phase) * 1.25;
+    let laneTarget = ai.lane + Math.sin(realTime * ai.freq + ai.phase) * 1.35;
     for (let j = 0; j < 6; j++) {
       if (j === r.idx) continue;
       const o = R[j]; const dgap = o.prog - r.prog;
       if (dgap > 0.3 && dgap < 6.5 + v * 0.17) {
         const dl = o.lat - r.lat;
-        if (Math.abs(dl) < 3.1) {
+        if (Math.abs(dl) < 3.2) {
           laneTarget = o.lat + (dl >= 0 ? -3.3 : 3.3);
-          if (dgap < 4.5 + v * 0.06) vT = Math.min(vT, o.speed * 0.965);
+          if (dgap < 4.5 + v * 0.06) vT = Math.min(vT, o.speed * 0.985);
         }
       }
     }
     laneTarget = clamp(laneTarget, -4.7, 4.7);
-    let latVel = clamp((laneTarget - r.lat) * 1.5 - r.latVel * 0.3, -5.2, 5.2);
+    let latVel = clamp((laneTarget - r.lat) * 1.7 - r.latVel * 0.3, -6.2, 6.2);
     // feed-forward the centrifugal drift so the car holds its lane through corners
     const aCentNow = -TK.curvAt(dist) * v * v;
-    latVel = clamp(latVel - 0.30 * aCentNow, -6.3, 6.3);
-    if (r.lat > 4.6) latVel -= (r.lat - 4.6) * 4.0;
-    if (r.lat < -4.6) latVel -= (r.lat + 4.6) * 4.0;
-    latVel = clamp(latVel, -6.4, 6.4);
+    latVel = clamp(latVel - 0.34 * aCentNow, -7.2, 7.2);
+    if (r.lat > 4.6) latVel -= (r.lat - 4.6) * 4.5;
+    if (r.lat < -4.6) latVel -= (r.lat + 4.6) * 4.5;
+    latVel = clamp(latVel, -7.2, 7.2);
     let thr = 0, brk = 0;
     if (v < vT - 0.6) thr = 1;
     else if (v > vT + 0.8) { thr = 0; brk = clamp((v - vT) / 5, 0, 1); }
@@ -300,74 +377,108 @@
     return { thr, brk, latVel };
   }
 
+  function computeDraft(r) {
+    if (r.speed < 10) { r.draft = 0; return; }
+    let d = 0;
+    const reach = 5.5 + r.speed * 0.22;
+    for (const o of R) {
+      if (o === r) continue;
+      const gap = o.prog - r.prog;
+      if (gap > 2.0 && gap < reach && Math.abs(o.lat - r.lat) < 3.0) { d = 1; break; }
+    }
+    r.draft = d;
+  }
+
   function integrateCar(r, dt, ctl, isAI) {
     r.throttle = ctl.throttle; r.brake = ctl.brake;
     const v = r.speed, L = TK.L;
-    const aGrip = 20.0 * ((r.isPlayer && !dbg.autopilot) ? 1.0 : (r.ai ? r.ai.skill : 1.0));
+    const isP = r.isPlayer && !dbg.autopilot;
     const curv = TK.curvAt(r.dist);
     const aCent = -curv * v * v;
+
+    /* ------ lateral: crisp arcade steering (positive lat = LEFT) ------ */
     let desired;
-    if (r.isPlayer && !dbg.autopilot) desired = r.steerInput * Math.min(7.2, v * 0.16) * Math.min(1, v / 6);
-    else desired = ctl.latVelDesired || 0;
-    let aWant = (desired - r.latVel) / 0.30;
-    aWant = clamp(aWant, -aGrip, aGrip);
-    r.latVel += (aCent + aWant) * dt;
+    if (isP) {
+      const taper = 1 - 0.34 * clamp((v - 68) / 30, 0, 1);     // a little calmer at 300+ km/h
+      desired = r.steerInput * Math.min(11.0, v * 0.21) * Math.min(1, v / 4.5) * taper;
+      const grip = 26.0;
+      const aWant = clamp((desired - r.latVel) / 0.14, -grip, grip);
+      r.latVel += (aCent * 0.38 + aWant) * dt;                 // 62 % of centrifugal drift auto-compensated
+    } else {
+      desired = ctl.latVelDesired || 0;
+      const aGrip = 22.0 * (r.ai ? r.ai.skill : 1.0);
+      const aWant = clamp((desired - r.latVel) / 0.30, -aGrip, aGrip);
+      r.latVel += (aCent + aWant) * dt;
+    }
     r.lat += r.latVel * dt;
 
-    // ERS
-    const boost = ctl.ers && r.ers > 0.02 && ctl.throttle > 0.1 && v > 2;
+    /* ------ ERS ------ */
+    const boost = !!(ctl.ers && r.ers > 0.02 && ctl.throttle > 0.1 && v > 1);
     r.boost = boost;
-    if (boost) r.ers = Math.max(0, r.ers - 0.24 * dt);
-    else if (ctl.brake > 0.1) r.ers = Math.min(1, r.ers + 0.16 * dt);
-    else r.ers = Math.min(1, r.ers + 0.035 * dt);
+    if (boost) r.ers = Math.max(0, r.ers - 0.22 * dt);
+    else if (ctl.brake > 0.1) r.ers = Math.min(1, r.ers + 0.30 * dt);
+    else r.ers = Math.min(1, r.ers + 0.05 * dt);
 
-    // longitudinal
-    const vmax = 92.5;
-    let acc = 17.0 * (1 - Math.pow(Math.min(1, v / vmax), 1.8)) * (0.35 + 0.65 * ctl.throttle);
-    if (boost) acc *= 1.30;
-    if (ctl.throttle <= 0.05) acc = 0;
-    acc -= 0.00026 * v * v + 0.35 + (ctl.throttle <= 0.05 ? 1.4 : 0);
-    if (ctl.brake > 0.05) acc -= 36 * ctl.brake;
-    r.speed = Math.max(0, v + acc * dt);
+    /* ------ longitudinal: explosive, snappy F1 arcade curve ------ */
+    let vmax = VMAX_BASE;
+    if (r.draft) vmax = VMAX_DRAFT;
+    if (boost) vmax = r.draft ? VMAX_ERS_DRAFT : VMAX_ERS;
+    if (ctl.throttle > 0.05) {
+      let acc = 17.6 * (1 - Math.pow(Math.min(1, v / vmax), 2.4));
+      if (boost) acc = acc * 1.22 + 1.0;
+      else if (r.draft) acc += 0.55;
+      acc *= (0.30 + 0.70 * ctl.throttle);
+      r.speed = Math.max(0, v + acc * dt);
+    } else {
+      r.speed = Math.max(0, v - (0.00026 * v * v + 0.35) * dt);
+    }
+    if (ctl.brake > 0.05) r.speed = Math.max(0, r.speed - 34.0 * ctl.brake * dt);
 
-    // barrier
+    /* ------ barrier: smooth deflect + wall-ride, never kills momentum ------ */
     if (Math.abs(r.lat) > LAT_LIMIT) {
       const sgn = Math.sign(r.lat);
       r.lat = sgn * LAT_LIMIT;
-      const imp = Math.abs(r.latVel);
-      if (imp > 1.2) {
-        r.latVel = -r.latVel * 0.55 - sgn * 1.9;
-        r.speed *= (1 - Math.min(0.14, imp * 0.012));
-        r.scrape = Math.max(r.scrape, Math.min(1, imp * 0.12));
-        if (r.isPlayer) {
-          spawnSparks(r, 12 + Math.floor(imp * 2));
-          camShake = Math.max(camShake, Math.min(0.6, imp * 0.06));
+      const outward = r.latVel * sgn;
+      if (outward > 0.05) {
+        const imp = outward;
+        r.latVel = -sgn * Math.min(2.8, imp * 0.22);
+        if (imp > 0.9) {
+          r.speed *= (1 - Math.min(0.055, imp * 0.0045));
+          r.scrape = Math.max(r.scrape, Math.min(1, 0.35 + imp * 0.12));
+          if (r.isPlayer) {
+            spawnSparks(r, 14 + Math.floor(imp * 2.5));
+            camShake = Math.max(camShake, Math.min(0.75, 0.14 + imp * 0.07));
+            audio.scrape(0.55);
+          }
         }
-      } else {
-        r.latVel = -sgn * Math.abs(r.latVel) * 0.1;
-        r.speed = Math.max(0, r.speed - 7 * dt);
-        r.scrape = Math.max(r.scrape, 0.35);
-        if (r.isPlayer && Math.random() < dt * 22) spawnSparks(r, 3);
       }
+      // wall-ride drag: gentle, keeps forward momentum
+      r.speed = Math.max(0, r.speed - (1.8 + 0.35 * Math.abs(r.latVel)) * dt);
+      r.scrape = Math.max(r.scrape, 0.45);
+      r.wall = 1;
+      if (r.isPlayer && Math.random() < dt * 26) spawnSparks(r, 3);
+    } else {
+      r.wall = Math.max(0, (r.wall || 0) - dt * 8);
     }
     r.scrape = Math.max(0, r.scrape - dt * 3.2);
 
-    // gear + rpm
-    const thr = [0, 13, 24, 36, 48, 60, 71, 81, 96];
+    /* ------ gear + rpm ------ */
+    const thr = [0, 14, 25, 37, 49, 61, 73, 85, 100];
     let g = 1; while (g < 8 && r.speed >= thr[g]) g++;
     r.gear = g;
     const frac = clamp((r.speed - thr[g - 1]) / (thr[g] - thr[g - 1]), 0, 1);
     r.rpm = 4200 + frac * 9600 + ((ctl.throttle > 0.5 && r.speed < 3) ? 3000 : 0);
 
-    // progress
+    /* ------ progress ------ */
     r.prog += r.speed * dt;
     r.dist = TK.wrap(TK.startDist + r.prog);
-    // steering visual
-    if (r.isPlayer && !dbg.autopilot) r.steerVisT = r.steerInput;
-    else r.steerVisT = -clamp(desired / 5.6, -1, 1);
-    r.steerVis += (r.steerVisT - r.steerVis) * Math.min(1, 10 * dt);
 
-    // laps
+    /* ------ steering visual ------ */
+    if (isP) r.steerVisT = r.steerInput;
+    else r.steerVisT = clamp(desired / 6.0, -1, 1);
+    r.steerVis += (r.steerVisT - r.steerVis) * Math.min(1, 13 * dt);
+
+    /* ------ laps ------ */
     const lapsNow = r.prog > 0 ? Math.floor(r.prog / L) : 0;
     if (lapsNow > r.laps) {
       r.laps = lapsNow;
@@ -376,7 +487,11 @@
       const isBest = (r.bestLap === null || lt < r.bestLap);
       if (isBest) r.bestLap = lt;
       r.lapStartTime = raceTime;
-      if (r.isPlayer && r.laps < TOTAL_LAPS) onPlayerLap(r.laps, lt, isBest);
+      if (r.isPlayer && r.laps < TOTAL_LAPS) {
+        let overall = true;
+        for (const o of R) { if (o !== r && o.bestLap !== null && o.bestLap < lt) { overall = false; break; } }
+        onPlayerLap(r.laps, lt, isBest, overall);
+      }
       if (r.laps >= TOTAL_LAPS && !r.finished) {
         r.finished = true; r.finishTime = raceTime;
         if (r.isPlayer) onPlayerFinish();
@@ -384,9 +499,39 @@
     }
   }
 
-  function onPlayerLap(lapsDone, lt, isBest) {
-    const txt = 'LAP ' + Math.min(TOTAL_LAPS, lapsDone + 1) + '/' + TOTAL_LAPS + (isBest ? ' · FASTEST LAP!' : '') + '<b>' + fmtTime(lt) + '</b>';
+  function onPlayerLap(lapsDone, lt, isBest, overallFastest) {
+    const nextLap = Math.min(TOTAL_LAPS, lapsDone + 1);
+    if (lapsDone === TOTAL_LAPS - 1) {
+      showCallout('final', 'FINAL LAP', 'LAP ' + TOTAL_LAPS + '/' + TOTAL_LAPS + ' · P' + curPos, 2.4);
+    } else if (isBest && overallFastest) {
+      showCallout('fastest', 'FASTEST LAP', fmtTime(lt), 2.2);
+    } else if (isBest) {
+      showCallout('fastest', 'PERSONAL BEST', fmtTime(lt), 2.0);
+    }
+    const txt = 'LAP ' + nextLap + '/' + TOTAL_LAPS + (isBest ? ' · BEST' : '') + '<b>' + fmtTime(lt) + '</b>';
     showLapToast(txt, 2.8);
+  }
+
+  function sectionIndexAt(d) {
+    const secs = TK.sections;
+    for (let i = 0; i < secs.length; i++) if (d >= secs[i].a && d < secs[i].b) return i;
+    return -1;
+  }
+
+  function updateSectors(p) {
+    const si = sectionIndexAt(p.dist);
+    if (si < 0 || si === p.secIdx) return;
+    if (p.secIdx >= 0 && p.secStart > 0 && raceTime - p.secStart > 1.0) {
+      const st = raceTime - p.secStart;
+      const prev = p.secBest[p.secIdx];
+      if (prev !== undefined && st < prev - 0.03) {
+        p.secBest[p.secIdx] = st;
+        showCallout('purple', 'SECTOR PURPLE', 'S' + (p.secIdx + 1) + ' · ' + st.toFixed(2) + 's', 1.5);
+      } else if (prev === undefined) {
+        p.secBest[p.secIdx] = st;
+      }
+    }
+    p.secIdx = si; p.secStart = raceTime;
   }
 
   function onPlayerFinish() {
@@ -395,6 +540,7 @@
     const sorted = ranked();
     curPos = sorted.indexOf(R[PLAYER_IDX]) + 1;
     showBigMsg(curPos === 1 ? '🏆 VICTORY IN MONACO!' : 'FINISH · P' + curPos, 1.0);
+    hideCallout();
   }
 
   function ranked() {
@@ -415,31 +561,37 @@
         if (Math.abs(dp) < 5.4 && Math.abs(dl) < 2.3) {
           const sdl = dl >= 0 ? 1 : -1;
           const push = (2.3 - Math.abs(dl)) * 0.5;
-          b.lat += sdl * push; a.lat -= sdl * push;
-          b.latVel += sdl * 1.1; a.latVel -= sdl * 1.1;
+          b.lat = clamp(b.lat + sdl * push, -LAT_LIMIT, LAT_LIMIT);
+          a.lat = clamp(a.lat - sdl * push, -LAT_LIMIT, LAT_LIMIT);
+          b.latVel += sdl * 1.15; a.latVel -= sdl * 1.15;
           const rear = dp > 0 ? a : b;
-          rear.speed *= 0.975;
-          if (hitCD <= 0 && (a.isPlayer || b.isPlayer)) {
-            hitCD = 0.45; camShake = Math.max(camShake, 0.3);
-            spawnSparks(a.isPlayer ? a : b, 8);
-            audio.scrape(0.5);
-          }
+          if (a.isPlayer || b.isPlayer) {
+            rear.speed *= 0.988;
+            if (hitCD <= 0) {
+              hitCD = 0.4; camShake = Math.max(camShake, 0.32);
+              spawnSparks(a.isPlayer ? a : b, 10);
+              audio.scrape(0.4);
+            }
+          } else rear.speed *= 0.997;
         }
       }
     }
   }
 
   function updateSim(dt) {
+    posCD = Math.max(0, posCD - dt);
+    calloutCD = Math.max(0, calloutCD - dt);
+    for (const r of R) computeDraft(r);
+
     // player
     const p = R[PLAYER_IDX];
     if (dbg.autopilot) {
       const c = aiControl(p, dt);
-      // temporarily give autopilot an AI profile
       if (!p.ai) p.ai = { skill: 0.985, lane: 0.4, phase: 0, freq: 0.21, react: 0, name: 'AUTO' };
-      integrateCar(p, dt, { throttle: c.thr, brake: c.brk, latVelDesired: c.latVel, ers: p.ers > 0.4 && Math.abs(TK.curvAt(p.dist + 30)) < 0.004 }, false);
+      integrateCar(p, dt, { throttle: c.thr, brake: c.brk, latVelDesired: c.latVel, ers: p.ers > 0.5 && Math.abs(TK.curvAt(p.dist + 30)) < 0.004 }, false);
     } else {
       const inp = readPlayerInput();
-      p.steerInput += (inp.steer - p.steerInput) * Math.min(1, 9 * dt);
+      p.steerInput += (inp.steer - p.steerInput) * Math.min(1, 13 * dt);
       integrateCar(p, dt, { throttle: inp.throttle, brake: inp.brake, latVelDesired: 0, ers: inp.ers }, false);
     }
     // AI
@@ -449,12 +601,25 @@
       integrateCar(r, dt, { throttle: c.thr, brake: c.brk, latVelDesired: c.latVel, ers: false }, true);
     }
     separateCars(dt);
-    // ranking
-    const sorted = ranked();
-    curPos = sorted.indexOf(p) + 1;
+    updateSectors(p);
 
-    // visuals + fx per car
+    // ranking + overtake / lost position callouts
+    const sorted = ranked();
+    const newPos = sorted.indexOf(p) + 1;
+    if (newPos !== curPos) {
+      if (state === 'racing' && raceTime > 0.6 && posCD <= 0) {
+        if (newPos < curPos) { showCallout('overtake', 'OVERTAKE!', 'P' + newPos + ' / 6', 1.7); posCD = 0.8; audio.beep(920, 0.14, 0.09); }
+        else if (raceTime > 2.5) { showCallout('lost', 'POSITION LOST', 'P' + newPos + ' / 6', 1.4); posCD = 1.0; }
+      }
+      curPos = newPos;
+    }
+
+    // fx smooth factors
+    boostFx += ((p.boost ? 1 : 0) - boostFx) * Math.min(1, dt * 8);
+    draftFx += ((p.draft ? 1 : 0) - draftFx) * Math.min(1, dt * 6);
+
     for (const r of R) { updateCarVisual(r, dt); emitSpray(r, dt); }
+    if (fxOn) emitBoostFx(p, dt);
 
     // audio state
     const rpm01 = clamp((p.rpm - 4200) / 9600, 0, 1);
@@ -465,26 +630,82 @@
     const s = TK.sample(r.dist);
     const g = r.model.group;
     const x = s.x + s.lx * r.lat, z = s.z + s.lz * r.lat;
-    const yaw = s.yaw + r.latVel * 0.028 - r.steerVis * 0.012;
+    const yaw = s.yaw + r.latVel * 0.020 - r.steerVis * 0.016;
+    // body attitude: nose dive on brake, squat on GAS/ERS, lean out in corners
+    const pitch = clamp(r.brake * 0.050 - r.throttle * 0.022 - (r.boost ? 0.020 : 0), -0.055, 0.06);
+    const roll = clamp(r.latVel * 0.016 + r.steerVis * 0.012, -0.075, 0.075);
     g.position.set(x, 0, z);
-    g.rotation.set(clamp(r.brake * 0.022 - r.throttle * 0.008, -0.03, 0.03), yaw, clamp(-r.latVel * 0.008, -0.05, 0.05));
-    // wheels
-    r.wheelRot = (r.wheelRot + (r.speed / 0.36) * dt) % (Math.PI * 2);
+    g.rotation.set(pitch, yaw, roll);
+
+    // wheels: front steering pivots + spin
+    const spin = (r.speed / WHEEL_R) * dt;
+    r.wheelRot = (r.wheelRot + spin) % (Math.PI * 2);
+    r.wheelTotal = (r.wheelTotal || 0) + spin;
     for (const w of r.model.wheels) w.rotation.x = r.wheelRot;
-    for (const h of r.model.steer) h.rotation.y = -r.steerVis * 0.34;
+    for (const h of r.model.steer) h.rotation.y = r.steerVis * MAX_STEER_VIS;
+    if (r.model.steerWheel) r.model.steerWheel.rotation.z = -r.steerVis * 1.9;
+
+    // ERS / exhaust flame
+    r.flameK = (r.flameK || 0) + ((r.boost ? 1 : 0) - (r.flameK || 0)) * Math.min(1, dt * 12);
+    const fg = r.model.flame;
+    if (fg) {
+      const fl = r.flameK;
+      const show = fl > 0.03;
+      fg.group.visible = show;
+      if (show) {
+        const flick = 0.86 + 0.26 * Math.sin(clock * 61 + r.idx * 2.1) + 0.10 * Math.sin(clock * 113 + r.idx);
+        const w = 0.78 + fl * 0.42;
+        fg.group.scale.set(w, w, (0.45 + fl * 0.95) * flick);
+        fg.matA.opacity = Math.min(1, fl * 0.85 * flick);
+        fg.matB.opacity = Math.min(1, fl * 0.95 * flick);
+      }
+    }
+
+    // hide helmet / halo / airbox in the cockpit T-Cam so the steering wheel + front wheels are visible
+    if (r.isPlayer) {
+      const hideH = camMode === 'tcam' && (state === 'racing' || state === 'countdown' || state === 'finished') && !camFree;
+      if (r.model.helmetMesh) r.model.helmetMesh.visible = !hideH;
+      if (r.model.visorMesh) r.model.visorMesh.visible = !hideH;
+      if (r.model.haloMesh) r.model.haloMesh.visible = !hideH;
+      if (r.model.airboxMesh) r.model.airboxMesh.visible = !hideH;
+    }
+
     // brake glow
     const braking = r.brake > 0.4 && r.speed > 6;
     const targetOp = (fxOn && braking) ? 0.9 : 0.0;
     r.brakeOp += (targetOp - r.brakeOp) * Math.min(1, dt * 14);
     r.model.brakeMat.opacity = r.brakeOp;
-    // flashing rain light
-    const flick = state === 'racing' ? (Math.sin(clock * 34 + r.idx * 1.9) > -0.15) : (state === 'title' ? (Math.sin(clock * 5.5 + r.idx * 1.2) > 0.25) : false);
-    if (fxOn) r.model.rainMat.color.setRGB(flick ? 6.5 : 0.16, flick ? 0.24 : 0.015, flick ? 0.11 : 0.015);
-    else r.model.rainMat.color.setRGB(flick ? 0.95 : 0.28, flick ? 0.10 : 0.04, flick ? 0.06 : 0.04);
+
+    // flashing rain light / blue ERS glow while boosting
+    const flick = state === 'racing' || state === 'finished' ? (Math.sin(clock * 34 + r.idx * 1.9) > -0.15) : (state === 'title' ? (Math.sin(clock * 5.5 + r.idx * 1.2) > 0.25) : false);
+    if (fxOn) {
+      if (r.boost) r.model.rainMat.color.setRGB(0.7, 2.6, 6.5);
+      else r.model.rainMat.color.setRGB(flick ? 6.5 : 0.16, flick ? 0.24 : 0.015, flick ? 0.11 : 0.015);
+    } else {
+      r.model.rainMat.color.setRGB(flick ? 0.95 : 0.28, flick ? 0.10 : 0.04, flick ? 0.06 : 0.04);
+    }
   }
 
   function syncAllCars(dt) {
     for (const r of R) updateCarVisual(r, dt);
+  }
+
+  function emitBoostFx(r, dt) {
+    if (!r.boost && r.flameK < 0.15) return;
+    r.emberAcc += dt * 85;
+    const s = TK.sample(r.dist);
+    const yaw = s.yaw + r.latVel * 0.02;
+    const fx_ = Math.sin(yaw), fz_ = Math.cos(yaw);
+    const lx_ = Math.cos(yaw), lz_ = -Math.sin(yaw);
+    const sx = s.x + s.lx * r.lat - fx_ * 2.95, sz = s.z + s.lz * r.lat - fz_ * 2.95;
+    let guard = 0;
+    while (r.emberAcc >= 1 && guard++ < 6) {
+      r.emberAcc -= 1;
+      const side = (Math.random() - 0.5) * 0.16;
+      const back = -r.speed * 0.42 - Math.random() * 3.0;
+      const vx = fx_ * back + lx_ * side * 6, vz = fz_ * back + lz_ * side * 6;
+      sparks.spawn(sx + lx_ * side, 0.42 + (Math.random() - 0.5) * 0.08, sz + lz_ * side, vx, 0.6 + Math.random() * 1.2, vz, 0.14 + Math.random() * 0.22, 0.20, 0.05, 0.9, 0.6, 0.4);
+    }
   }
 
   function emitSpray(r, dt) {
@@ -565,43 +786,50 @@
       return;
     }
     const s = TK.sample(p.dist);
-    const yaw = s.yaw + p.latVel * 0.028;
+    const yaw = s.yaw + p.latVel * 0.022;
     const fx_ = Math.sin(yaw), fz_ = Math.cos(yaw);
     const x = s.x + s.lx * p.lat, z = s.z + s.lz * p.lat;
-    const k = clamp(p.speed / 85, 0, 1);
+    const k = clamp(p.speed / 92, 0, 1);
+    let roll = 0;
     if (camMode === 'chase') {
-      const back = 7.45 + k * 1.35;
-      const h = 2.42 + k * 0.26;
+      const back = 6.5 + k * 0.95 + boostFx * 0.4;
+      const h = 2.28 + k * 0.20;
       tPos.set(x - fx_ * back, h, z - fz_ * back);
-      tLook.set(x + fx_ * (7.5 + k * 8), 0.98, z + fz_ * (7.5 + k * 8));
-      tFov = 60 + k * 17;
-      smooth = 1 - Math.exp(-dt * 8.5);
+      tLook.set(x + fx_ * (7.0 + k * 8), 0.90, z + fz_ * (7.0 + k * 8));
+      tFov = 57 + k * 13 + boostFx * 5 + draftFx * 1.5;
+      smooth = 1 - Math.exp(-dt * 9.5);
+      roll = clamp(-p.latVel * 0.006 - p.steerVis * 0.008, -0.045, 0.045);
     } else if (camMode === 'tcam') {
-      tPos.set(x + fx_ * 0.10, 1.20, z + fz_ * 0.10);
-      tLook.set(x + fx_ * 20, 0.72, z + fz_ * 20);
-      tFov = 74 + k * 9;
+      // driver-eye cockpit cam (helmet / halo / airbox hidden for the player) → steering wheel + front wheels in view
+      tPos.set(x + fx_ * 0.22, 1.00, z + fz_ * 0.22);
+      tLook.set(x + fx_ * 20, 0.76, z + fz_ * 20);
+      tFov = 70 + k * 8 + boostFx * 4;
       smooth = 1;
       camPos.copy(tPos); camLook.copy(tLook);
       camPos.y += Math.sin(clock * 41) * 0.004 * (1 + k * 2);
       camPos.x += s.lx * (p.latVel * 0.008);
+      roll = clamp(-p.latVel * 0.004 - p.steerVis * 0.006, -0.035, 0.035);
     } else { // bumper
       tPos.set(x + fx_ * 2.45, 0.58, z + fz_ * 2.45);
       tLook.set(x + fx_ * 24, 0.5, z + fz_ * 24);
-      tFov = 70 + k * 11;
+      tFov = 70 + k * 11 + boostFx * 6;
       smooth = 1;
       camPos.copy(tPos); camLook.copy(tLook);
+      roll = clamp(-p.latVel * 0.006, -0.05, 0.05);
     }
     if (snapThis || smooth >= 1) { camPos.copy(tPos); camLook.copy(tLook); }
     else { camPos.lerp(tPos, smooth); camLook.lerp(tLook, smooth); }
-    camFov += (tFov - camFov) * Math.min(1, dt * 5);
+    camFov += (tFov - camFov) * Math.min(1, dt * (p.boost ? 9 : 6));
 
-    // shake
+    // shake: collisions + curb rumble + speed
     camShake = Math.max(0, camShake - dt * 1.8);
-    const sh = camShake * 0.16 + k * k * 0.012;
+    const rumble = clamp((Math.abs(p.lat) - (LAT_LIMIT - 1.35)) / 1.35, 0, 1) * clamp(p.speed / 18, 0, 1);
+    const sh = camShake * 0.16 + k * k * 0.012 + rumble * 0.038;
     camera.position.copy(camPos);
     camera.position.x += Math.sin(clock * 47.3) * sh + Math.sin(clock * 31.1) * sh * 0.6;
     camera.position.y += Math.sin(clock * 53.7) * sh * 0.7;
     camera.lookAt(camLook);
+    camera.rotateZ(roll + Math.sin(clock * 37) * sh * 0.10);
     camera.fov = camFov; camera.updateProjectionMatrix();
   }
 
@@ -610,20 +838,28 @@
   /* ================================================================== */
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    const pr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const pr = quality === 'eco' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
     const bw = Math.round(w * pr), bh = Math.round(h * pr);
     if (post) post.resize(bw, bh);
-    if (reflector) reflector.rt.setSize(Math.max(384, Math.round(bw * 0.5)), Math.max(216, Math.round(bh * 0.5)));
+    if (reflector) {
+      const f = quality === 'eco' ? 0.3 : 0.5;
+      reflector.rt.setSize(Math.max(256, Math.round(bw * f)), Math.max(144, Math.round(bh * f)));
+    }
+    sizeLens();
   }
 
-  function speedBlurAmount() {
-    const p = R[PLAYER_IDX]; if (!p) return 0;
+  function speedFx() {
+    const p = R[PLAYER_IDX]; if (!p) return { blur: 0, lines: 0, boost: 0 };
     const kmh = p.speed * 3.6;
-    const s = clamp((kmh - 130) / 180, 0, 1);
-    return s * 0.075;
+    const s = clamp((kmh - 120) / 190, 0, 1);
+    return {
+      blur: s * 0.072 + boostFx * 0.035,
+      lines: clamp(s * 0.30 + boostFx * 0.85 + draftFx * 0.22, 0, 1),
+      boost: boostFx
+    };
   }
 
   function renderFrame(dt) {
@@ -679,7 +915,8 @@
       world.roadMatWet.uniforms.tRefl.value = reflector.rt.texture;
       reflector.render();
       sky.mesh.position.copy(camera.position);
-      post.render(scene, camera, { time: clock, speedBlur: speedBlurAmount() });
+      const sf = speedFx();
+      post.render(scene, camera, { time: clock, speedBlur: sf.blur, speedLines: sf.lines, boost: sf.boost });
     } else {
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
@@ -687,7 +924,7 @@
   }
 
   /* ================================================================== */
-  /*  FX TOGGLE                                                         */
+  /*  FX / QUALITY / AUTO THROTTLE TOGGLES                              */
   /* ================================================================== */
   function setFX(on) {
     fxOn = !!on;
@@ -706,14 +943,37 @@
     if (rain) rain.mesh.visible = fxOn;
     if (spray) spray.points.visible = fxOn;
     if (sparks) sparks.points.visible = fxOn;
+    if (!fxOn && lens.g) lens.g.clearRect(0, 0, lens.W, lens.H);
     // flip DOM
     const t = 'FX: ' + (fxOn ? 'ON' : 'OFF');
     for (const id of ['btnFx', 'titleFx']) {
       const el = $(id); if (!el) continue;
-      el.textContent = t;
       el.classList.toggle('on', fxOn); el.classList.toggle('off', !fxOn);
+      if (id === 'titleFx') el.textContent = 'FX ' + (fxOn ? 'ON' : 'OFF');
+      else { const span = el.querySelector('span'); if (span) span.textContent = fxOn ? 'FX ON' : 'FX OFF'; el.title = t; }
     }
-    const pfx = $('pFx'); if (pfx) pfx.textContent = 'GRAPHICS FX: ' + (fxOn ? 'ON' : 'OFF');
+    const pfx = $('pFx'); if (pfx) pfx.textContent = 'FX: ' + (fxOn ? 'ON' : 'OFF');
+    renderDirty = true;
+  }
+
+  function setQuality(q) {
+    quality = q === 'eco' ? 'eco' : 'high';
+    if (renderer) {
+      renderer.shadowMap.enabled = quality !== 'eco';
+      if (sun) sun.castShadow = quality !== 'eco';
+    }
+    resize();
+    const el = $('pQuality'); if (el) el.textContent = 'QUALITY: ' + quality.toUpperCase();
+  }
+
+  function setAutoThrottle(b) {
+    autoThrottle = !!b;
+    const el = $('pAuto'); if (el) el.textContent = 'AUTO GAS: ' + (autoThrottle ? 'ON' : 'OFF');
+  }
+
+  function setTeamColor(i) {
+    const lv = MF.LIVERIES[i] || MF.LIVERIES[0];
+    try { document.documentElement.style.setProperty('--team', lv.ui); } catch (e) {}
   }
 
   /* ================================================================== */
@@ -745,12 +1005,12 @@
     g.clearRect(0, 0, W, W);
     // track
     g.lineJoin = 'round'; g.lineCap = 'round';
-    g.strokeStyle = 'rgba(210,220,236,0.28)'; g.lineWidth = 8;
+    g.strokeStyle = 'rgba(210,220,236,0.26)'; g.lineWidth = 7;
     g.beginPath();
     for (let i = 0; i <= TK.N; i += 6) { const k = i % TK.N; const p = mmPt(TK.PX[k], TK.PZ[k]); if (i === 0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); }
     g.stroke();
     // tunnel highlight
-    g.strokeStyle = 'rgba(255,180,90,0.75)'; g.lineWidth = 3;
+    g.strokeStyle = 'rgba(255,180,90,0.8)'; g.lineWidth = 2.6;
     g.beginPath();
     for (let i = TK.tunStart; i <= TK.tunEnd; i += 6) { const p = mmPt(TK.PX[i % TK.N], TK.PZ[i % TK.N]); if (i === TK.tunStart) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); }
     g.stroke();
@@ -761,18 +1021,36 @@
       const r = R[i], s = TK.sample(r.dist);
       const x = s.x + s.lx * r.lat, z = s.z + s.lz * r.lat;
       const p = mmPt(x, z);
-      g.beginPath(); g.arc(p[0], p[1], r.isPlayer ? 5 : 3.6, 0, 7);
+      g.beginPath(); g.arc(p[0], p[1], r.isPlayer ? 5 : 3.4, 0, 7);
       g.fillStyle = r.isPlayer ? '#ffffff' : MF.LIVERIES[r.liveryIdx].ui;
       g.fill();
-      if (r.isPlayer) { g.lineWidth = 2.2; g.strokeStyle = '#ff4a1f'; g.stroke(); }
+      if (r.isPlayer) { g.lineWidth = 2.4; g.strokeStyle = 'var(--team, #ff4a1f)'; g.strokeStyle = '#ff4a1f'; g.stroke(); }
     }
+  }
+
+  function updateRpmLeds(rpm01, boosting) {
+    if (!rpmSegs.length) return;
+    const n = rpmSegs.length;
+    const redline = rpm01 > 0.93 || boosting;
+    const flash = redline && (Math.floor(clock * 18) % 2 === 0);
+    const lit = Math.round(clamp(rpm01, 0, 1) * n);
+    for (let i = 0; i < n; i++) {
+      const s = rpmSegs[i];
+      const on = boosting ? true : (i < lit) || (redline && flash);
+      const cls = 'on' + (on ? ' lit' : '') + ((redline && (on || flash)) ? ' hi' : '');
+      if (s._c !== cls) { s._c = cls; s.className = cls; }
+    }
+    if (rpmLedsEl) rpmLedsEl.classList.toggle('redline', redline);
   }
 
   let hudAcc = 0;
   function updateHUD(dt) {
     hudAcc += dt;
-    if (bigMsgT > 0) { bigMsgT -= dt; $('bigMsg').style.opacity = Math.max(0, Math.min(1, bigMsgT / 0.45)); if (bigMsgT <= 0) $('bigMsg').classList.add('hide'); }
-    if (lapToastT > 0) { lapToastT -= dt; if (lapToastT <= 0) $('lapToast').classList.add('hide'); }
+    if (!simPaused) {
+      if (bigMsgT > 0) { bigMsgT -= dt; $('bigMsg').style.opacity = Math.max(0, Math.min(1, bigMsgT / 0.45)); if (bigMsgT <= 0) $('bigMsg').classList.add('hide'); }
+      if (lapToastT > 0) { lapToastT -= dt; if (lapToastT <= 0) $('lapToast').classList.add('hide'); }
+      if (calloutT > 0) { calloutT -= dt; if (calloutT <= 0) { const el = $('callout'); if (el) el.classList.remove('show'); setTimeout(() => { if (calloutT <= 0) el && el.classList.add('hide'); }, 260); } }
+    }
     if (state === 'title' || state === 'boot') return;
     if (hudAcc < 0.045) return;
     hudAcc = 0;
@@ -782,16 +1060,31 @@
     $('hTimer').textContent = fmtTime(raceTime);
     const kmh = Math.round(p.speed * 3.6);
     $('hSpeed').textContent = String(kmh);
-    $('hSpeedBar').style.width = Math.min(100, kmh / 330 * 100) + '%';
+    $('hSpeedBar').style.width = Math.min(100, kmh / 355 * 100) + '%';
     $('hGear').textContent = (state === 'countdown' || p.speed < 0.5) ? 'N' : String(p.gear);
     $('hErs').style.width = Math.round(p.ers * 100) + '%';
     $('hErsPct').textContent = Math.round(p.ers * 100) + '%';
+    const ersWrap = $('hErsWrap'); if (ersWrap) ersWrap.classList.toggle('boost', !!p.boost);
     $('hLast').textContent = fmtTime(p.lastLap);
     $('hBest').textContent = fmtTime(p.bestLap);
+    const rpm01 = clamp((p.rpm - 4200) / 9600, 0, 1);
+    updateRpmLeds(rpm01, !!p.boost);
+    // live gap to the car ahead
+    const sorted = ranked(); const pi = sorted.indexOf(p);
+    let gapTxt = 'LEAD';
+    if (pi > 0) {
+      const ahead = sorted[pi - 1];
+      const gapS = (ahead.prog - p.prog) / Math.max(22, p.speed);
+      gapTxt = '+' + Math.max(0, gapS).toFixed(2) + 's';
+    }
+    const gapEl = $('hGap'); if (gapEl) gapEl.textContent = gapTxt;
     // sector name
     let sec = TK.sections[0];
     for (const s of TK.sections) { if (p.dist >= s.a && p.dist < s.b) { sec = s; break; } }
     $('hSectorName').textContent = sec.name + ' · ' + sec.ko;
+    // slipstream badge
+    const db = $('draftBadge');
+    if (db) db.classList.toggle('hide', !(p.draft && state === 'racing' && p.speed > 12));
     drawMinimap();
   }
 
@@ -814,12 +1107,67 @@
     const p = R[PLAYER_IDX];
     const pos = sorted.indexOf(p) + 1;
     $('resPos').textContent = 'P' + pos;
-    $('resSub').textContent = pos === 1 ? '🏆 VICTORY IN MONACO · WET GRAND PRIX' : 'RACE COMPLETE · MONACO WET GRAND PRIX';
     $('resSub').textContent = (pos === 1 ? 'VICTORY IN MONACO · ' : pos <= 3 ? 'PODIUM FINISH · ' : 'RACE COMPLETE · ') + 'BEST LAP ' + fmtTime(p.bestLap);
   }
 
   /* ================================================================== */
-  /*  UI / INPUT                                                        */
+  /*  LENS DROPLETS OVERLAY                                             */
+  /* ================================================================== */
+  function newDrop(ph) {
+    return { ang: Math.random() * Math.PI * 2, r0: 0.10 + Math.random() * 0.30, len: 0.05 + Math.random() * 0.10, w: 1.4 + Math.random() * 3.2, sp: 0.55 + Math.random() * 1.1, ph: ph === undefined ? Math.random() : ph, a: 0.10 + Math.random() * 0.22 };
+  }
+  function setupLens() {
+    lens.el = $('lens'); if (!lens.el) return;
+    lens.g = lens.el.getContext('2d');
+    lens.drops = [];
+    // crude phone → fewer droplets
+    const n = isMobile() ? 14 : 24;
+    for (let i = 0; i < n; i++) lens.drops.push(newDrop(Math.random()));
+    sizeLens();
+  }
+  function sizeLens() {
+    if (!lens.el) return;
+    const w = Math.max(2, window.innerWidth), h = Math.max(2, window.innerHeight);
+    // half-resolution backing store (CSS stretches it to 100%) — cheap to repaint every frame on phones
+    lens.W = Math.max(2, Math.round(w * 0.5)); lens.H = Math.max(2, Math.round(h * 0.5));
+    lens.el.width = lens.W; lens.el.height = lens.H;
+    lens.dirty = false;
+  }
+  function updateLens(dt) {
+    if (!lens.g) return;
+    const g = lens.g, W = lens.W, H = lens.H;
+    const active = fxOn && state !== 'title' && state !== 'boot' && !modalPaused && R[PLAYER_IDX];
+    if (!active) {
+      if (lens.dirty) { g.clearRect(0, 0, W, H); lens.dirty = false; }
+      return;
+    }
+    g.clearRect(0, 0, W, H);
+    lens.dirty = true;
+    const p = R[PLAYER_IDX];
+    const kmh = p ? p.speed * 3.6 : 0;
+    const inten = 0.14 + clamp((kmh - 60) / 230, 0, 1) * 0.72 + boostFx * 0.22;
+    const diag = Math.hypot(W, H) * 0.5;
+    const cx = W * 0.5, cy = H * 0.5;
+    for (const d of lens.drops) {
+      d.ph += dt * (0.06 + 0.14 * inten) * d.sp * (0.55 + kmh / 260);
+      if (d.ph > 1) { d.ph = 0; d.ang = Math.random() * Math.PI * 2; d.w = 1.4 + Math.random() * 3.2; }
+      const rr = (d.r0 + d.ph * 0.62) * diag;
+      const dx = Math.cos(d.ang), dy = Math.sin(d.ang) * 0.70;
+      const x = cx + dx * rr, y = cy + dy * rr;
+      const tl = d.len * diag * (0.7 + d.ph * 1.7);
+      const x2 = cx + dx * (rr - tl), y2 = cy + dy * (rr - tl);
+      const a = d.a * inten * Math.sin(Math.PI * d.ph);
+      if (a <= 0.003) continue;
+      g.strokeStyle = 'rgba(190,220,255,' + (a * 0.5).toFixed(3) + ')';
+      g.lineWidth = Math.max(0.8, d.w * 0.6); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x2, y2); g.lineTo(x, y); g.stroke();
+      g.fillStyle = 'rgba(225,240,255,' + Math.min(0.55, a * 1.15).toFixed(3) + ')';
+      g.beginPath(); g.arc(x, y, Math.max(0.6, d.w * 0.36), 0, 6.2832); g.fill();
+    }
+  }
+
+  /* ================================================================== */
+  /*  UI / INPUT BINDING                                                */
   /* ================================================================== */
   function setupUI() {
     // mobile / touch detection
@@ -836,13 +1184,32 @@
       b.addEventListener('click', () => setPlayerLivery(i));
       row.appendChild(b);
     });
+    // rpm shift-light strip
+    rpmLedsEl = $('rpmLeds');
+    if (rpmLedsEl) {
+      rpmLedsEl.innerHTML = '';
+      rpmSegs = [];
+      for (let i = 0; i < RPM_SEGS; i++) {
+        const seg = document.createElement('i');
+        seg.className = 'on';
+        rpmLedsEl.appendChild(seg); rpmSegs.push(seg);
+      }
+    }
+    setupLens();
 
     $('btnPlay').addEventListener('click', () => { audio.start(); startRace(); });
     $('btnFx').addEventListener('click', () => setFX(!fxOn));
     $('titleFx').addEventListener('click', () => setFX(!fxOn));
     $('pFx').addEventListener('click', () => setFX(!fxOn));
+    $('pAuto').addEventListener('click', () => setAutoThrottle(!autoThrottle));
+    $('pQuality').addEventListener('click', () => setQuality(quality === 'high' ? 'eco' : 'high'));
     $('btnCam').addEventListener('click', () => cycleCam());
-    $('btnAudio').addEventListener('click', () => { audio.start(); audio.setEnabled(!audio.isEnabled()); $('btnAudio').innerHTML = (audio.isEnabled() ? '🔊' : '🔇') + ' <b>' + (audio.isEnabled() ? 'ON' : 'OFF') + '</b>'; });
+    $('btnAudio').addEventListener('click', () => {
+      audio.start(); audio.setEnabled(!audio.isEnabled());
+      const on = audio.isEnabled();
+      if ($('audioLbl')) $('audioLbl').textContent = on ? 'ON' : 'OFF';
+      $('btnAudio').classList.toggle('off', !on);
+    });
     $('btnPause').addEventListener('click', () => { if (state === 'racing') pauseGame(true); });
     $('pResume').addEventListener('click', () => pauseGame(false));
     $('pRestart').addEventListener('click', () => { pauseGame(false); startRace(); });
@@ -850,35 +1217,56 @@
     $('rRestart').addEventListener('click', () => startRace());
     $('rTitle').addEventListener('click', () => toTitle());
 
-    // touch buttons
-    const bindHold = (id, on, off) => {
-      const el = $(id);
-      const down = e => { e.preventDefault(); el.classList.add('down'); on(); };
-      const up = e => { e.preventDefault(); el.classList.remove('down'); off(); };
+    // touch paddles: pointer capture per button → multi-touch GAS + ◀ works reliably
+    const bindHold = (id, set) => {
+      const el = $(id); if (!el) return;
+      let active = false, pid = null;
+      const down = e => {
+        e.preventDefault();
+        const p = (e.pointerId === undefined) ? -1 : e.pointerId;
+        if (active) return;
+        active = true; pid = p;
+        el.classList.add('down');
+        try { if (e.pointerId !== undefined && el.setPointerCapture) el.setPointerCapture(e.pointerId); } catch (_) {}
+        set(true);
+      };
+      const up = e => {
+        const p = (e && e.pointerId === undefined) ? -1 : (e ? e.pointerId : pid);
+        if (!active) return;
+        if (pid !== null && p !== pid) return;
+        active = false; pid = null;
+        el.classList.remove('down');
+        set(false);
+      };
       el.addEventListener('pointerdown', down);
       el.addEventListener('pointerup', up);
       el.addEventListener('pointercancel', up);
-      el.addEventListener('pointerleave', up);
+      el.addEventListener('lostpointercapture', up);
       el.addEventListener('contextmenu', e => e.preventDefault());
+      el.addEventListener('touchstart', e => { e.preventDefault(); }, { passive: false });
+      el.addEventListener('touchend', e => { e.preventDefault(); }, { passive: false });
     };
-    bindHold('tL', () => touch.left = true, () => touch.left = false);
-    bindHold('tR', () => touch.right = true, () => touch.right = false);
-    bindHold('tGas', () => touch.gas = true, () => touch.gas = false);
-    bindHold('tBrake', () => touch.brake = true, () => touch.brake = false);
-    bindHold('tErs', () => touch.ers = true, () => touch.ers = false);
+    bindHold('tL', v => touch.left = v);
+    bindHold('tR', v => touch.right = v);
+    bindHold('tGas', v => touch.gas = v);
+    bindHold('tBrake', v => touch.brake = v);
+    bindHold('tErs', v => touch.ers = v);
 
     window.addEventListener('keydown', e => {
-      if (e.repeat) { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); return; }
-      keys[e.code] = true;
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
-      if (e.code === 'KeyC') cycleCam();
-      if (e.code === 'KeyG') setFX(!fxOn);
-      if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'racing') pauseGame(!modalPaused); }
-      if (e.code === 'KeyR' && (state === 'racing') && !paused()) resetPlayerToTrack();
-      if (e.code === 'Enter' && state === 'title') { audio.start(); startRace(); }
-    });
-    window.addEventListener('keyup', e => { keys[e.code] = false; });
+      const c = normCode(e);
+      if (BLOCK_KEYS[c]) e.preventDefault();
+      if (e.repeat) return;
+      keys[c] = true;
+      if (c === 'KeyC') cycleCam();
+      if (c === 'KeyG') setFX(!fxOn);
+      if (c === 'KeyP' || c === 'Escape') { if (state === 'racing') pauseGame(!modalPaused); }
+      if (c === 'KeyR' && state === 'racing' && !paused()) resetPlayerToTrack();
+      if (c === 'KeyT') setAutoThrottle(!autoThrottle);
+      if (c === 'Enter' && state === 'title') { audio.start(); startRace(); }
+    }, { passive: false });
+    window.addEventListener('keyup', e => { keys[normCode(e)] = false; });
     window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) for (const k in keys) keys[k] = false; });
 
     window.addEventListener('resize', () => { if (renderer) resize(); });
     setupMinimap();
@@ -889,6 +1277,8 @@
     if (state !== 'racing' && on) return;
     modalPaused = !!on;
     $('pause').classList.toggle('hide', !modalPaused);
+    if ($('btnPause')) $('btnPause').classList.toggle('on', modalPaused);
+    renderDirty = true;
   }
   function cycleCam() {
     camFree = null;
@@ -896,6 +1286,7 @@
     camMode = CAM_MODES[(i + 1) % CAM_MODES.length];
     $('camLbl').textContent = CAM_LABELS[camMode];
     camSnap = true;
+    renderDirty = true;
   }
   function resetPlayerToTrack() {
     const p = R[PLAYER_IDX];
@@ -905,6 +1296,7 @@
     if (i === playerLiveryIdx) return;
     playerLiveryIdx = i;
     document.querySelectorAll('.swatch').forEach((el, k) => el.classList.toggle('sel', k === i));
+    setTeamColor(i);
     const p = R[PLAYER_IDX];
     // remove old model
     const old = p.model;
@@ -932,6 +1324,7 @@
     }
     setFX(fxOn);
     syncAllCars(0);
+    renderDirty = true;
   }
 
   /* ================================================================== */
@@ -960,8 +1353,12 @@
     }
     updateParticles(frozen ? 0 : dt);
     updateCamera(dt);
-    renderFrame(dt);
-    updateHUD(dt);
+    if (!simPaused || renderDirty) {
+      renderFrame(dt);
+      updateHUD(dt);
+      updateLens(dt);
+      renderDirty = false;
+    }
     lastFrameMs = performance.now() - t0;
   }
 
@@ -976,10 +1373,37 @@
       const p = R[PLAYER_IDX];
       return {
         state, fxOn, camMode, modalPaused, simPaused, frame: frameCount, fps: Math.round(fpsAvg), frameMs: Math.round(lastFrameMs),
-        clock: +clock.toFixed(2), raceTime: +raceTime.toFixed(2), trackLen: +TK.L.toFixed(1),
-        buildings: world.buildingCount, player: p ? { prog: +p.prog.toFixed(1), dist: +p.dist.toFixed(1), lat: +p.lat.toFixed(2), kmh: Math.round(p.speed * 3.6), lap: p.laps + 1, laps: p.laps, pos: curPos, gear: p.gear, ers: +p.ers.toFixed(2), finished: p.finished, best: p.bestLap } : null,
-        ai: R.slice(0, 5).map(r => ({ prog: +r.prog.toFixed(1), kmh: Math.round(r.speed * 3600 / 1000), lat: +r.lat.toFixed(2), laps: r.laps })),
-        renderer: renderer ? { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } : null
+        clock: +clock.toFixed(2), raceTime: +raceTime.toFixed(2), trackLen: +TK.L.toFixed(1), quality, autoThrottle, boostFx: +boostFx.toFixed(2), draftFx: +draftFx.toFixed(2),
+        buildings: world.buildingCount, player: p ? {
+          prog: +p.prog.toFixed(1), dist: +p.dist.toFixed(1), lat: +p.lat.toFixed(2), latVel: +p.latVel.toFixed(2), kmh: Math.round(p.speed * 3.6), lap: p.laps + 1, laps: p.laps, pos: curPos,
+          gear: p.gear, ers: +p.ers.toFixed(2), boost: !!p.boost, draft: !!p.draft, steer: +p.steerInput.toFixed(2), steerVis: +p.steerVis.toFixed(2),
+          rpm: Math.round(p.rpm), wheelRot: +p.wheelRot.toFixed(3), wheelTotal: +(p.wheelTotal || 0).toFixed(2), finished: p.finished, best: p.bestLap, lastLap: p.lastLap, wall: p.wall
+        } : null,
+        ai: R.slice(0, 5).map(r => ({ prog: +r.prog.toFixed(1), kmh: Math.round(r.speed * 3.6), lat: +r.lat.toFixed(2), laps: r.laps, best: r.bestLap })),
+        renderer: renderer ? { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } : null,
+        glLost: !!renderer && renderer.getContext().isContextLost(),
+        callout: ($('callout') && $('callout').classList.contains('show')) ? ($('calloutMain') || {}).textContent : null,
+        lightsOn: document.querySelectorAll('#lights .col.on').length,
+        holdMsg: !!($('holdMsg') && !$('holdMsg').classList.contains('hide')),
+        draftBadge: !!($('draftBadge') && !$('draftBadge').classList.contains('hide')),
+        camFov: +camFov.toFixed(1)
+      };
+    },
+    wheel() {
+      const p = R[PLAYER_IDX];
+      if (!p) return null;
+      const m = p.model;
+      return {
+        steerVis: +p.steerVis.toFixed(3),
+        steerPivotY: m.steer.map(s => +s.rotation.y.toFixed(3)),
+        wheelRot: +p.wheelRot.toFixed(3),
+        wheelTotal: +(p.wheelTotal || 0).toFixed(2),
+        steerWheelZ: m.steerWheel ? +m.steerWheel.rotation.z.toFixed(3) : null,
+        flameVisible: !!(m.flame && m.flame.group.visible),
+        flameOpacity: m.flame ? +m.flame.matA.opacity.toFixed(2) : null,
+        bodyPitch: +m.group.rotation.x.toFixed(3),
+        bodyRoll: +m.group.rotation.z.toFixed(3),
+        helmetVisible: m.helmetMesh ? m.helmetMesh.visible : null
       };
     },
     play() { audio.start(); startRace(); },
@@ -994,10 +1418,11 @@
     stepCountdown(sec) {
       let n = Math.ceil((sec || 1) / 0.02);
       for (let i = 0; i < n && state === 'countdown'; i++) { clock += 0.02; updateCountdown(0.02); }
-      return { state, lightsOn: document.querySelectorAll('#lights .col.on').length, msg: ($('lightsMsg') || {}).textContent };
+      return { state, lightsOn: document.querySelectorAll('#lights .col.on').length, msg: ($('lightsMsg') || {}).textContent, hold: !!($('holdMsg') && !$('holdMsg').classList.contains('hide')) };
     },
-    setFX, setCam(mode) { if (CAM_MODES.includes(mode)) { camMode = mode; $('camLbl').textContent = CAM_LABELS[mode]; camFree = null; camSnap = true; } },
-    cycleCam, pauseSim(b) { simPaused = !!b; },
+    setFX, setQuality, setAutoThrottle,
+    setCam(mode) { if (CAM_MODES.includes(mode)) { camMode = mode; $('camLbl').textContent = CAM_LABELS[mode]; camFree = null; camSnap = true; if (R[PLAYER_IDX]) syncAllCars(0); renderDirty = true; } },
+    cycleCam, pauseSim(b) { simPaused = !!b; renderDirty = true; },
     setLivery(i) { if (state === 'title') setPlayerLivery(i); },
     toTitle() { toTitle(); },
     startRace() { startRace(); },
@@ -1005,11 +1430,12 @@
     clearFreeCam() { camFree = null; camSnap = true; },
     teleport(frac, lat, kmh, opts) {
       opts = opts || {};
-      if (state === 'title' || state === 'countdown') { $('title').classList.add('hide'); $('hud').classList.remove('hide'); if (state === 'countdown') $('lights').classList.add('hide'); state = 'racing'; $('lights').classList.add('hide'); document.body.classList.add('racing'); }
+      if (state === 'title' || state === 'countdown') { $('title').classList.add('hide'); $('hud').classList.remove('hide'); if (state === 'countdown') $('lights').classList.add('hide'); state = 'racing'; $('lights').classList.add('hide'); document.body.classList.add('racing'); if ($('holdMsg')) $('holdMsg').classList.add('hide'); }
       const p = R[PLAYER_IDX];
       p.prog = frac * TK.L; p.dist = TK.wrap(TK.startDist + p.prog); p.lat = lat || 0; p.latVel = 0;
       p.speed = (kmh === undefined ? 210 : kmh) / 3.6; p.laps = Math.max(0, Math.floor(p.prog / TK.L)); p.lapStartTime = 0;
       p.steerInput = 0; p.steerVis = 0; p.steerVisT = 0; p.throttle = 1; p.brake = 0; p.finished = false; p.lastLap = null; p.bestLap = null;
+      p.boost = false; p.draft = 0; p.flameK = 0; p.wall = 0; p.secIdx = -1; p.secStart = 0; p.secBest = {};
       raceTime = opts.raceTime === undefined ? 12.345 : opts.raceTime;
       // AI convoy around the player
       const gaps = opts.gaps || [8, 14.5, 21.5, -10, -17];
@@ -1018,15 +1444,17 @@
         const r = R[i];
         r.prog = p.prog + gaps[i]; r.dist = TK.wrap(TK.startDist + r.prog); r.lat = lats[i]; r.latVel = 0;
         r.speed = p.speed * (gaps[i] > 0 ? 1.0 : 0.97); r.laps = Math.max(0, Math.floor(r.prog / TK.L)); r.finished = false; r.lastLap = null; r.bestLap = null;
-        r.ai.lane = lats[i]; r.ai.react = 0;
+        r.ai.lane = lats[i]; r.ai.react = 0; r.boost = false; r.draft = 0; r.flameK = 0; r.secIdx = -1; r.secStart = 0; r.secBest = {};
       }
       if (spray) spray.clear(); if (sparks) sparks.clear();
       camSnap = true;
       bigMsgT = 0; lapToastT = 0; $('bigMsg').classList.add('hide'); $('lapToast').classList.add('hide'); $('lights').classList.add('hide');
+      hideCallout();
       syncAllCars(0);
       camMode = opts.cam || camMode || 'chase'; $('camLbl').textContent = CAM_LABELS[camMode] || 'CHASE';
       // skip first frame camera smoothing
       updateCamera(0.016);
+      renderDirty = true;
     },
     teleportDist(d, lat, kmh, opts) { return api.teleport((TK.wrap(d) - TK.startDist) / TK.L, lat, kmh, opts); },
     setAutopilot(b) { dbg.autopilot = !!b; },
@@ -1041,6 +1469,8 @@
       syncAllCars(0);
       camSnap = true;
       updateCamera(step);
+      updateHUD(1);
+      renderDirty = true;
       return api.status();
     },
     stepRender() { renderFrame(0.016); updateHUD(1); }

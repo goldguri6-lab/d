@@ -58,7 +58,7 @@
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0a0d16">
+<meta name="theme-color" content="#070b14">
 <title>MONACO F1 — 모나코 웻 그랑프리</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -68,7 +68,7 @@
 <div id="boot">
   <div class="boot-inner">
     <div class="boot-en">FORMULA 1 · PRINCIPAUTÉ DE MONACO</div>
-    <h1>MONACO <span>F1</span></h1>
+    <h1>MONACO <span>GP</span></h1>
     <p id="bootMsg">서킷과 스카이라인을 생성하는 중…</p>
     <div class="boot-bar"><i id="bootBar"></i></div>
   </div>
@@ -77,110 +77,146 @@
 <!-- ================= TITLE ================= -->
 <section id="title" class="screen hide">
   <div class="title-shade"></div>
-  <header class="title-head">
-    <div class="t-kicker">FIA FORMULA 1 WORLD CHAMPIONSHIP · ROUND 08 · WET RACE</div>
-    <h1>MONACO <em>F1</em></h1>
-    <p class="t-sub">모나코 그랑프리 — 젖은 아스팔트 위의 3랩 · 6대의 머신</p>
+
+  <header class="tt-top">
+    <div class="tt-brand"><i></i><b>FORMULA 1</b><span>GRAND PRIX DE MONACO</span></div>
+    <div class="tt-meta">ROUND 08<span>·</span>WET RACE<span>·</span>3 LAPS<span>·</span>6 CARS</div>
   </header>
 
-  <div class="title-panel glass">
-    <div class="tp-block">
-      <div class="tp-label">LIVERY <span>머신 컬러</span></div>
+  <div class="tt-hero">
+    <div class="tt-kicker">FIA FORMULA 1 WORLD CHAMPIONSHIP <em>2027</em></div>
+    <h1 class="tt-logo">MONACO<em>GP</em></h1>
+    <div class="tt-sub"><i></i>모나코 웻 그랑프리<span>RAIN · NIGHT · PURE SPEED</span></div>
+  </div>
+
+  <div class="tt-dock">
+    <div class="tt-livery">
+      <span class="tt-lbl">LIVERY</span>
       <div id="liveryRow"></div>
     </div>
-    <div class="tp-row">
-      <div class="tp-label">GRAPHICS FX <span>6대 그래픽 기법</span></div>
-      <button id="titleFx" class="pill fx on">FX ON</button>
+    <div class="tt-actions">
+      <button id="btnPlay" class="cta">
+        <span class="cta-m">RACE</span>
+        <span class="cta-a">▶</span>
+      </button>
+      <button id="titleFx" class="tpill fx on">FX ON</button>
     </div>
-    <button id="btnPlay" class="btn-play"><span>PLAY</span><small>▶ START RACE</small></button>
-    <div class="tp-hint">
-      <b>PC</b> W/S 스로틀·브레이크 · A/D 조향 · Shift/Space ERS · C 시점 · G FX · R 리셋 · P 일시정지<br>
-      <b>MOBILE</b> 좌측 ◀ ▶ 스티어 · 우측 GAS / BRAKE / ERS
+    <div class="tt-keys">
+      <span><b>W A S D</b> / <b>◀ ▲ ▼ ▶</b> DRIVE</span>
+      <span><b>SPACE</b> ERS</span>
+      <span><b>C</b> CAMERA</span>
+      <span><b>P</b> PAUSE</span>
     </div>
   </div>
-  <footer class="title-foot">
-    <span>THREE.JS r159 · WEBGL</span><span>PROCEDURAL CIRCUIT · PBR · REFLECTIONS · ATMOSPHERIC SCATTERING · PARTICLES · MOTION BLUR</span>
+
+  <footer class="tt-foot">
+    <span>THREE.JS r159 · WEBGL</span>
+    <span>PROCEDURAL CIRCUIT · PBR · WET REFLECTION · ATMOSPHERE · PARTICLES · MOTION BLUR</span>
   </footer>
 </section>
 
 <!-- ================= HUD ================= -->
 <section id="hud" class="hide">
-  <div class="hud-tl">
-    <div class="hud-chip pos"><span class="lbl">POS</span><b id="hPos">P6</b><i>/6</i></div>
-    <div class="hud-chip lap"><span class="lbl">LAP</span><b id="hLap">1</b><i>/3</i></div>
-  </div>
+  <canvas id="lens"></canvas>
 
-  <div class="hud-tc">
-    <div id="hTimer">0:00.000</div>
-    <div id="hSector"><span id="hSectorName">START STRAIGHT</span></div>
-  </div>
-
-  <div class="hud-tr">
-    <div class="hud-btns">
-      <button id="btnFx" class="hbtn fx on">FX: ON</button>
-      <button id="btnCam" class="hbtn">CAM <b id="camLbl">CHASE</b></button>
-      <button id="btnAudio" class="hbtn">🔊 <b>ON</b></button>
-      <button id="btnPause" class="hbtn">⏸</button>
-    </div>
-    <div class="minimap-wrap"><canvas id="minimap" width="164" height="164"></canvas></div>
-  </div>
-
-  <div class="hud-bl">
-    <div class="gear-box"><span class="lbl">GEAR</span><b id="hGear">1</b></div>
-    <div class="speed-box">
-      <b id="hSpeed">0</b><span>KM/H</span>
-      <div class="speed-bar"><i id="hSpeedBar"></i></div>
+  <!-- timing tower (top-left) -->
+  <div class="tower">
+    <div class="tw-pos"><b id="hPos">P6</b><i>/6</i></div>
+    <div class="tw-col">
+      <div class="tw-row"><span>LAP</span><b id="hLap">1</b><i>/3</i></div>
+      <div class="tw-row"><span>GAP</span><b id="hGap">LEAD</b></div>
     </div>
   </div>
 
-  <div class="hud-br">
-    <div class="ers-row"><span class="lbl">ERS</span><div class="ers-bar"><i id="hErs"></i></div><span id="hErsPct">100%</span></div>
-    <div class="lap-times"><span>LAST <b id="hLast">—</b></span><span>BEST <b id="hBest">—</b></span></div>
+  <!-- lap timer pill (top-centre) -->
+  <div class="tc">
+    <div class="tc-pill"><i></i><span id="hTimer">0:00.000</span></div>
+    <div id="hSector"><span id="hSectorName">STRAIGHT · 스타트 직선</span></div>
   </div>
 
+  <!-- icon pills (top-right) -->
+  <div class="tr">
+    <button id="btnFx" class="ib fx on" title="FX: ON"><span>FX</span></button>
+    <button id="btnCam" class="ib" title="Camera"><span>CAM</span><b id="camLbl">CHASE</b></button>
+    <button id="btnAudio" class="ib" title="Audio"><span>♪</span><b id="audioLbl">ON</b></button>
+    <button id="btnPause" class="ib sq" title="Pause"><span>II</span></button>
+  </div>
+
+  <!-- minimap (bottom-left, PC) -->
+  <div class="mm"><canvas id="minimap" width="164" height="164"></canvas></div>
+
+  <!-- speed cluster (bottom-right on PC, bottom-centre slim on mobile) -->
+  <div class="cluster" id="cluster">
+    <div class="rpm" id="rpmLeds"></div>
+    <div class="cl-main">
+      <div class="gear"><span>GEAR</span><b id="hGear">N</b></div>
+      <div class="vel"><b id="hSpeed">0</b><span>KM/H</span></div>
+    </div>
+    <div class="bar"><i id="hSpeedBar"></i></div>
+    <div class="ers"><span>ERS</span><div class="ers-track" id="hErsWrap"><i id="hErs"></i></div><b id="hErsPct">100%</b></div>
+    <div class="times"><span>LAST <b id="hLast">—</b></span><span>BEST <b id="hBest">—</b></span></div>
+  </div>
+
+  <!-- slipstream badge -->
+  <div id="draftBadge" class="badge draft hide">SLIPSTREAM <b>+30 KM/H</b></div>
+
+  <!-- broadcast callouts -->
+  <div id="callout" class="callout hide"><b id="calloutMain"></b><span id="calloutSub"></span></div>
+
+  <!-- start lights -->
   <div id="lights" class="hide">
     <div class="lights-rig">
-      <div class="col"><i></i><i></i></div><div class="col"><i></i><i></i></div><div class="col"><i></i><i></i></div><div class="col"><i></i><i></i></div><div class="col"><i></i><i></i></div>
+      <div class="col"><i></i><i></i></div>
+      <div class="col"><i></i><i></i></div>
+      <div class="col"><i></i><i></i></div>
+      <div class="col"><i></i><i></i></div>
+      <div class="col"><i></i><i></i></div>
     </div>
     <div id="lightsMsg"></div>
+    <div id="holdMsg" class="hide"><b>▲</b> HOLD GAS <span>·</span> PRESS ▲ / W</div>
   </div>
 
   <div id="bigMsg" class="hide"></div>
   <div id="lapToast" class="hide"></div>
 
+  <!-- mobile touch paddles -->
   <div id="touch" class="hide">
     <div class="t-left">
-      <button id="tL" class="tbtn steer">◀</button>
-      <button id="tR" class="tbtn steer">▶</button>
+      <button id="tL" class="paddle"><i>◀</i></button>
+      <button id="tR" class="paddle"><i>▶</i></button>
     </div>
     <div class="t-right">
-      <button id="tBrake" class="tbtn brake">BRAKE</button>
-      <button id="tErs" class="tbtn ers">ERS</button>
-      <button id="tGas" class="tbtn gas">GAS</button>
+      <div class="t-stack">
+        <button id="tErs" class="pedal ers">ERS</button>
+        <button id="tBrake" class="pedal brake">BRK</button>
+      </div>
+      <button id="tGas" class="pedal gas"><i>▲</i><b>GAS</b></button>
     </div>
   </div>
 </section>
 
 <!-- ================= PAUSE ================= -->
 <section id="pause" class="modal hide">
-  <div class="modal-card glass">
-    <div class="mc-head"><h2>PAUSED <small>일시정지</small></h2></div>
+  <div class="modal-card">
+    <div class="mc-head"><span class="mc-kicker">RACE CONTROL</span><h2>PAUSED</h2></div>
     <div class="mc-grid">
       <button id="pResume" class="mbtn primary">▶ 계속 달리기</button>
       <button id="pRestart" class="mbtn">↻ 레이스 재시작</button>
-      <button id="pFx" class="mbtn">FX: ON / OFF</button>
+      <button id="pFx" class="mbtn">FX: ON</button>
+      <button id="pAuto" class="mbtn">AUTO GAS: OFF</button>
+      <button id="pQuality" class="mbtn">QUALITY: HIGH</button>
       <button id="pTitle" class="mbtn ghost">타이틀로</button>
     </div>
     <div class="mc-help">
-      <b>PC</b> W/S · A/D · Shift ERS · C 시점 · G FX · R 리셋 · P 재개<br>
-      <b>GRAPHICS FX</b> 프로시저럴 모델링 · PBR · 반사 셰이더 · 대기 산란 · 파티클 · 모션블러/색보정
+      <b>PC</b> W/S 또는 ↑/↓ 스로틀·브레이크 · A/D 또는 ←/→ 조향 · Shift/Space ERS · C 시점 · G FX · T 오토가스 · R 리셋 · P 재개<br>
+      <b>MOBILE</b> ◀ ▶ 스티어 · GAS / BRAKE / ERS — 멀티터치로 가속하며 조향
     </div>
   </div>
 </section>
 
 <!-- ================= RESULTS ================= -->
 <section id="results" class="modal hide">
-  <div class="modal-card glass res">
+  <div class="modal-card res">
     <div class="mc-head"><div class="res-kicker">CHEQUERED FLAG · MONACO GP</div><h2 id="resPos">P1</h2><p id="resSub">RACE COMPLETE</p></div>
     <div class="res-table" id="resTable"></div>
     <div class="mc-grid two">

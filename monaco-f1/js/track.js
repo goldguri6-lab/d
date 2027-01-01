@@ -71,17 +71,16 @@
       const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       tx[i] = dx; tz[i] = dz; lx[i] = dz; lz[i] = -dx;
     }
-    // signed curvature (unwrap heading)
-    let prevYaw = Math.atan2(tx[0], tz[0]), acc = 0;
-    const yawU = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-      const y = Math.atan2(tx[i], tz[i]);
-      let d = y - prevYaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      acc += d; yawU[i] = acc; prevYaw = y;
-    }
+    // signed curvature — seam-safe: heading difference between neighbours wrapped per pair.
+    // (Accumulating an unwrapped heading over a closed circuit adds a full 2π at the seam,
+    //  which used to create a phantom 1 m-radius corner at the start line.)
+    const yawA = new Float32Array(N);
+    for (let i = 0; i < N; i++) yawA[i] = Math.atan2(tx[i], tz[i]);
     for (let i = 0; i < N; i++) {
       const a = (i - 1 + N) % N, b = (i + 1) % N;
-      curv[i] = (yawU[b] - yawU[a]) / 2; // rad per meter (signed)
+      let d = yawA[b] - yawA[a];
+      while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      curv[i] = d / 2; // rad per meter (signed)
     }
     // smooth curvature slightly
     const curvS = new Float32Array(N);

@@ -103,13 +103,13 @@
         tScene: { value: null }, tBloom: { value: null },
         uRes: { value: new T.Vector2(1280, 720) },
         uTime: { value: 0 }, uSpeedBlur: { value: 0 }, uExposure: { value: 1.03 },
-        uBloom: { value: 0.60 }, uFx: { value: 1 }
+        uBloom: { value: 0.60 }, uFx: { value: 1 }, uBoost: { value: 0 }, uSpeedLines: { value: 0 }
       },
       depthTest: false, depthWrite: false,
       vertexShader: FS_VERT,
       fragmentShader: `
         uniform sampler2D tScene; uniform sampler2D tBloom;
-        uniform vec2 uRes; uniform float uTime, uSpeedBlur, uExposure, uBloom, uFx;
+        uniform vec2 uRes; uniform float uTime, uSpeedBlur, uExposure, uBloom, uFx, uBoost, uSpeedLines;
         varying vec2 vUv;
         float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
         vec3 aces(vec3 x){ x = max(x, 0.0); return clamp((x*(2.51*x + 0.03)) / (x*(2.43*x + 0.59) + 0.14), 0.0, 1.0); }
@@ -146,6 +146,24 @@
           // S-curve contrast
           col = mix(col, col*col*(3.0 - 2.0*col), 0.40);
           col = col * 1.015 - 0.006;
+          // ---- radial speed lines (boost / top speed) ----
+          if (uSpeedLines > 0.01) {
+            vec2 dp = d * vec2(uRes.x / uRes.y, 1.0);
+            float rad = length(dp);
+            float ang = atan(dp.y, dp.x) / 6.2831853 + 0.5;
+            float lanes = 72.0;
+            float li = floor(ang * lanes);
+            float lw = abs(fract(ang * lanes) - 0.5);
+            float rnd = hash12(vec2(li, 3.71));
+            float on = step(0.84, rnd);
+            float ph = fract(rad * 2.6 - uTime * (2.2 + rnd * 2.6));
+            float dash = smoothstep(0.0, 0.12, ph) * (1.0 - smoothstep(0.30, 0.52, ph));
+            float thin = 1.0 - smoothstep(0.06, 0.16, lw);
+            float edge = smoothstep(0.26, 0.72, rad);
+            col += vec3(0.80, 0.90, 1.0) * on * dash * thin * edge * uSpeedLines * 0.62;
+            // ERS edge kick: cool electric rim glow
+            col += uBoost * smoothstep(0.50, 1.02, rad) * vec3(0.06, 0.16, 0.55) * 0.42;
+          }
           // vignette
           float vig = smoothstep(0.95, 0.30, length(d * vec2(1.04, 1.14)));
           col *= mix(0.58, 1.0, vig);
@@ -192,6 +210,8 @@
         finalMat.uniforms.tBloom.value = rtBlurB.texture;
         finalMat.uniforms.uTime.value = params.time;
         finalMat.uniforms.uSpeedBlur.value = params.speedBlur;
+        finalMat.uniforms.uBoost.value = params.boost || 0;
+        finalMat.uniforms.uSpeedLines.value = params.speedLines || 0;
         renderer.setRenderTarget(null);
         renderer.render(quadScene, quadCam);
       }

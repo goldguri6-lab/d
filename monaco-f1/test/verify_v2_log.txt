@@ -1,0 +1,68 @@
+PASS load: title state
+PASS load: track length 1.6-2.0km :: 1699.9
+PASS load: procedural buildings :: 120
+PASS load: 6 cars (1 player + 5 AI)
+PASS GA4 G-TSGNR1ZEGZ + game_id monaco-f1 in head
+PASS title: sleek RACE CTA + livery swatches rendered
+PASS PLAY enters countdown with HOLD GAS prompt visible :: ('countdown', True)
+PASS countdown state entered + HOLD GAS prompt visible :: {'state': 'countdown', 'lightsOn': 0, 'msg': '', 'hold': True}
+PASS start lights come on progressively 0->5 :: [0, 1, 2, 3, 4, 5]
+PASS snappy countdown 2.6-3.5s :: 3.0
+PASS countdown -> racing, hold prompt hidden, lights cleared :: ('racing', False, 0)
+PASS grid: steering pivots & steering wheel turn during countdown :: ([0.42, 0.42], -1.898)
+PASS grid: rev sound/RPM responds to held GAS :: 12297
+PASS ArrowUp accelerates immediately (>=55 km/h after 1.0s) :: {'t1': 63, 't100': 1.6, 't150': 2.5, 't250': 4.75}
+PASS 0->100 km/h in ~1.5-2.0s :: 1.6
+PASS 0->150 km/h quickly (<=2.6s) :: 2.5
+PASS 0->250 km/h fast (<=5.1s) :: 4.75
+PASS ArrowLeft moves car LEFT (lat increases) :: (-0.0, 2.13)
+PASS ArrowLeft rotates front steering pivots > 0.3 rad :: [0.417, 0.417]
+PASS ArrowLeft turns cockpit steering wheel :: -1.887
+PASS ArrowRight moves car RIGHT (lat decreases) :: (2.13, 0.41)
+PASS ArrowRight rotates front steering pivots opposite (< -0.3 rad) :: [-0.42, -0.42]
+PASS ArrowRight turns cockpit steering wheel opposite :: 1.9
+PASS steering recentres when keys released :: [-0.001, -0.001]
+PASS wheel spin angle changes every frame while moving :: [(8.36, 3.9, 5.971), (8.38, 5.971, 1.79), (8.42, 1.79, 3.923), (8.44, 3.923, 6.087), (8.48, 6.087, 1.997)]
+PASS A key steers LEFT like ArrowLeft :: 7.52
+PASS D key steers RIGHT like ArrowRight :: -5.48
+PASS ArrowDown brakes hard (drops >85 km/h in 0.8s) :: 178
+PASS body pitches nose-down under braking :: 0.05
+PASS Space activates ERS boost & drains battery :: (True, 0.85)
+PASS ERS accelerates noticeably harder than throttle alone :: (229, 245)
+PASS exhaust flame visible & glowing while boosting :: (True, 0.8)
+PASS body squats under ERS/acceleration :: -0.042
+PASS dynamic FOV punch on boost :: (65.5, 69.2)
+PASS speed-line / boost post uniform driven :: 1
+PASS zero console / page errors (desktop A) :: []
+PASS slipstream detected behind rival + badge shown :: (True, True)
+PASS top speed 350+ km/h with ERS + slipstream :: 352
+PASS barrier contact clamps lateral position :: (True, 6.2)
+PASS wall ride keeps momentum (>=70% speed after 1s scraping) :: (233, 259)
+PASS car keeps driving forward after wall scrape :: (-28.6, 15.9)
+PASS camera cycles chase->tcam->bumper->chase :: ['tcam', 'bumper', 'chase']
+PASS FX toggle off/on + button state :: (False, True, 'ib fx off')
+PASS pause modal opens & resumes :: ({'p': True, 'v': True}, False)
+PASS zero console / page errors (desktop B) :: []
+PASS AI rivals race hard (200+ km/h) and stay on track (|lat|<=6.3) :: 6.25
+PASS autopilot completes 3 laps & finishes :: (112.67, 3)
+PASS lap timer & best lap recorded :: 36.233333333331274
+PASS race callouts fire (OVERTAKE! + FINAL LAP) :: ['PERSONAL BEST', 'SECTOR PURPLE', 'OVERTAKE!', 'POSITION LOST', 'FINAL LAP']
+PASS AI lap times competitive with player :: (36.233333333331274, [36.5, 36.0, 36.0, 36.23, 36.07])
+PASS results modal appears with 6 rows :: 6
+PASS restart resets to countdown
+PASS return to title
+PASS livery selector changes player car + team accent :: #1d5fe0
+PASS zero console / page errors (desktop C) :: []
+PASS mobile detection: body.mobile
+SHOT v2_06_mobile_title.jpg
+PASS mobile: touch controls visible after start
+PASS multi-touch GAS + ◀ both register :: {'l': True, 'g': True}
+PASS multi-touch GAS accelerates :: (120, 148)
+PASS multi-touch ◀ steers LEFT while GAS held :: (-1, 1.66)
+PASS touch release clears inputs :: ({'l': False, 'g': False}, 0.16)
+PASS multi-touch GAS + ▶ steers RIGHT :: (-9.12, 171)
+PASS mobile HUD cluster does not overlap touch paddles :: {'gas': [721, 285, 831, 373], 'tl': [11, 302, 99, 376], 'cluster': [316, 299, 528, 382]}
+PASS mobile ERS pedal fires boost :: True
+PASS zero console / page errors (mobile) :: []
+
+RESULT: 65 passed, 0 failed
