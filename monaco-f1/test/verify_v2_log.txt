@@ -7,7 +7,7 @@ PASS title: sleek RACE CTA + livery swatches rendered
 PASS PLAY enters countdown with HOLD GAS prompt visible :: ('countdown', True)
 PASS countdown state entered + HOLD GAS prompt visible :: {'state': 'countdown', 'lightsOn': 0, 'msg': '', 'hold': True}
 PASS start lights come on progressively 0->5 :: [0, 1, 2, 3, 4, 5]
-PASS snappy countdown 2.6-3.5s :: 3.0
+PASS snappy countdown 2.6-3.5s :: 3.18
 PASS countdown -> racing, hold prompt hidden, lights cleared :: ('racing', False, 0)
 PASS grid: steering pivots & steering wheel turn during countdown :: ([0.42, 0.42], -1.898)
 PASS grid: rev sound/RPM responds to held GAS :: 12297
@@ -29,25 +29,25 @@ PASS ArrowDown brakes hard (drops >85 km/h in 0.8s) :: 178
 PASS body pitches nose-down under braking :: 0.05
 PASS Space activates ERS boost & drains battery :: (True, 0.85)
 PASS ERS accelerates noticeably harder than throttle alone :: (229, 245)
-PASS exhaust flame visible & glowing while boosting :: (True, 0.8)
+PASS exhaust flame visible & glowing while boosting :: (True, 0.91)
 PASS body squats under ERS/acceleration :: -0.042
-PASS dynamic FOV punch on boost :: (65.5, 69.2)
+PASS dynamic FOV punch on boost :: (65.4, 68.7)
 PASS speed-line / boost post uniform driven :: 1
 PASS zero console / page errors (desktop A) :: []
 PASS slipstream detected behind rival + badge shown :: (True, True)
 PASS top speed 350+ km/h with ERS + slipstream :: 352
 PASS barrier contact clamps lateral position :: (True, 6.2)
-PASS wall ride keeps momentum (>=70% speed after 1s scraping) :: (233, 259)
-PASS car keeps driving forward after wall scrape :: (-28.6, 15.9)
+PASS wall ride keeps momentum (>=70% speed after 1s scraping) :: (233, 258)
+PASS car keeps driving forward after wall scrape :: (-28.6, 15.1)
 PASS camera cycles chase->tcam->bumper->chase :: ['tcam', 'bumper', 'chase']
 PASS FX toggle off/on + button state :: (False, True, 'ib fx off')
 PASS pause modal opens & resumes :: ({'p': True, 'v': True}, False)
 PASS zero console / page errors (desktop B) :: []
 PASS AI rivals race hard (200+ km/h) and stay on track (|lat|<=6.3) :: 6.25
-PASS autopilot completes 3 laps & finishes :: (112.67, 3)
-PASS lap timer & best lap recorded :: 36.233333333331274
-PASS race callouts fire (OVERTAKE! + FINAL LAP) :: ['PERSONAL BEST', 'SECTOR PURPLE', 'OVERTAKE!', 'POSITION LOST', 'FINAL LAP']
-PASS AI lap times competitive with player :: (36.233333333331274, [36.5, 36.0, 36.0, 36.23, 36.07])
+PASS autopilot completes 3 laps & finishes :: (109.2, 3)
+PASS lap timer & best lap recorded :: 35.23333333333133
+PASS race callouts fire (OVERTAKE! + FINAL LAP) :: ['PERSONAL BEST', 'SECTOR PURPLE', 'FINAL LAP', 'OVERTAKE!']
+PASS AI lap times competitive with player :: (35.23333333333133, [35.13, 35.37, 35.27, 35.4, 35.3])
 PASS results modal appears with 6 rows :: 6
 PASS restart resets to countdown
 PASS return to title

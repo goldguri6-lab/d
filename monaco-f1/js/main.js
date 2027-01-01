@@ -22,6 +22,31 @@
   const MAX_STEER_VIS = 0.42;   // rad — front wheel steering pivot
   const WHEEL_R = 0.36;
 
+  /* barrier scrape friction (m/s²): base scrape + lateral slide + cornering load (sustained wall-riding bleeds real speed) */
+  const WALL_DRAG = 9.5, WALL_DRAG_LAT = 1.1, WALL_DRAG_CURV = 1.2;
+
+  /* ---------- difficulty presets: rival racecraft & pace (default PRO) ----------
+     grip   : rival cornering grip (m/s²) — corner apex speed = sqrt(grip / curvature)
+     top    : straight-line speed cap (m/s)   ersTop : cap while deploying ERS (m/s)
+     react  : launch reaction window (s)      ersMin : battery floor before a rival deploys ERS
+     rb*    : fair rubber band — player far ahead → push/ERS catch-up, player behind → slight ease       */
+  const DIFF_ORDER = ['NORMAL', 'PRO', 'INSANE'];
+  const DIFFS = {
+    NORMAL: { grip: 21.1, top: 89.0, ersTop: 93.0, react: [0.07, 0.22], ersMin: 0.55, ersFree: false,
+              rbUp: 1.060, rbUpTop: 1.025, rbDn: 0.930, rbDnTop: 0.985, rbFar: 0.885, rbFarTop: 0.960 },
+    PRO:    { grip: 25.8, top: 92.0, ersTop: 96.2, react: [0.02, 0.10], ersMin: 0.14, ersFree: false,
+              rbUp: 1.060, rbUpTop: 1.030, rbDn: 0.930, rbDnTop: 0.990, rbFar: 0.890, rbFarTop: 0.965 },
+    INSANE: { grip: 29.2, top: 94.5, ersTop: 97.4, react: [0.00, 0.05], ersMin: 0.08, ersFree: true,
+              rbUp: 1.070, rbUpTop: 1.030, rbDn: 0.985, rbDnTop: 0.995, rbFar: 0.965, rbFarTop: 0.975 }
+  };
+  let difficulty = 'PRO';
+
+  /* ERS deployment zones for rivals: main start/finish straight + tunnel exit onto the harbor straight */
+  function inErsZone(d) {
+    d = TK.wrap(d);
+    return d <= 362 || d >= 1630 || (d >= 980 && d <= 1108);
+  }
+
   /* countdown: 1-2-3-4-5 fast F1 lights -> GO! (~3.2 s total) */
   const CD_START = 0.12, CD_STEP = 0.30;
   const RPM_SEGS = 15;
@@ -164,7 +189,8 @@
       ai: isPlayer ? null : {
         name: AI_NAMES[idx] || ('AI ' + (idx + 1)),
         lane: lanes[idx],
-        skill: 0.895 + (4 - idx) * 0.012 + (Math.random() - 0.5) * 0.008,
+        // pace spread across the grid (fastest starts mid-pack → the pack actually has to overtake)
+        tempo: 0.962 + [2, 0, 4, 1, 3][idx] * 0.010 + (Math.random() - 0.5) * 0.004,
         phase: idx * 1.37, freq: 0.22 + idx * 0.03, react: 0
       }
     };
@@ -181,7 +207,7 @@
       r.laps = 0; r.lapStartTime = 0; r.lastLap = null; r.bestLap = null;
       r.finished = false; r.finishTime = null; r.scrape = 0; r.emitAcc = 0; r.wheelRot = 0; r.wheelTotal = 0; r.brakeOp = 0;
       r.flameK = 0; r.wall = 0; r.emberAcc = 0; r.secIdx = -1; r.secStart = 0; r.secBest = {};
-      if (r.ai) r.ai.react = 0.04 + Math.random() * 0.26;
+      if (r.ai) { const rr = (DIFFS[difficulty] || DIFFS.PRO).react; r.ai.react = rr[0] + Math.random() * (rr[1] - rr[0]); }
     }
     raceTime = 0; curPos = 6; camShake = 0; hitCD = 0; boostFx = 0; draftFx = 0; posCD = 0; calloutCD = 0;
     if (spray) spray.clear();
@@ -332,49 +358,104 @@
   }
 
   function aiControl(r, dt) {
-    const ai = r.ai || { skill: 1.0, lane: 0, phase: 0, freq: 0.25, react: 0 };
-    if (raceTime < (ai.react || 0)) return { thr: 0, brk: 0, latVel: 0 };
+    const ai = r.ai || (r.ai = { tempo: 1.0, lane: 0, phase: 0, freq: 0.25, react: 0 });
+    const D = DIFFS[difficulty] || DIFFS.PRO;
+    const isP = r.idx === PLAYER_IDX;                 // autopilot player (demo / test driver)
+    if (!isP && raceTime < (ai.react || 0)) return { thr: 0, brk: 0, latVel: 0, ers: false, grip: D.grip };
     const v = r.speed, dist = r.dist;
-    let vT = 92.5 * ai.skill;
-    const look = 10 + v * 1.5;
-    for (let k = 0; k < 9; k++) {
-      const dl = (k / 8) * look;
+    const tempo = (ai.tempo !== undefined ? ai.tempo : (ai.skill !== undefined ? ai.skill : 1)) * (isP ? 0.985 : 1);
+
+    /* ---- fair rubber band: player far ahead → full push + ERS catch-up; player behind → slight ease ---- */
+    let rbGrip = 1, rbTop = 1, catchUp = false;
+    if (!isP) {
+      const gap = R[PLAYER_IDX].prog - r.prog;        // > 0 → rival is behind the player
+      if (gap > 15) { catchUp = true; rbGrip = D.rbUp; rbTop = D.rbUpTop; }
+      if (gap > 75) { rbGrip = D.rbUp + 0.025; rbTop = D.rbUpTop + 0.01; }
+      else if (gap < -25) { rbGrip = D.rbDn; rbTop = D.rbDnTop; }
+      if (gap < -75) { rbGrip = D.rbFar; rbTop = D.rbFarTop; }
+    }
+
+    const gripBase = isP ? 25.5 : D.grip;
+    const gripEff = gripBase * tempo * rbGrip;
+
+    /* ---- corner speed envelope (braking-aware lookahead) ---- */
+    let vC = 1e9;
+    const look = 12 + v * 1.65;
+    for (let k = 0; k < 10; k++) {
+      const dl = (k / 9) * look;
       const kap = Math.abs(TK.curvAt(dist + dl));
-      const vc = Math.sqrt((26.0 * ai.skill) / Math.max(kap, 1e-4));
-      const va = Math.sqrt(vc * vc + 2 * 32 * dl);
-      if (va < vT) vT = va;
+      const vc = Math.sqrt(gripEff / Math.max(kap, 1e-4));
+      const va = Math.sqrt(vc * vc + 2 * 33 * dl);
+      if (va < vC) vC = va;
     }
-    if (r.idx !== PLAYER_IDX) {
-      const gap = R[PLAYER_IDX].prog - r.prog;
-      // tight pack: rivals push hard when behind, ease slightly when far ahead
-      if (gap > 25) vT *= 1.07; else if (gap > 8) vT *= 1.03; else if (gap < -60) vT *= 0.93; else if (gap < -25) vT *= 0.97;
-      if (r.draft) vT = Math.min(vT * 1.02, VMAX_DRAFT * ai.skill);
+
+    /* ---- ERS: main straight & tunnel exit, full catch-up deployment when chasing the player ---- */
+    const capBase = D.top * tempo * rbTop;
+    const capErs = D.ersTop * tempo * rbTop;
+    let useErs = false;
+    if (r.ers > (isP ? 0.35 : D.ersMin) && v > 14 && vC > capBase * 1.002) {
+      if (isP) useErs = true;                                  // autopilot reference: ERS on straights
+      else if (catchUp) useErs = true;                         // full ERS catch-up mode
+      else if (inErsZone(dist) && v > 40) useErs = true;       // main straight + tunnel exit (deploys at 145+ km/h)
+      else if (D.ersFree && v > 55 && Math.abs(TK.curvAt(dist + 25)) < 0.006) useErs = true;   // INSANE: short bursts
     }
-    let laneTarget = ai.lane + Math.sin(realTime * ai.freq + ai.phase) * 1.35;
+    let cap = useErs ? capErs : capBase;
+    if (r.draft) cap = Math.max(cap, (useErs ? VMAX_ERS_DRAFT : VMAX_DRAFT) * tempo);
+    let vT = Math.min(vC, cap);
+
+    /* ---- lane pick: weave + clean overtake of the car ahead (never a slow conga line) ---- */
+    let laneTarget = ai.lane + Math.sin(realTime * ai.freq + ai.phase) * 1.15;
+    let vLimit = 1e9, nearest = 1e9;
     for (let j = 0; j < 6; j++) {
       if (j === r.idx) continue;
-      const o = R[j]; const dgap = o.prog - r.prog;
-      if (dgap > 0.3 && dgap < 6.5 + v * 0.17) {
-        const dl = o.lat - r.lat;
-        if (Math.abs(dl) < 3.2) {
-          laneTarget = o.lat + (dl >= 0 ? -3.3 : 3.3);
-          if (dgap < 4.5 + v * 0.06) vT = Math.min(vT, o.speed * 0.985);
+      const o = R[j];
+      const dgap = o.prog - r.prog;
+      if (dgap <= 0.15 || dgap > 9 + v * 0.24) continue;
+      const dl = o.lat - r.lat;
+      if (Math.abs(dl) > 3.5) continue;
+      if (dgap < nearest) {
+        nearest = dgap;
+        let best = null;
+        for (let s = 1; s >= -1; s -= 2) {
+          const tgt = o.lat + s * 3.2;
+          if (tgt > 4.75 || tgt < -4.75) continue;
+          let occ = false;
+          for (let q = 0; q < 6; q++) {
+            if (q === r.idx || q === j) continue;
+            const c = R[q], qg = c.prog - r.prog;
+            if (qg > -5.5 && qg < 13 + v * 0.22 && Math.abs(c.lat - tgt) < 2.75) { occ = true; break; }
+          }
+          const sc = (occ ? -20 : 0) + (s === (dl >= 0 ? -1 : 1) ? 1.4 : 0) - Math.abs(tgt - ai.lane) * 0.22 + (s > 0 ? 0.03 : 0);
+          if (!best || sc > best.sc) best = { sc, tgt, occ };
+        }
+        if (best) {
+          laneTarget = clamp(best.tgt, -4.7, 4.7);
+          if (best.occ) { if (dgap < 5.0 + v * 0.06) vLimit = Math.min(vLimit, o.speed * 0.985); }
+          else if (Math.abs(o.lat - r.lat) < 2.3 && dgap < 3.4 + v * 0.05) vLimit = Math.min(vLimit, o.speed + 2.2);
+        } else {
+          // boxed in: tuck in behind cleanly and wait for a gap
+          laneTarget = clamp(o.lat + (dl >= 0 ? -1.8 : 1.8), -4.7, 4.7);
+          if (dgap < 5.5 + v * 0.06) vLimit = Math.min(vLimit, o.speed * 0.985);
         }
       }
+      if (dgap < 2.6 + v * 0.028 && Math.abs(dl) < 1.9) vLimit = Math.min(vLimit, o.speed * 0.995);
     }
+    vT = Math.min(vT, vLimit);
     laneTarget = clamp(laneTarget, -4.7, 4.7);
-    let latVel = clamp((laneTarget - r.lat) * 1.7 - r.latVel * 0.3, -6.2, 6.2);
+
+    const lvMax = Math.max(7.2, gripEff * 0.46);
+    let latVel = clamp((laneTarget - r.lat) * 1.7 - r.latVel * 0.3, -lvMax, lvMax);
     // feed-forward the centrifugal drift so the car holds its lane through corners
     const aCentNow = -TK.curvAt(dist) * v * v;
-    latVel = clamp(latVel - 0.34 * aCentNow, -7.2, 7.2);
+    latVel = clamp(latVel - 0.34 * aCentNow, -lvMax, lvMax);
     if (r.lat > 4.6) latVel -= (r.lat - 4.6) * 4.5;
     if (r.lat < -4.6) latVel -= (r.lat + 4.6) * 4.5;
-    latVel = clamp(latVel, -7.2, 7.2);
+    latVel = clamp(latVel, -lvMax, lvMax);
     let thr = 0, brk = 0;
     if (v < vT - 0.6) thr = 1;
     else if (v > vT + 0.8) { thr = 0; brk = clamp((v - vT) / 5, 0, 1); }
     else thr = 0.45;
-    return { thr, brk, latVel };
+    return { thr, brk, latVel, ers: useErs, grip: gripEff };
   }
 
   function computeDraft(r) {
@@ -406,7 +487,7 @@
       r.latVel += (aCent * 0.38 + aWant) * dt;                 // 62 % of centrifugal drift auto-compensated
     } else {
       desired = ctl.latVelDesired || 0;
-      const aGrip = 22.0 * (r.ai ? r.ai.skill : 1.0);
+      const aGrip = ctl.aGrip || 22.0 * (r.ai ? (r.ai.tempo || r.ai.skill || 1) : 1);
       const aWant = clamp((desired - r.latVel) / 0.30, -aGrip, aGrip);
       r.latVel += (aCent + aWant) * dt;
     }
@@ -452,8 +533,8 @@
           }
         }
       }
-      // wall-ride drag: gentle, keeps forward momentum
-      r.speed = Math.max(0, r.speed - (1.8 + 0.35 * Math.abs(r.latVel)) * dt);
+      // wall-ride drag: sustained scraping across corners bleeds real speed (light grazes stay smooth)
+      r.speed = Math.max(0, r.speed - (WALL_DRAG + WALL_DRAG_LAT * Math.abs(r.latVel) + WALL_DRAG_CURV * Math.abs(aCent)) * dt);
       r.scrape = Math.max(r.scrape, 0.45);
       r.wall = 1;
       if (r.isPlayer && Math.random() < dt * 26) spawnSparks(r, 3);
@@ -572,7 +653,7 @@
               spawnSparks(a.isPlayer ? a : b, 10);
               audio.scrape(0.4);
             }
-          } else rear.speed *= 0.997;
+          } else rear.speed *= Math.pow(0.999, Math.max(0.2, dt * 30));   // rivals rub gently — no side-by-side drag
         }
       }
     }
@@ -586,9 +667,9 @@
     // player
     const p = R[PLAYER_IDX];
     if (dbg.autopilot) {
+      if (!p.ai) p.ai = { tempo: 0.985, lane: 0.4, phase: 0, freq: 0.21, react: 0, name: 'AUTO' };
       const c = aiControl(p, dt);
-      if (!p.ai) p.ai = { skill: 0.985, lane: 0.4, phase: 0, freq: 0.21, react: 0, name: 'AUTO' };
-      integrateCar(p, dt, { throttle: c.thr, brake: c.brk, latVelDesired: c.latVel, ers: p.ers > 0.5 && Math.abs(TK.curvAt(p.dist + 30)) < 0.004 }, false);
+      integrateCar(p, dt, { throttle: c.thr, brake: c.brk, latVelDesired: c.latVel, ers: c.ers, aGrip: c.grip * 1.16 }, false);
     } else {
       const inp = readPlayerInput();
       p.steerInput += (inp.steer - p.steerInput) * Math.min(1, 13 * dt);
@@ -598,7 +679,7 @@
     for (let i = 0; i < 5; i++) {
       const r = R[i];
       const c = aiControl(r, dt);
-      integrateCar(r, dt, { throttle: c.thr, brake: c.brk, latVelDesired: c.latVel, ers: false }, true);
+      integrateCar(r, dt, { throttle: c.thr, brake: c.brk, latVelDesired: c.latVel, ers: c.ers, aGrip: c.grip * 1.16 }, true);
     }
     separateCars(dt);
     updateSectors(p);
@@ -976,6 +1057,17 @@
     try { document.documentElement.style.setProperty('--team', lv.ui); } catch (e) {}
   }
 
+  function setDifficulty(key) {
+    if (!DIFFS[key]) return;
+    difficulty = key;
+    document.querySelectorAll('.diff-row [data-diff]').forEach(el => {
+      const on = el.dataset.diff === key;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    renderDirty = true;
+  }
+
   /* ================================================================== */
   /*  HUD                                                               */
   /* ================================================================== */
@@ -1198,6 +1290,10 @@
     setupLens();
 
     $('btnPlay').addEventListener('click', () => { audio.start(); startRace(); });
+    document.querySelectorAll('.diff-row [data-diff]').forEach(el => {
+      el.addEventListener('click', () => { setDifficulty(el.dataset.diff); audio.beep(660, 0.08, 0.05); });
+    });
+    setDifficulty(difficulty);
     $('btnFx').addEventListener('click', () => setFX(!fxOn));
     $('titleFx').addEventListener('click', () => setFX(!fxOn));
     $('pFx').addEventListener('click', () => setFX(!fxOn));
@@ -1372,14 +1468,14 @@
       if (!TK) return { state, ready: false, boot: ($('bootMsg') || {}).textContent };
       const p = R[PLAYER_IDX];
       return {
-        state, fxOn, camMode, modalPaused, simPaused, frame: frameCount, fps: Math.round(fpsAvg), frameMs: Math.round(lastFrameMs),
+        state, fxOn, camMode, modalPaused, simPaused, frame: frameCount, fps: Math.round(fpsAvg), frameMs: Math.round(lastFrameMs), difficulty,
         clock: +clock.toFixed(2), raceTime: +raceTime.toFixed(2), trackLen: +TK.L.toFixed(1), quality, autoThrottle, boostFx: +boostFx.toFixed(2), draftFx: +draftFx.toFixed(2),
         buildings: world.buildingCount, player: p ? {
           prog: +p.prog.toFixed(1), dist: +p.dist.toFixed(1), lat: +p.lat.toFixed(2), latVel: +p.latVel.toFixed(2), kmh: Math.round(p.speed * 3.6), lap: p.laps + 1, laps: p.laps, pos: curPos,
           gear: p.gear, ers: +p.ers.toFixed(2), boost: !!p.boost, draft: !!p.draft, steer: +p.steerInput.toFixed(2), steerVis: +p.steerVis.toFixed(2),
           rpm: Math.round(p.rpm), wheelRot: +p.wheelRot.toFixed(3), wheelTotal: +(p.wheelTotal || 0).toFixed(2), finished: p.finished, best: p.bestLap, lastLap: p.lastLap, wall: p.wall
         } : null,
-        ai: R.slice(0, 5).map(r => ({ prog: +r.prog.toFixed(1), kmh: Math.round(r.speed * 3.6), lat: +r.lat.toFixed(2), laps: r.laps, best: r.bestLap })),
+        ai: R.slice(0, 5).map(r => ({ prog: +r.prog.toFixed(1), kmh: Math.round(r.speed * 3.6), lat: +r.lat.toFixed(2), laps: r.laps, best: r.bestLap, lastLap: r.lastLap, ers: +r.ers.toFixed(2), boost: !!r.boost, flame: +(r.flameK || 0).toFixed(2) })),
         renderer: renderer ? { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } : null,
         glLost: !!renderer && renderer.getContext().isContextLost(),
         callout: ($('callout') && $('callout').classList.contains('show')) ? ($('calloutMain') || {}).textContent : null,
@@ -1420,7 +1516,9 @@
       for (let i = 0; i < n && state === 'countdown'; i++) { clock += 0.02; updateCountdown(0.02); }
       return { state, lightsOn: document.querySelectorAll('#lights .col.on').length, msg: ($('lightsMsg') || {}).textContent, hold: !!($('holdMsg') && !$('holdMsg').classList.contains('hide')) };
     },
-    setFX, setQuality, setAutoThrottle,
+    setFX, setQuality, setAutoThrottle, setDifficulty,
+    get difficulty() { return difficulty; },
+    diffs: DIFF_ORDER,
     setCam(mode) { if (CAM_MODES.includes(mode)) { camMode = mode; $('camLbl').textContent = CAM_LABELS[mode]; camFree = null; camSnap = true; if (R[PLAYER_IDX]) syncAllCars(0); renderDirty = true; } },
     cycleCam, pauseSim(b) { simPaused = !!b; renderDirty = true; },
     setLivery(i) { if (state === 'title') setPlayerLivery(i); },

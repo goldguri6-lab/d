@@ -13,6 +13,8 @@ with sync_playwright() as pw:
     pg.wait_for_function("window.__MONACO && window.__MONACO.ready === true", timeout=120000)
     st = pg.evaluate("window.__MONACO.status()")
     print("LIVE ready:", st["state"], "track:", st["trackLen"], "buildings:", st["buildings"], "quality:", st["quality"])
+    pills = pg.evaluate("Array.from(document.querySelectorAll('#titleDiff .dpill')).map(e => e.textContent.trim() + (e.classList.contains('on') ? '*' : ''))")
+    print("LIVE difficulty:", st.get("difficulty"), "| title pills:", pills)
     pg.click("#btnPlay"); time.sleep(0.15)
     pg.evaluate("window.__MONACO.pauseSim(true)")
     pg.evaluate("window.__MONACO.startRace()")
@@ -42,7 +44,8 @@ with sync_playwright() as pw:
     print("LIVE Space boost:", sE["player"]["boost"], "kmh:", sE["player"]["kmh"], "flame:", wE["flameVisible"])
     ok = (sL["player"]["lat"] > s0["player"]["lat"] + 0.6 and sR["player"]["lat"] < sR0["player"]["lat"] - 0.6
           and wL["steerPivotY"][0] > 0.3 and wR["steerPivotY"][0] < -0.3 and sE["player"]["boost"] and wE["flameVisible"]
-          and 2.6 <= t <= 3.5 and len(logs) == 0)
+          and 2.6 <= t <= 3.5 and len(logs) == 0
+          and st.get("difficulty") == "PRO" and pills == ["NORMAL", "PRO*", "INSANE"])
     print("LIVE PASS:", ok)
     print("LIVE console errors:", logs[:5])
     br.close()

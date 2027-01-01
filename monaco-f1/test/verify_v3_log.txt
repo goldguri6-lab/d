@@ -1,0 +1,90 @@
+MONACO F1 v3 verification log  (test/verify_v3.py, split into 5 browser sessions for the slow SwiftShader sandbox)
+command: LD_LIBRARY_PATH=/workspace/sysroot/usr/lib/x86_64-linux-gnu python3 -u verify_v3.py a|b|c|d|e
+
+================================================================================================
+## session A — UI: difficulty pills (title/pause), default PRO, mid-race switch
+PASS load: title state
+PASS load: default difficulty is PRO :: PRO
+PASS load: track 1.6-2.0km · 120 buildings · 6 cars :: (1699.9, 120)
+PASS GA4 G-TSGNR1ZEGZ + game_id monaco-f1 in head
+PASS title: 3 compact difficulty pills NORMAL / PRO / INSANE, PRO active :: [{'t': 'NORMAL', 'on': False, 'p': 'false'}, {'t': 'PRO', 'on': True, 'p': 'true'}, {'t': 'INSANE', 'on': False, 'p': 'false'}]
+PASS title: pill row sits on the action row between RACE and FX ON :: {'diff': [248, 607, 466, 645], 'fx': [478, 607, 556, 645], 'play': [38, 596, 236, 656]}
+PASS title: clicking INSANE sets difficulty INSANE + pill state :: ('INSANE', [False, False, True])
+PASS title: clicking NORMAL / PRO switches back :: ('NORMAL', 'PRO')
+PASS pause: modal shows the same difficulty pills (PRO active) :: ['NORMAL', 'PRO*', 'INSANE']
+PASS pause: clicking NORMAL mid-race changes difficulty + pill state :: ('NORMAL', [True, False, False])
+PASS pause: resume closes modal
+PASS zero console / page errors (session A) :: []
+
+RESULT: 12 passed, 0 failed
+
+================================================================================================
+## session B — launch, rival ERS flame, overtake lane-pick, graze vs corner wall-ride
+PASS launch: rivals explode off the line (0->100 in <=1.9s) :: [1.67, 1.67, 1.67, 1.62, 1.62]
+PASS launch: rivals 0->250 in <=4.8s (matching the player's ArrowUp launch) :: ([4.28, 4.13, 4.13, 4.2, 4.28], {'t100': 1.62, 't250': 4.72})
+PASS rivals deploy ERS on the main straight (battery drains, exhaust flame lit) :: (True, True, 0.05)
+PASS overtake: convoy fans out onto different lanes (no conga line, no overlap) :: (10.0, 3, 0, [2.7, 0.3, 3.9, -6.1, 0.7])
+PASS barrier: a 0.2s graze at 300 km/h stays smooth (>=285 km/h, no trap) :: (1, 294, 286)
+PASS barrier: wall-riding through the hairpin bleeds real speed but never dead-stops (30-115 km/h) :: (87, 1)
+PASS zero console / page errors (session B) :: []
+
+RESULT: 7 passed, 0 failed
+
+================================================================================================
+## session C — AI pace per difficulty vs autopilot+ERS reference
+PRO   : {"diff": "PRO", "t": 109.77, "finished": true, "pbest": 35.52, "ppeak": 319, "ppos": 6, "pprog": 5100.6, "flame": 1, "boosted": true, "latmax": 5.49, "swaps": 14} | aiBest [35.53, 35.55, 35.52, 35.5, 35.53] | aiPeak [322, 328, 324, 321, 328] | aprog [5154, 5132, 5122, 5149, 5119] | pprog 5101
+INSANE: {"diff": "INSANE", "t": 109.03, "finished": true, "pbest": 35.33, "ppeak": 318, "ppos": 6, "pprog": 5102.3, "flame": 1, "boosted": true, "latmax": 4.75, "swaps": 5} | aiBest [34.02, 34.27, 33.87, 34.13, 33.97] | aiPeak [329, 326, 329, 330, 329] | aprog [5406, 5366, 5424, 5371, 5387] | pprog 5102
+NORMAL: {"diff": "NORMAL", "t": 110.3, "finished": true, "pbest": 35.32, "ppeak": 315, "ppos": 1, "pprog": 5101, "flame": 1, "boosted": true, "latmax": 5.63, "swaps": 6} | aiBest [36.72, 36.85, 36.55, 36.68, 36.72] | aiPeak [312, 315, 313, 317, 316] | aprog [4912, 4886, 4921, 4897, 4892] | pprog 5101
+PASS player reference (autopilot+ERS) laps ~35.3s :: 35.52
+PASS PRO: rivals lap 34.0-35.8s (fast competitive pack) :: [35.53, 35.55, 35.52, 35.5, 35.53]
+PASS PRO: rivals hit 315-352 km/h on the straights :: [322, 328, 324, 321, 328]
+PASS PRO: rivals use ERS with visible exhaust flame :: (True, 1)
+PASS PRO: rivals stay on track (|lat| <= 6.26) :: 5.49
+PASS PRO: wheel-to-wheel battle — leader within 1.5s (~80-130 m) at the flag :: 53.5
+PASS PRO: player lap pace within 0.6s of the fastest rival :: (35.5, 35.52)
+PASS INSANE: rivals lap 33.0-34.9s (champion level) :: [34.02, 34.27, 33.87, 34.13, 33.97]
+PASS INSANE: rivals hit 320+ km/h and deploy ERS aggressively :: ([329, 326, 329, 330, 329], True)
+PASS INSANE: faster than PRO :: (33.87, 35.5)
+PASS INSANE: autopilot player is challenged (rivals beat the ~35.3s reference) :: (33.87, 35.52)
+PASS NORMAL: rivals lap 36.0-38.8s (comfortable fun) :: [36.72, 36.85, 36.55, 36.68, 36.72]
+PASS NORMAL: slower than PRO :: (36.55, 35.5)
+PASS NORMAL: autopilot player wins comfortably :: (1, 5101, [4912, 4886, 4921, 4897, 4892])
+PASS difficulty switch is honoured per race (PRO/INSANE/NORMAL laps ordered)
+PASS zero console / page errors (session C) :: []
+
+RESULT: 16 passed, 0 failed
+
+================================================================================================
+## session D — ArrowUp-only wall-riding cheat check (PRO / NORMAL)
+PRO ArrowUp-only: {"diff": "PRO", "t": 112.27, "pbest": 34.33, "ppeak": 241, "ppos": 6, "pprog": 5101.6, "wallPct": 54} | aibest [35.17, 35.53, 35.33, 35.37, 35.13] | aprog [5173, 5308, 5341, 5170, 5257] | pprog 5102
+NORMAL ArrowUp-only: {"diff": "NORMAL", "t": 117.1, "pbest": 37.6, "ppeak": 243, "ppos": 6, "pprog": 5100.5, "wallPct": 57} | aibest [37.47, 37.63, 37.37, 37.6, 37.67] | aprog [5232, 5192, 5254, 5163, 5156] | pprog 5100
+PASS ArrowUp-only wall-riding really is wall-riding (scraping >20% of the lap) :: 54
+PASS PRO: ArrowUp-only no longer a 20s cheat lap (avg lap >= 36.5s, best >= 33.0s) :: (37.42, 34.33)
+PASS PRO: wall-riding is slower than the steered racing line (autopilot+ERS, >= +1.5s over 3 laps) :: (112.27, 109.43)
+PASS PRO: wall-rider does not win (P4 or lower) :: 6
+PASS NORMAL: ArrowUp-only still not a cheat (avg lap >= 36.5s, does not win) :: (39.03, 6)
+PASS zero console / page errors (session D) :: []
+
+RESULT: 6 passed, 0 failed
+
+================================================================================================
+## session E — v2 regression + mobile title pills
+PASS v2: ArrowLeft steers LEFT with front wheels + steering wheel :: (2.13, [0.417, 0.417])
+PASS v2: player top speed 350+ km/h with ERS + slipstream :: 352
+PASS v2: camera cycles chase->tcam->bumper->chase :: ['tcam', 'bumper', 'chase']
+PASS v2: FX toggle off/on
+PASS v2: autopilot completes 3 laps & finishes :: (119.48, 3)
+PASS v2: results modal appears with 6 rows :: 6
+PASS v2: restart resets to countdown
+PASS v2: return to title
+PASS v2: livery selector changes player car + team accent :: #1d5fe0
+PASS zero console / page errors (session E) :: []
+PASS mobile: title pills fit next to RACE / FX ON with no overflow :: {'diff': {'l': 161.6875, 't': 344, 'r': 328.515625, 'b': 374}, 'fx': {'l': 340.515625, 't': 344, 'r': 402.515625, 'b': 374}, 'play': {'l': 16, 't': 337, 'r': 149.6875, 'b': 381}, 'vw': 844, 'vh': 390, 'scrollW': 844}
+PASS mobile: tapping a pill sets difficulty
+PASS mobile: race starts with pill difficulty applied
+PASS zero console / page errors (mobile) :: []
+
+RESULT: 14 passed, 0 failed
+
+================================================================================================
+TOTAL: 55 passed, 0 failed
