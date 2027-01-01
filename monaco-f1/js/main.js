@@ -1022,7 +1022,7 @@
       }
       if (spray) spray.clear(); if (sparks) sparks.clear();
       camSnap = true;
-      bigMsgT = 0; lapToastT = 0; $('bigMsg').classList.add('hide'); $('lapToast').classList.add('hide');
+      bigMsgT = 0; lapToastT = 0; $('bigMsg').classList.add('hide'); $('lapToast').classList.add('hide'); $('lights').classList.add('hide');
       syncAllCars(0);
       camMode = opts.cam || camMode || 'chase'; $('camLbl').textContent = CAM_LABELS[camMode] || 'CHASE';
       // skip first frame camera smoothing
